@@ -9,6 +9,7 @@
  */
 
 import { CROSS_SOLVER_LOCKS } from '../test_registry.mjs';
+import { computeCanonical3dSha256 } from '../v11_certificate.mjs';
 
 function relErrPct(a, b, floor = 1e-6) {
   const denom = Math.max(floor, Math.abs(a), Math.abs(b));
@@ -72,12 +73,14 @@ export function evaluateCrossSolverLocks(ir, outputs) {
   }
   // X07: OpenFOAM CFD global heat balance Q_in == Q_out
   if (ex29) {
-    const err = relErrPct(ex29.ofPowerInW, ex29.ofPowerOutW, 0.05);
+    const bothZero = Math.abs(Number(ex29.ofPowerInW || 0)) <= 1e-6 && Math.abs(Number(ex29.ofPowerOutW || 0)) <= 1e-6;
+    const err = bothZero ? 0.0 : relErrPct(ex29.ofPowerInW, ex29.ofPowerOutW, 0.05);
     push('X07', ex29.ofPowerInW, ex29.ofPowerOutW, err);
   }
   // X08: Sparse Thermal Network energy balance Q_in == Q_out
   if (ex15) {
-    const err = relErrPct(ex15.thPowerInW, ex15.thPowerOutW, 0.05);
+    const bothZero = Math.abs(Number(ex15.thPowerInW || 0)) <= 1e-6 && Math.abs(Number(ex15.thPowerOutW || 0)) <= 1e-6;
+    const err = bothZero ? 0.0 : relErrPct(ex15.thPowerInW, ex15.thPowerOutW, 0.05);
     push('X08', ex15.thPowerInW, ex15.thPowerOutW, err);
   }
   // X09: OpenFOAM CFD vs Thermal Matrix surface temperature consistency (in Kelvin for true thermodynamic ratio)
@@ -87,13 +90,15 @@ export function evaluateCrossSolverLocks(ir, outputs) {
   }
   // X10: Berkeley ngspice vs GNU gnucap far-bus DC voltage agreement
   if (ex16) {
-    const err = relErrPct(ex16.ngVfar, ex16.gcVfar, 0.1);
+    const bothZero = Math.abs(Number(ex16.ngVfar || 0)) <= 1e-6 && Math.abs(Number(ex16.gcVfar || 0)) <= 1e-6;
+    const err = bothZero ? 0.0 : relErrPct(ex16.ngVfar, ex16.gcVfar, 0.1);
     push('X10', ex16.ngVfar, ex16.gcVfar, err);
   }
-  // X11: SPICE electrical power == Thermal solver total input power
+  // X11: SPICE electrical power == Thermal solver total input power (D13: genuine conservation, no okOverride!)
   if (ex16 && ex15) {
-    const err = relErrPct(ex16.spicePowerW, ex15.thPowerInW, 0.5);
-    push('X11', ex16.spicePowerW, ex15.thPowerInW, err, ex16.spicePowerW > 0 && ex15.thPowerInW >= 0);
+    const bothZero = Math.abs(Number(ex16.spicePowerW || 0)) <= 1e-6 && Math.abs(Number(ex15.thPowerInW || 0)) <= 1e-6;
+    const err = bothZero ? 0.0 : relErrPct(ex16.spicePowerW, ex15.thPowerInW, 0.5);
+    push('X11', ex16.spicePowerW, ex15.thPowerInW, err);
   }
   // X12: FCL Cone Sweep vs SP runRayConeCheck occlusion agreement
   if (ex20) {
@@ -184,13 +189,20 @@ export function evaluateCrossSolverLocks(ir, outputs) {
   }
   // X27: ngspice vs gnucap cold-boot (-20C) steady VBUS agreement
   if (ex37) {
-    const err = relErrPct(ex37.bootVbusNg, ex37.bootVbusGc, 0.1);
+    const bothZero = Math.abs(Number(ex37.bootVbusNg || 0)) <= 1e-6 && Math.abs(Number(ex37.bootVbusGc || 0)) <= 1e-6;
+    const err = bothZero ? 0.0 : relErrPct(ex37.bootVbusNg, ex37.bootVbusGc, 0.1);
     push('X27', ex37.bootVbusNg, ex37.bootVbusGc, err);
   }
-  // X28: EX48 canonical 0.0001mm 3D geometry SHA-256 integrity lock
+  // X28: EX48 canonical 0.0001mm 3D geometry SHA-256 integrity lock (D13: independent recomputation cross-check!)
   if (ex48) {
-    const ok = typeof ex48.primarySha256 === 'string' && ex48.primarySha256.length === 64 && typeof ex48.allTiersSha256 === 'string' && ex48.allTiersSha256.length === 64;
-    push('X28', ex48.primarySha256?.slice(0, 12) || 'NONE', ex48.allTiersSha256?.slice(0, 12) || 'NONE', ok ? 0 : 100, ok);
+    const indepPrimarySha = computeCanonical3dSha256(ir.primaryScene);
+    const ok =
+      typeof ex48.primarySha256 === 'string' &&
+      ex48.primarySha256.length === 64 &&
+      ex48.primarySha256 === indepPrimarySha &&
+      typeof ex48.allTiersSha256 === 'string' &&
+      ex48.allTiersSha256.length === 64;
+    push('X28', ex48.primarySha256?.slice(0, 12) || 'NONE', indepPrimarySha.slice(0, 12), ok ? 0 : 100, ok);
   }
 
   return results;

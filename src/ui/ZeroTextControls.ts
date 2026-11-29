@@ -199,6 +199,7 @@ export class ZeroTextControls {
   private currentFabVol: SensorFabVolume = 0;
   private currentMiraiSubView = 1;
   private currentOriginalSubView = 1;
+  private currentQuality: GraphicsQuality = 'ultra';
   private paletteOpen = false;
   private scrollRafId = 0;
   private selectorWrapEl!: HTMLElement;
@@ -834,11 +835,12 @@ export class ZeroTextControls {
       btn.classList.toggle('is-active', sv === active);
     }
     if (this.currentMode === 'original') {
-      this.syncV11Seal(verifyRegisteredUnitV11Seal('original', undefined, active));
+      this.syncV11Seal(verifyRegisteredUnitV11Seal('original', undefined, active, this.currentQuality));
     }
   }
 
   public syncQuality(quality: GraphicsQuality): void {
+    this.currentQuality = quality;
     (['standard_lite', 'standard', 'high', 'ultra'] as const).forEach((q) => {
       this.qualityBtns[q]?.classList.toggle('is-active', q === quality);
     });
@@ -895,9 +897,9 @@ export class ZeroTextControls {
       for (const [sv, btn] of this.originalExhibitBtns.entries()) {
         btn.classList.toggle('is-active', sv === this.currentOriginalSubView);
       }
-      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode, undefined, this.currentOriginalSubView));
+      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode, undefined, this.currentOriginalSubView, this.currentQuality));
     } else {
-      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode));
+      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode, undefined, undefined, this.currentQuality));
     }
   }
 
@@ -923,7 +925,7 @@ export class ZeroTextControls {
       this.v11CertModalEl = null;
     }
     const activeSv = this.currentMode === 'original' ? this.currentOriginalSubView : undefined;
-    const s = this.currentV11Seal ?? verifyRegisteredUnitV11Seal(this.currentMode, undefined, activeSv);
+    const s = this.currentV11Seal ?? verifyRegisteredUnitV11Seal(this.currentMode, undefined, activeSv, this.currentQuality);
     const cert = s.cert;
     const backdrop = document.createElement('div');
     backdrop.className = 'v11-cert-backdrop';

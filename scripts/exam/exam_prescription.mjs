@@ -240,12 +240,19 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
   };
 
   // Deduplicate failures into Root-Cause Clusters keyed by (engine, sorted parts pair, metric)
+  // Sort primary (non-v11_) tests first so v11_* mirror checks collapse into their parent engine RX cluster!
+  const orderedBadTests = [...badTests].sort((a, b) => {
+    const av = String(a.metric || '').startsWith('v11_') ? 1 : 0;
+    const bv = String(b.metric || '').startsWith('v11_') ? 1 : 0;
+    return av - bv;
+  });
   const clusterMap = new Map();
+  const primaryClusterKeyByEngine = new Map();
   let tierACount = 0;
   let tierBCount = 0;
   let geoRootParts = new Set();
 
-  for (const t of badTests) {
+  for (const t of orderedBadTests) {
     const tier = classifyTier(t);
     if (tier === 'A') tierACount++;
     else tierBCount++;
@@ -255,15 +262,22 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
       for (const pid of pList) geoRootParts.add(pid);
     }
 
+    const isV11Mirror = String(t.metric || '').startsWith('v11_');
     const pKey = pList.length >= 2 ? [pList[0], pList[1]].sort().join(':') : (pList[0] || '_global_');
     const isAggGeo = (t.engine === 'EX01' || t.engine === 'EX02') && isCountMetric(t.metric, t.op);
-    const cKey = isAggGeo
+    let cKey = isAggGeo
       ? `${t.engine}|_aggregate_count_`
       : pList.length > 0
         ? `${t.engine}|${pKey}`
         : `${t.engine}|_global_|${t.sev || 'MED'}`;
+    if (isV11Mirror && primaryClusterKeyByEngine.has(t.engine)) {
+      cKey = primaryClusterKeyByEngine.get(t.engine);
+    }
 
     if (!clusterMap.has(cKey)) {
+      if (!isV11Mirror && !primaryClusterKeyByEngine.has(t.engine)) {
+        primaryClusterKeyByEngine.set(t.engine, cKey);
+      }
       clusterMap.set(cKey, {
         engine: t.engine,
         pillar: t.pillar,

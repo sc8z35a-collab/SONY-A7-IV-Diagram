@@ -74,6 +74,19 @@ function buildSyntheticIr(name, partSpecs, overrides = {}) {
   const pseudoScene = { unitId: `selftest_${name}`, quality: 'ultra', parts, meshes };
   const irSha = crypto.createHash('sha256').update(name + parts.length).digest('hex').slice(0, 12);
 
+  const domainProfile = overrides.domainProfile || 'electronics_active';
+  const isPassive = domainProfile === 'mechanical_passive' || domainProfile === 'optics_passive';
+  const ambientC = Number.isFinite(overrides.ambientC) ? overrides.ambientC : 25.0;
+  const maxTjC = Number.isFinite(overrides.maxTjC) ? overrides.maxTjC : 85.0;
+  const sumPartPowerW = Number(parts.reduce((s, p) => s + p.powerW, 0).toFixed(4));
+  const totalPowerW = overrides.totalPowerW !== undefined
+    ? Number(overrides.totalPowerW)
+    : (isPassive ? 0.0 : sumPartPowerW);
+  const busVoltageV = overrides.busVoltageV !== undefined
+    ? Number(overrides.busVoltageV)
+    : (isPassive ? 0.0 : 12.0);
+  const examConfig = { domainProfile, busVoltageV, ambientC, maxTjC, nominalPowerW: totalPowerW };
+
   const ir = {
     unitId: overrides.unitId || `selftest_${name}`,
     sourceKind: 'selftest',
@@ -82,13 +95,17 @@ function buildSyntheticIr(name, partSpecs, overrides = {}) {
     primaryTier: 'ultra',
     declaredPartCount: overrides.declaredPartCount ?? parts.length,
     maxDrawCallsBudget: 32,
-    unitJson: { unitId: name, declaredPartCount: overrides.declaredPartCount ?? parts.length, parts: parts.map((p) => p.meta) },
+    unitJson: { unitId: name, declaredPartCount: overrides.declaredPartCount ?? parts.length, examConfig, parts: parts.map((p) => p.meta) },
     unitInfo: null,
+    examConfig,
+    domainProfile,
+    ambientC,
+    maxTjC,
     bbox: [gMinX, gMinY, gMinZ, gMaxX, gMaxY, gMaxZ],
     envelopeMm: [gMaxX - gMinX, gMaxY - gMinY, gMaxZ - gMinZ],
     totalMassG: parts.reduce((s, p) => s + p.massG, 0),
-    totalPowerW: Math.max(2.0, parts.reduce((s, p) => s + p.powerW, 0)),
-    busVoltageV: 12.0,
+    totalPowerW,
+    busVoltageV,
     parts,
     partById: new Map(parts.map((p) => [p.id, p])),
     meshes,
@@ -103,6 +120,7 @@ function buildSyntheticIr(name, partSpecs, overrides = {}) {
   const metaJsonPath = path.join(runDir, 'ir_meta.json');
   fs.writeFileSync(metaJsonPath, JSON.stringify({
     unitId: ir.unitId, irSha, primaryTier: 'ultra', declaredPartCount: ir.declaredPartCount,
+    domainProfile, ambientC, maxTjC, examConfig,
     bbox: ir.bbox, envelopeMm: ir.envelopeMm, totalMassG: ir.totalMassG,
     totalPowerW: ir.totalPowerW, busVoltageV: ir.busVoltageV, tlxmPath: ir.tlxmPath,
     parts: parts.map((p) => ({
@@ -248,7 +266,7 @@ export async function runSelfTestOracle(runners) {
     rec('INJECT_RAZOR_T220', 'FAIL', byId.get('T220')?.status, `razor=${byId.get('T220')?.actual}`);
   }
 
-  // Defect 5: Floating unclamped gasket & floating air screw
+  // Defect 5: Floating unclamped gasket & floating air screw (+ D12 PROXY_BOUNDARY sensitivity + D2 attribution!)
   {
     const specs = goldenHealthySpecs();
     specs[5].pos = [90, 10.38, 0]; // gasket floating 30mm off side in air!
@@ -258,6 +276,15 @@ export async function runSelfTestOracle(runners) {
     rec('INJECT_AIR_SCREW_T194', 'FAIL', byId.get('T194')?.status, `air=${byId.get('T194')?.actual}`);
     rec('INJECT_UNCLAMP_SEAL_T223', 'FAIL', byId.get('T223')?.status, `uncl=${byId.get('T223')?.actual}`);
     rec('INJECT_BYPASS_SEAL_T224', 'FAIL', byId.get('T224')?.status, `byp=${byId.get('T224')?.actual}`);
+    // D12: PROXY_BOUNDARY check T226 MUST PASS with ev='PROXY_BOUNDARY' on healthy & flip to FAIL when EX14 fails!
+    const healthyT226 = (healthyRes.EX14?.tests || []).find((t) => t.id === 'T226');
+    const defectT226 = byId.get('T226');
+    rec('D12_PROXY_BOUNDARY_HEALTHY', 'PASS', (healthyT226?.status === 'PASS' && healthyT226?.ev === 'PROXY_BOUNDARY') ? 'PASS' : 'FAIL', `st=${healthyT226?.status},ev=${healthyT226?.ev}`);
+    rec('D12_PROXY_BOUNDARY_SENSITIVE', 'FAIL', (defectT226?.ev === 'PROXY_BOUNDARY') ? defectT226?.status : 'MISSING_EV', `st=${defectT226?.status},ev=${defectT226?.ev}`);
+    // D2: Fastener & seal defects MUST emit blamed part IDs in parts[]
+    const screwParts = byId.get('T194')?.parts || [];
+    const sealParts = byId.get('T223')?.parts || [];
+    rec('D2_FASTENER_SEAL_PARTS_ATTR', 'PASS', (screwParts.includes('st-m3-screw') && sealParts.includes('st-ip65-gasket')) ? 'PASS' : 'FAIL', `screw=[${screwParts.join(',')}],seal=[${sealParts.join(',')}]`);
   }
 
   // Defect 6: Unstable top-heavy overhanging CoG outside support polygon
@@ -352,6 +379,89 @@ export async function runSelfTestOracle(runners) {
     const mutIr = buildSyntheticIr('golden_mut001mm', mutSpecs);
     const revoked = verifyV11CertificateAgainstScene(engRes.cert, mutIr);
     rec('V11_CERT_REVOKE_001MM', 'FAIL', revoked.valid ? 'PASS' : 'FAIL', revoked.status);
+  }
+
+  // =========================================================================
+  // PHASE 4 (PR-2 HARDENING): D1 Passive 0W/0V + D13 X11/X28 Tamper + D2 Prefix
+  // =========================================================================
+  // Proof 13 (D1): Purely passive mechanical 0W/0V assembly passes ALL 48 engines + 28 locks honestly!
+  {
+    const passiveSpecs = [
+      // 0. Grounded Al 6061 base: Y in [0, 8.0]
+      { id: 'st-passive-base', pos: [0, 4.0, 0], size: [120, 8.0, 60], matKey: 'welcomeCoreSlate', flags: PART_FLAGS.GROUNDED | PART_FLAGS.CHASSIS, powerW: 0, explodeVec: [0, -25, 0] },
+      // 1. Seated Al 6061 upper housing: Y in [8.04, 16.04]
+      { id: 'st-passive-housing', pos: [0, 12.04, 0], size: [110, 8.0, 52], matKey: 'welcomeCoreMid', flags: PART_FLAGS.CHASSIS, powerW: 0, explodeVec: [0, 45, 0] },
+      // 2. Seated EPDM sealing ring bridged between base & housing on X=+48 side (pocket recess style: Y in [7.96? NO, zero-clash]: seat inside cavity!)
+      // Use identical exact Y-stacking [0..8.0] base, [8.04..12.72] spacer/gasket/screws, [12.76..20.76] upper!
+      { id: 'st-passive-core-block', pos: [0, 10.38, 0], size: [80, 4.68, 40], matKey: 'welcomeCoreMid', flags: PART_FLAGS.CHASSIS, powerW: 0, explodeVec: [0, 20, 0] },
+      { id: 'st-passive-gasket', pos: [48, 10.38, 0], size: [4.0, 4.68, 44], matKey: 'epdmGasket', flags: PART_FLAGS.ELASTOMER, powerW: 0, explodeVec: [35, 20, 0] },
+      { id: 'st-passive-screw-1', pos: [-48, 10.38, -18], size: [3.0, 4.68, 3.0], matKey: 'stainlessMachined', flags: PART_FLAGS.FASTENER, powerW: 0, explodeVec: [-35, 20, -15] },
+      { id: 'st-passive-screw-2', pos: [-48, 10.38, 18], size: [3.0, 4.68, 3.0], matKey: 'stainlessMachined', flags: PART_FLAGS.FASTENER, powerW: 0, explodeVec: [-35, 20, 15] },
+      { id: 'st-passive-window', pos: [0, 21.80, 0], size: [40, 2.0, 24], matKey: 'coverGlass', flags: PART_FLAGS.OPTICAL, powerW: 0, explodeVec: [0, 95, 0] },
+    ];
+    // Set housing on top of core block / gasket / screws: Y in [12.76, 20.76]
+    passiveSpecs[1].pos = [0, 16.76, 0];
+
+    const passiveIr = buildSyntheticIr('passive_0w', passiveSpecs, {
+      domainProfile: 'mechanical_passive',
+      busVoltageV: 0.0,
+      ambientC: 25.0,
+      totalPowerW: 0.0,
+    });
+    const passiveCtx = { ir: passiveIr, outputs: {}, cache: {}, opts: { skipChrome: true, skipRepoChecks: true } };
+    const passiveRes = await runEngineDag({
+      engines: [...ENGINES],
+      runners,
+      ctx: passiveCtx,
+      runDir: passiveIr.runDir,
+      resume: false,
+    });
+    const passiveLocks = evaluateCrossSolverLocks(passiveIr, passiveRes);
+    const passiveBadEngs = ENGINES.filter((e) => {
+      const r = passiveRes[e.id];
+      return !r || Boolean(r.error) || (r.tests || []).some((t) => t.status === 'FAIL' || t.status === 'ERR');
+    }).map((e) => {
+      const r = passiveRes[e.id];
+      const f = (r?.tests || []).filter((t) => t.status === 'FAIL' || t.status === 'ERR').map((t) => `${t.id}:${t.metric}=${t.actual}`).slice(0, 2).join(',');
+      return `${e.id}(${r?.error ? r.error.slice(0, 40) : f})`;
+    });
+    const passiveBadLocks = passiveLocks.filter((l) => !l.ok).map((l) => `${l.id}(${l.aVal}vs${l.bVal})`);
+    const t505 = (passiveRes.EX23?.tests || []).find((t) => t.id === 'T505');
+    const honestZero =
+      passiveIr.totalPowerW === 0 &&
+      passiveIr.busVoltageV === 0 &&
+      Number(passiveRes.EX15?.cross?.thPowerInW ?? -1) === 0 &&
+      Number(passiveRes.EX16?.cross?.spicePowerW ?? -1) === 0 &&
+      Number(passiveRes.EX29?.cross?.ofPowerInW ?? -1) === 0 &&
+      t505?.status === 'PASS' && Number(t505?.actual) === 0;
+    rec('D1_PASSIVE_0W_ALL_48E', 'PASS', passiveBadEngs.length === 0 ? 'PASS' : 'FAIL', passiveBadEngs.slice(0, 4).join('; ') || '48/48');
+    rec('D1_PASSIVE_0W_ALL_28X', 'PASS', passiveBadLocks.length === 0 ? 'PASS' : 'FAIL', passiveBadLocks.join(', ') || '28/28');
+    rec('D1_PASSIVE_0W_HONEST_ZERO', 'PASS', honestZero ? 'PASS' : 'FAIL', `ir=${passiveIr.totalPowerW}W,th=${passiveRes.EX15?.cross?.thPowerInW},sp=${passiveRes.EX16?.cross?.spicePowerW},cfd=${passiveRes.EX29?.cross?.ofPowerInW},T505=${t505?.actual}`);
+  }
+
+  // Proof 14 (D13): X11 power divergence tamper + X28 SHA-256 tamper MUST fail cross-solver locks!
+  {
+    const tamperX11Res = {
+      ...healthyRes,
+      EX16: { ...healthyRes.EX16, cross: { ...(healthyRes.EX16?.cross || {}), spicePowerW: 9.9 } },
+    };
+    const x11Lock = evaluateCrossSolverLocks(healthyIr, tamperX11Res).find((l) => l.id === 'X11');
+    rec('D13_X11_POWER_TAMPER_FAIL', 'FAIL', x11Lock?.ok ? 'PASS' : 'FAIL', `${x11Lock?.aVal} vs ${x11Lock?.bVal} rel=${x11Lock?.relErrPct}%`);
+
+    const tamperX28Res = {
+      ...healthyRes,
+      EX48: { ...healthyRes.EX48, cross: { ...(healthyRes.EX48?.cross || {}), primarySha256: '0'.repeat(64) } },
+    };
+    const x28Lock = evaluateCrossSolverLocks(healthyIr, tamperX28Res).find((l) => l.id === 'X28');
+    rec('D13_X28_SHA_TAMPER_FAIL', 'FAIL', x28Lock?.ok ? 'PASS' : 'FAIL', `${x28Lock?.aVal} vs ${x28Lock?.bVal}`);
+  }
+
+  // Proof 15 (D2): Zero v11_v11_ double prefixes across all 1,080 atomic tests
+  {
+    const doublePrefixed = Object.values(healthyRes)
+      .flatMap((r) => r.tests || [])
+      .filter((t) => /^v11_v11_/i.test(String(t.metric || '')));
+    rec('D2_NO_DOUBLE_V11_PREFIX', 'PASS', doublePrefixed.length === 0 ? 'PASS' : 'FAIL', doublePrefixed.map((t) => `${t.id}:${t.metric}`).slice(0, 3).join(',') || '0');
   }
 
   const passed = checks.filter((c) => c.pass).length;

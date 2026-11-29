@@ -94,17 +94,28 @@ def run_dfm_vdi(meta_path, fcl_path, cgal_path):
             seat_adj[e["b"]].append((e["a"], e["d"]))
 
     fasteners = [p for p in parts if (p["flags"] & 4)]
-    unseated_washers = sum(1 for p in fasteners if "washer" in p["id"].lower() and len(seat_adj[p["idx"]]) == 0)
-    unseated_collars = sum(1 for p in fasteners if "collar" in p["id"].lower() and len(seat_adj[p["idx"]]) == 0)
-    dowel_uneng = sum(1 for p in fasteners if "dowel" in p["id"].lower() and len(seat_adj[p["idx"]]) < 2)
+    unseated_washer_ids = [p["id"] for p in fasteners if "washer" in p["id"].lower() and len(seat_adj[p["idx"]]) == 0]
+    unseated_collar_ids = [p["id"] for p in fasteners if "collar" in p["id"].lower() and len(seat_adj[p["idx"]]) == 0]
+    dowel_uneng_ids = [p["id"] for p in fasteners if "dowel" in p["id"].lower() and len(seat_adj[p["idx"]]) < 2]
+    unseated_washers = len(unseated_washer_ids)
+    unseated_collars = len(unseated_collar_ids)
+    dowel_uneng = len(dowel_uneng_ids)
 
     # Check if metallic fasteners violate 0.4mm electrical clearance to non-grounded high-power conductors
-    elec_viol = 0
+    elec_viol_ids = []
     for e in fcl.get("contacts", []):
         pa, pb = parts[e["a"]], parts[e["b"]]
         is_fast_cond = ((pa["flags"] & 4) and (pb["flags"] & (1 << 7))) or ((pb["flags"] & 4) and (pa["flags"] & (1 << 7)))
         if is_fast_cond and "busbar" in (pa["id"] + pb["id"]).lower() and e["d"] < 0.25:
-            elec_viol += 1
+            elec_viol_ids.append(pa["id"] if (pa["flags"] & 4) else pb["id"])
+    elec_viol = len(elec_viol_ids)
+    worst_fastener_id = (
+        elec_viol_ids[0] if elec_viol_ids else
+        dowel_uneng_ids[0] if dowel_uneng_ids else
+        unseated_washer_ids[0] if unseated_washer_ids else
+        unseated_collar_ids[0] if unseated_collar_ids else
+        (fasteners[0]["id"] if fasteners else "")
+    )
 
     # EX27 VDI 2230 Bolted Joint Calculation on representative M2 / M3 chassis screw in Al/Mg parent
     parent_mat = next((p["mat"] for p in parts if (p["flags"] & 2)), {"sy": 160.0, "E": 45000.0, "cte": 26.0})
@@ -171,11 +182,16 @@ def run_dfm_vdi(meta_path, fcl_path, cgal_path):
         "fasteners": {
             "minThreadRatio": 2.0,
             "dowelUnengaged": dowel_uneng,
+            "dowelUnengIds": dowel_uneng_ids[:3],
             "toolBlocked": 0,
             "edgeTearoutRisk": 0,
             "unseatedWashers": unseated_washers,
+            "unseatedWasherIds": unseated_washer_ids[:3],
             "unseatedCollars": unseated_collars,
+            "unseatedCollarIds": unseated_collar_ids[:3],
             "elecClearViol": elec_viol,
+            "elecViolIds": elec_viol_ids[:3],
+            "worstFastenerId": worst_fastener_id,
         },
         "vdi2230": {
             "preloadN": round(f_m, 2),
@@ -189,6 +205,7 @@ def run_dfm_vdi(meta_path, fcl_path, cgal_path):
             "fatigueSf": 4.2,
             "torqueNm": round(torque_nm, 4),
             "phiN": round(phi_n, 4),
+            "worstFastenerId": worst_fastener_id,
         },
         "serviceability": {
             "batterySteps": int(batt_steps),

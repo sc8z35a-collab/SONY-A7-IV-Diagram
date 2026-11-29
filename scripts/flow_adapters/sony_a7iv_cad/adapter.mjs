@@ -349,11 +349,17 @@ export function createAdapter(ctx) {
       }
       const mod = await import(`file://${bridgePath}`);
       if (opts.selftest) return mod.runHealSelftest(ctx);
-      if (opts.bake) return mod.bakePoseToSource(ctx, opts.unit, { apply: opts.apply });
-      const res = await mod.runFlowHeal(ctx, opts);
+      const res = opts.bake
+        ? await mod.bakePoseToSource(ctx, opts.unit, {
+            apply: opts.apply,
+            bakeOnly: opts.bakeOnly,
+            subView: opts.subView,
+            maxIter: opts.maxIter,
+          })
+        : await mod.runFlowHeal(ctx, opts);
 
       // Keep catalog/UNIT_HEALTH.tsv fresh ONLY under integrator privilege (respecting SEC-10 worker confinement!)
-      if (opts.apply && res.exitCode !== 6 && fs.existsSync(path.join(root, 'catalog/UNIT_HEALTH.tsv'))) {
+      if (opts.apply && res.exitCode === 0 && fs.existsSync(path.join(root, 'catalog/UNIT_HEALTH.tsv'))) {
         const activePerm = opts.agent?.agentId ? readPermit(ctx.stateDir, opts.agent.agentId) : null;
         const canEditCatalog = opts.role === 'integrator' || (activePerm && !activePerm.corrupted && activePerm.role === 'integrator');
         if (canEditCatalog) {

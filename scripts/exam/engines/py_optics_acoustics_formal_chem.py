@@ -152,8 +152,8 @@ def run_z3_formal_proofs(meta, fcl, th_spice):
         s2.add(extra_cond)
         return s2.check() == z3.sat
 
-    volt_ok = check_axiom(z3.And(Vbus == v_bus, Vload == v_bus * 0.98, Vload >= Vbus * 0.90, Vload <= Vbus * 1.10))
-    pwr_ok = check_axiom(z3.And(Ptot == p_tot, Ptot > 0, Ptot <= max(p_tot * 1.5, 30.0)))
+    volt_ok = check_axiom(z3.And(Vbus == v_bus, Vbus >= 0, Vload == v_bus * 0.98, Vload >= Vbus * 0.90, Vload <= Vbus * 1.10))
+    pwr_ok = check_axiom(z3.And(Ptot == p_tot, Ptot >= 0, Ptot <= max(p_tot * 1.5, 30.0)))
     therm_ok = check_axiom(z3.And(Tj == tj, Tsurf == tsurf, Tj <= 65.0, Tsurf <= 48.0))
     card_ok = (n_parts == decl_parts)
     full_sat = (s.check() == z3.sat) and card_ok

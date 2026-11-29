@@ -17,6 +17,7 @@ import {
   UnitRaycastIndex,
 } from './unit_contract';
 import { OpticalBokehMode, OpticalBokehStatus, UltraPostPipeline } from './ultra_post_pipeline';
+import { V11SealVerification } from './v11_seal_verifier';
 
 export interface UnitV2RuntimeCallbacks {
   onBuildComplete: (unitId: string, parts: CadPart[]) => void;
@@ -224,6 +225,10 @@ export class UnitV2Runtime {
 
   public getQuality(): QualityTier {
     return this.quality;
+  }
+
+  public getActiveV11Seal(): V11SealVerification | null {
+    return (this.buildResult?.rootGroup?.userData?.v11Certification as V11SealVerification | undefined) ?? null;
   }
 
   public getMotionStage(): MotionStage {

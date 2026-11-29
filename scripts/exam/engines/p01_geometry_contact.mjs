@@ -28,41 +28,56 @@ function worstSrc(ir, partIds) {
  */
 export async function ensureFclResult(ctx) {
   if (ctx.cache.fcl) return ctx.cache.fcl;
-  const outPath = path.join(ctx.ir.runDir, 'fcl_result.json');
-  const res = await runExternal(
-    getNativeBin('fcl_ccd_router'),
-    [ctx.ir.tlxmPath, '--contact-max=2.5', `--out=${outPath}`],
-    { timeoutSec: 180 }
-  );
-  if (!res.ok) throw new Error(`FCL harness failed: ${res.stderr}`);
-  ctx.cache.fcl = JSON.parse(fs.readFileSync(outPath, 'utf8'));
-  return ctx.cache.fcl;
+  if (!ctx.cache.fclPromise) {
+    ctx.cache.fclPromise = (async () => {
+      const outPath = path.join(ctx.ir.runDir, 'fcl_result.json');
+      const res = await runExternal(
+        getNativeBin('fcl_ccd_router'),
+        [ctx.ir.tlxmPath, '--contact-max=2.5', `--out=${outPath}`],
+        { timeoutSec: 180 }
+      );
+      if (!res.ok) throw new Error(`FCL harness failed: ${res.stderr}`);
+      ctx.cache.fcl = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      return ctx.cache.fcl;
+    })().catch((err) => { delete ctx.cache.fclPromise; throw err; });
+  }
+  return ctx.cache.fclPromise;
 }
 
 export async function ensureCgalResult(ctx) {
   if (ctx.cache.cgal) return ctx.cache.cgal;
-  const outPath = path.join(ctx.ir.runDir, 'cgal_result.json');
-  const res = await runExternal(
-    getNativeBin('cgal_geom_kernel'),
-    [ctx.ir.tlxmPath, `--out=${outPath}`],
-    { timeoutSec: 240 }
-  );
-  if (!res.ok) throw new Error(`CGAL harness failed: ${res.stderr}`);
-  ctx.cache.cgal = JSON.parse(fs.readFileSync(outPath, 'utf8'));
-  return ctx.cache.cgal;
+  if (!ctx.cache.cgalPromise) {
+    ctx.cache.cgalPromise = (async () => {
+      const outPath = path.join(ctx.ir.runDir, 'cgal_result.json');
+      const res = await runExternal(
+        getNativeBin('cgal_geom_kernel'),
+        [ctx.ir.tlxmPath, `--out=${outPath}`],
+        { timeoutSec: 240 }
+      );
+      if (!res.ok) throw new Error(`CGAL harness failed: ${res.stderr}`);
+      ctx.cache.cgal = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      return ctx.cache.cgal;
+    })().catch((err) => { delete ctx.cache.cgalPromise; throw err; });
+  }
+  return ctx.cache.cgalPromise;
 }
 
 export async function ensureOcctResult(ctx) {
   if (ctx.cache.occt) return ctx.cache.occt;
-  const outPath = path.join(ctx.ir.runDir, 'occt_result.json');
-  const res = await runExternal(
-    getNativeBin('occt_step_analyzer'),
-    [ctx.ir.tlxmPath, `--out=${outPath}`],
-    { timeoutSec: 120 }
-  );
-  if (!res.ok) throw new Error(`OCCT harness failed: ${res.stderr}`);
-  ctx.cache.occt = JSON.parse(fs.readFileSync(outPath, 'utf8'));
-  return ctx.cache.occt;
+  if (!ctx.cache.occtPromise) {
+    ctx.cache.occtPromise = (async () => {
+      const outPath = path.join(ctx.ir.runDir, 'occt_result.json');
+      const res = await runExternal(
+        getNativeBin('occt_step_analyzer'),
+        [ctx.ir.tlxmPath, `--out=${outPath}`],
+        { timeoutSec: 120 }
+      );
+      if (!res.ok) throw new Error(`OCCT harness failed: ${res.stderr}`);
+      ctx.cache.occt = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      return ctx.cache.occt;
+    })().catch((err) => { delete ctx.cache.occtPromise; throw err; });
+  }
+  return ctx.cache.occtPromise;
 }
 
 // ============================================================================
@@ -498,7 +513,7 @@ export async function runEX02(ctx) {
     makeTestResult('T033', bottleneckBridges === 0 ? 'PASS' : 'FAIL', {
       metric: 'heavy_cut_bridges', actual: bottleneckBridges, op: '==', limit: 0, sv: 'NX',
     }),
-    makeTestResult('T034', true ? 'PASS' : 'FAIL', {
+    makeTestResult('T034', ungrounded.every((u) => Boolean(u.ne && Number.isFinite(u.d))) ? 'PASS' : 'FAIL', {
       metric: 'repair_vecs_ready', actual: ungrounded.length, op: '>=', limit: 0, sv: 'FCL',
     }),
   ];

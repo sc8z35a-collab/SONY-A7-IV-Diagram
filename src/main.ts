@@ -231,6 +231,9 @@ viewport = new CadViewport(viewportEl, {
   onQualityChanged: (quality) => {
     if (controls) controls.syncQuality(quality);
   },
+  onV11SealChanged: (seal) => {
+    if (controls) controls.syncV11Seal(seal);
+  },
 });
 
 controls = new ZeroTextControls(appRoot, {

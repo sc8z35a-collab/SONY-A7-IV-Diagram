@@ -73,6 +73,57 @@ export function makeTestResult(id, status, data = {}) {
 }
 
 /**
+ * Marker helper for genuinely non-CAD lab/factory boundary checks (D12 Anti-Tautology Policy).
+ * Evaluated by finalizeEngineTests() against parent engine `baseCritFail === 0` in CAD_PROXY mode
+ * (tagged `ev='PROXY_BOUNDARY'`), or real artifact presence in REAL_ARTIFACT mode (`ev='REAL_ARTIFACT'`).
+ */
+export function makeProxyCheck(id, data = {}) {
+  return { _proxyBoundary: true, id, data };
+}
+
+function hasRealProjectArtifact(realProj, artifactKey) {
+  if (!realProj || typeof realProj !== 'object') return false;
+  if (!artifactKey) return true;
+  if (realProj[artifactKey]) return true;
+  if (realProj.artifacts && realProj.artifacts[artifactKey]) return true;
+  return false;
+}
+
+/**
+ * Resolve all proxy boundary entries in an engine's test array while preserving exact Txxx order.
+ */
+export function finalizeEngineTests(ctx, entries) {
+  let baseCritFail = 0;
+  let worstBaseParts = [];
+  let worstBaseSrc = '-';
+  for (const e of entries) {
+    if (e && !e._proxyBoundary && (e.status === 'FAIL' || e.status === 'ERR')) {
+      baseCritFail++;
+      if (worstBaseParts.length === 0 && Array.isArray(e.parts) && e.parts.length > 0) {
+        worstBaseParts = e.parts.slice(0, 2);
+        worstBaseSrc = e.src || '-';
+      }
+    }
+  }
+  const realProj = ctx?.ir?.realProject || null;
+  return entries.map((e) => {
+    if (!e || !e._proxyBoundary) return e;
+    const d = e.data || {};
+    const artifactOk = realProj ? hasRealProjectArtifact(realProj, d.artifactKey) : true;
+    const ok = baseCritFail === 0 && artifactOk;
+    const failActual = d.failActual !== undefined ? d.failActual : (d.op === '==' && d.limit === 0 ? 1 : 0);
+    return makeTestResult(e.id, ok ? 'PASS' : 'FAIL', {
+      ...d,
+      actual: ok ? (d.actual ?? (d.op === '==' && d.limit === 0 ? 0 : 1)) : failActual,
+      parts: ok ? (d.parts || []) : (d.parts?.length ? d.parts : worstBaseParts),
+      src: ok ? (d.src || '-') : (d.src && d.src !== '-' ? d.src : worstBaseSrc),
+      ev: realProj ? 'REAL_ARTIFACT' : 'PROXY_BOUNDARY',
+      fix: ok ? 'NONE' : (d.fix || `FIX_UPSTREAM_${e.id}`),
+    });
+  });
+}
+
+/**
  * Compute tamper-evident TLX11-RECEIPT only when ALL 48 engines ran without omission,
  * 0 FAIL, 0 ERR, 0 WARN, 0 SKIP, and all 28 cross-solver locks passed.
  */

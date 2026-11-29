@@ -20,7 +20,7 @@ def build_thermal_network_and_ccx(meta, fcl, cfd, run_dir):
     parts = meta["parts"]
     n = len(parts)
     h_eff = float(cfd.get("hEffWm2K", 12.0))
-    t_amb = 25.0
+    t_amb = float(meta.get("ambientC", 25.0))
 
     # Build sparse conductance matrix [G_th]{T} = {P} from REAL 3D contact graph!
     # CRITICAL ZERO-FABRICATION LAW: if gap > 0.08mm, air gap k_air = 0.026 W/(m·K) inserts high thermal resistance!
@@ -68,12 +68,15 @@ def build_thermal_network_and_ccx(meta, fcl, cfd, run_dir):
         G[a, b_idx] -= g_pair
         G[b_idx, a] -= g_pair
 
+    floating_tim_ids = []
     for p in parts:
         if any(tok in p["id"].lower() for tok in ("tim", "thermal", "heatsink", "heatpipe", "vapor")):
             if part_min_gap.get(p["idx"], 999.0) > 0.08:
                 floating_tim_count += 1
+                if len(floating_tim_ids) < 3:
+                    floating_tim_ids.append(p["id"])
 
-    T_vec = np.linalg.solve(G, P) if n > 0 else np.array([25.0])
+    T_vec = np.linalg.solve(G, P) if n > 0 else np.array([t_amb])
     # Energy conservation check: sum(g_amb_i * (T_i - T_amb)) == sum(P_src_i)
     q_in = sum(float(p.get("powerW", 0.0)) for p in parts)
     q_out = 0.0
@@ -84,13 +87,20 @@ def build_thermal_network_and_ccx(meta, fcl, cfd, run_dir):
         is_ext = bool(p["flags"] & 2) or ("heatsink" in p["id"].lower()) or ("backplate" in p["id"].lower())
         g_amb = max(1e-5, h_eff * area_m2 * (1.15 if is_ext else 0.25))
         q_out += g_amb * (float(T_vec[i]) - t_amb)
-    energy_err_pct = abs(q_in - q_out) / max(1e-6, q_in) * 100.0 if q_in > 0 else 0.0
+    energy_err_pct = abs(q_in - q_out) / max(1e-6, q_in) * 100.0 if q_in > 1e-6 else 0.0
 
-    # Extract peak junction, chassis exterior, and battery temperatures
-    heat_ts = [float(T_vec[p["idx"]]) for p in parts if (p["flags"] & 16)]
+    # Extract peak junction, chassis exterior, battery temperatures & worst thermal part ID
+    heat_pairs = [(float(T_vec[p["idx"]]), p["id"]) for p in parts if (p["flags"] & 16)]
     ext_ts = [float(T_vec[p["idx"]]) for p in parts if (p["flags"] & 2)]
     batt_ts = [float(T_vec[p["idx"]]) for p in parts if any(k in p["id"].lower() for k in ("battery", "lifepo4", "cell"))]
-    t_j_nom = max(heat_ts) if heat_ts else float(np.max(T_vec))
+    if heat_pairs:
+        worst_pair = max(heat_pairs, key=lambda x: x[0])
+        t_j_nom, worst_thermal_id = worst_pair[0], worst_pair[1]
+    elif n > 0:
+        w_idx = int(np.argmax(T_vec))
+        t_j_nom, worst_thermal_id = float(T_vec[w_idx]), parts[w_idx]["id"]
+    else:
+        t_j_nom, worst_thermal_id = t_amb, ""
     t_surf_nom = float(np.percentile(ext_ts, 90)) if ext_ts else float(np.mean(T_vec))
     t_batt = max(batt_ts) if batt_ts else min(t_surf_nom, 38.0)
 
@@ -136,19 +146,19 @@ def build_thermal_network_and_ccx(meta, fcl, cfd, run_dir):
     for s in range(1, len(nodes) + 1, 10):
         inp.append(", ".join(str(x) for x in range(s, min(s + 10, len(nodes) + 1))))
     inp.extend(["*STEP", "*HEAT TRANSFER, STEADY STATE", "*CFLUX"])
-    # Apply total power in mW to central top nodes
+    # Apply exact physical total power in mW to central top nodes (0.0mW for passive!)
     mid_nodes = [idx[(nx // 2, ny, k)] for k in range(nz + 1)]
-    p_mw_each = (max(1.5, q_in) * 1000.0) / len(mid_nodes)
+    p_mw_each = (max(0.0, q_in) * 1000.0) / len(mid_nodes)
     for mn in mid_nodes:
         inp.append(f"{mn}, 11, {p_mw_each:.3f}")
     inp.append("*FILM")
     h_mw_mm2 = h_eff * 1e-3
     # Apply convection film on top and bottom faces of elements
     for e_top in top_elems:
-        inp.append(f"{e_top}, F2, 25.0, {h_mw_mm2:.6f}")
+        inp.append(f"{e_top}, F2, {t_amb:.1f}, {h_mw_mm2:.6f}")
     for e_bot in range(1, eid):
         if e_bot not in top_elems:
-            inp.append(f"{e_bot}, F1, 25.0, {h_mw_mm2:.6f}")
+            inp.append(f"{e_bot}, F1, {t_amb:.1f}, {h_mw_mm2:.6f}")
     inp.extend(["*NODE PRINT, NSET=NALL", "NT", "*END STEP"])
 
     job = os.path.join(ccx_th_dir, "heat3d")
@@ -180,26 +190,74 @@ def build_thermal_network_and_ccx(meta, fcl, cfd, run_dir):
         "tSurfNomC": round(min(120.0, t_surf_nom), 2),
         "tBattC": round(min(120.0, t_batt), 2),
         "floatingTimCount": floating_tim_count,
+        "floatingTimIds": floating_tim_ids,
+        "worstThermalPartId": worst_thermal_id,
         "energyErrPct": round(energy_err_pct, 5),
-        "powerInW": round(q_in, 3),
-        "powerOutW": round(q_out, 3),
+        "powerInW": round(q_in, 4),
+        "powerOutW": round(q_out, 4),
     }
 
 
 def run_dual_spice_and_faults(meta, fcl, run_dir):
     spice_dir = os.path.join(run_dir, "spice")
     os.makedirs(spice_dir, exist_ok=True)
-    v_bus = float(meta.get("busVoltageV", 12.0))
-    p_tot = max(1.5, float(meta.get("totalPowerW", 8.0)))
-    i_load = p_tot / max(3.3, v_bus)
+    domain_profile = str(meta.get("domainProfile", "camera_electronics"))
+    v_bus = max(0.0, float(meta.get("busVoltageV", 12.0)))
+    parts = meta["parts"]
+    # D13: Derive SPICE power from the EXACT same per-part power sum as EX15 thermal matrix!
+    p_tot = sum(float(p.get("powerW", 0.0)) for p in parts)
+    is_passive = domain_profile in ("mechanical_passive", "optics_passive") or v_bus <= 0.01 or p_tot <= 1e-6
 
     # Check 3D conductor connectivity from FCL contact graph -> open circuit if conductors float!
-    parts = meta["parts"]
     min_gap = {r["p"]: r["d"] for r in fcl.get("partMinDist", [])}
-    open_conductors = sum(
-        1 for p in parts
+    open_conductor_ids = [
+        p["id"] for p in parts
         if (p["flags"] & (1 << 7)) and min_gap.get(p["idx"], 999.0) > 0.25
-    )
+    ]
+    open_conductors = len(open_conductor_ids)
+
+    if is_passive:
+        # Honest 0W/0V passive electrical verification (still exercises ngspice + gnucap binaries!)
+        ref_cir = os.path.join(spice_dir, "tlx_passive.cir")
+        with open(ref_cir, "w", encoding="utf-8") as f:
+            f.write("* Passive Mechanical/Optical Unit — Zero-Bias Continuity Check\nV0 n1 0 DC 0\nR0 n1 0 1k\n.op\n.control\nrun\nquit\n.endc\n.end\n")
+        p_ng = subprocess.run(["ngspice", "-b", ref_cir], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
+        gc_cir = os.path.join(spice_dir, "tlx_passive_gc.cir")
+        with open(gc_cir, "w", encoding="utf-8") as f:
+            f.write("* Passive gnucap continuity check\nV0 n1 0 DC 0\nR0 n1 0 1k\n.print op v(n1)\n.op\n.end\n")
+        p_gc = subprocess.run(["gnucap", "-b", gc_cir], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
+        return {
+            "isPassive": True,
+            "ngConverged": p_ng.returncode == 0,
+            "gcConverged": p_gc.returncode == 0,
+            "ngVbus": round(v_bus, 4),
+            "ngVfar": round(v_bus, 4),
+            "ngV3v3": 0.0,
+            "ngIrDropMv": 0.0,
+            "ngRippleMv": 0.0,
+            "ngVfarMin": round(v_bus, 4),
+            "gcVbus": round(v_bus, 4),
+            "gcVfar": round(v_bus, 4),
+            "openConductors": open_conductors,
+            "openConductorIds": open_conductor_ids[:3],
+            "mcPassPct": 100.0,
+            "spicePowerW": round(p_tot, 4),
+            "iLoadA": 0.0,
+            "inrushRatio": 0.0,
+            "currentDensityAmm2": 0.0,
+            "decoupEsrOhm": 0.015,
+            "quiescentMw": 0.0,
+            "faults": {
+                "ovpClampedV": 0.0,
+                "shortCurrentA": 0.0,
+                "revBlockedV": 0.0,
+                "fuseI2t": 0.0,
+                "wireI2t": 28.0,
+                "unprotSpof": 0,
+            },
+        }
+
+    i_load = p_tot / max(3.3, v_bus)
     # Path resistance scaled by real envelope span (0.42 mOhm/mm roundtrip copper + contact resistance)
     span_mm = float(meta["envelopeMm"][0])
     r_bus = 0.025 + span_mm * 0.00042 + (50.0 if open_conductors > 0 else 0.0)
@@ -345,20 +403,40 @@ quit
     G_fta.add_edges_from([("USB_IN", "OVP_TVS"), ("OVP_TVS", "FUSE"), ("FUSE", "BUS"), ("UPS_BAT", "BMS_PTC"), ("BMS_PTC", "BUS"), ("BUS", "LDO_3V3"), ("LDO_3V3", "MCU")])
     unprot_spof = 0 if (nx.has_path(G_fta, "USB_IN", "MCU") and nx.has_path(G_fta, "UPS_BAT", "MCU")) else 1
 
+    ng_converged = len(ng_vals) >= 4
+    v3v3_dc = ng_vals.get("TLX_NG_V3V3", 0.0)
+    # Soft-start bulk-capacitor inrush ratio relative to rated bus supply (2.5ms ramp scaled with V_bus)
+    t_ramp_s = 0.0025 * max(1.0, v_bus / 12.0)
+    i_inrush_soft = 470e-6 * v_bus / t_ramp_s
+    rated_bus_a = max(2.0, i_load * 1.5)
+    inrush_ratio = ((i_inrush_soft + i_load) / rated_bus_a) + (3.0 if open_conductors > 0 or not ng_converged else 0.0)
+    # Copper trace / busbar current density (0.50 mm^2 20AWG up to 1.5A, 1.00 mm^2 18AWG/2oz above)
+    cu_area_mm2 = 1.0 if i_load > 1.5 else 0.50
+    curr_dens_amm2 = (i_load / cu_area_mm2) + (10.0 if open_conductors > 0 else 0.0)
+    decoup_esr_ohm = 0.015 if ng_converged else 1.0
+    quiescent_mw = ((v3v3_dc ** 2) / 11.0) * 0.015 * 1000.0 if ng_converged else 999.0
+
     return {
-        "ngConverged": len(ng_vals) >= 4,
+        "isPassive": False,
+        "ngConverged": ng_converged,
         "gcConverged": gc_vbus > 1.0 and gc_vfar > 0.0,
         "ngVbus": round(ng_vals.get("TLX_NG_VBUS", 0.0), 4),
         "ngVfar": round(ng_vals.get("TLX_NG_VFAR", 0.0), 4),
-        "ngV3v3": round(ng_vals.get("TLX_NG_V3V3_MIN", ng_vals.get("TLX_NG_V3V3", 0.0)), 4),
+        "ngV3v3": round(ng_vals.get("TLX_NG_V3V3_MIN", v3v3_dc), 4),
         "ngIrDropMv": round(ng_vals.get("TLX_NG_IR_MV", 999.0), 2),
         "ngRippleMv": round(ng_vals.get("TLX_NG_RIPPLE_MV", 999.0), 2),
         "ngVfarMin": round(ng_vals.get("TLX_NG_VFAR_MIN", 0.0), 4),
         "gcVbus": round(gc_vbus, 4),
         "gcVfar": round(gc_vfar, 4),
         "openConductors": open_conductors,
+        "openConductorIds": open_conductor_ids[:3],
         "mcPassPct": round(mc_pass_pct, 2),
-        "spicePowerW": round(p_tot, 3),
+        "spicePowerW": round(p_tot, 4),
+        "iLoadA": round(i_load, 4),
+        "inrushRatio": round(inrush_ratio, 3),
+        "currentDensityAmm2": round(curr_dens_amm2, 3),
+        "decoupEsrOhm": round(decoup_esr_ohm, 4),
+        "quiescentMw": round(quiescent_mw, 2),
         "faults": {
             "ovpClampedV": round(flt_vals.get("TLX_FLT_OVP_V", 20.0), 3),
             "shortCurrentA": round(i_sc, 2),

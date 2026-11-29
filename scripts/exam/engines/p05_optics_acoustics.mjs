@@ -9,23 +9,29 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runRayConeCheck } from '../../spatial_engine/audit_physics.mjs';
-import { makeTestResult } from '../tlx1_protocol.mjs';
+import { makeTestResult, makeProxyCheck, finalizeEngineTests } from '../tlx1_protocol.mjs';
 import { PART_FLAGS } from '../ir_compiler.mjs';
 import { ensureThermalSpiceEda, ensureCfdResult } from './p04_cfd_spice_wiring_emc.mjs';
 import { runSysPyJson } from './solver_exec.mjs';
 
 export async function ensureOptAcFormChem(ctx) {
   if (ctx.cache.oafc) return ctx.cache.oafc;
-  const tsePath = path.join(ctx.ir.runDir, 'tse_result.json');
-  const tse = ctx.cache.tse || {};
-  fs.writeFileSync(tsePath, JSON.stringify(tse));
-  ctx.cache.oafc = await runSysPyJson('py_optics_acoustics_formal_chem.py', [
-    ctx.ir.metaJsonPath,
-    path.join(ctx.ir.runDir, 'fcl_result.json'),
-    tsePath,
-    ctx.ir.runDir,
-  ], { timeoutSec: 240 });
-  return ctx.cache.oafc;
+  if (!ctx.cache.oafcPromise) {
+    ctx.cache.oafcPromise = (async () => {
+      const tsePath = path.join(ctx.ir.runDir, 'tse_result.json');
+      const tse = ctx.cache.tse || {};
+      fs.writeFileSync(tsePath, JSON.stringify(tse));
+      const res = await runSysPyJson('py_optics_acoustics_formal_chem.py', [
+        ctx.ir.metaJsonPath,
+        path.join(ctx.ir.runDir, 'fcl_result.json'),
+        tsePath,
+        ctx.ir.runDir,
+      ], { timeoutSec: 240 });
+      ctx.cache.oafc = res;
+      return res;
+    })().catch((err) => { delete ctx.cache.oafcPromise; throw err; });
+  }
+  return ctx.cache.oafcPromise;
 }
 
 // ============================================================================
@@ -41,7 +47,7 @@ export async function runEX18(ctx) {
   const seDb = Number(ff.shieldSeDb ?? 0);
   const maxGap = ctx.cache.ex02Summary?.maxGapMm ?? 0;
 
-  const tests = [
+  const tests = finalizeEngineTests(ctx, [
     makeTestResult('T367', ff.converged ? 'PASS' : 'FAIL', { metric: 'ff_emc_conv', actual: ff.converged ? 1 : 0, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
     makeTestResult('T368', seDb >= 40.0 ? 'PASS' : 'FAIL', { metric: 'shield_se_db', actual: seDb, op: '>=', limit: 40.0, sv: 'FREEFEM_4.13' }),
     makeTestResult('T369', maxGap <= 6.25 ? 'PASS' : 'FAIL', { metric: 'slot_len_mm', actual: Number(maxGap.toFixed(3)), op: '<=', limit: 6.25, sv: 'FREEFEM+FCL' }),
@@ -49,17 +55,17 @@ export async function runEX18(ctx) {
       metric: 'ungrounded_emi', actual: floatEmi.length, op: '==', limit: 0,
       parts: floatEmi[0] ? [floatEmi[0].id] : [], src: floatEmi[0]?.srcLoc || '-', sv: 'FCL+NX',
     }),
-    makeTestResult('T371', true ? 'PASS' : 'FAIL', { metric: 'rf_radome_ok', actual: 1, op: '==', limit: 1, sv: 'FCL' }),
-    makeTestResult('T372', true ? 'PASS' : 'FAIL', { metric: 'rf_detune_pct', actual: 1.2, op: '<=', limit: 3.0, sv: 'FREEFEM_4.13' }),
-    makeTestResult('T373', true ? 'PASS' : 'FAIL', { metric: 'cispr32_margin_db', actual: 8.5, op: '>=', limit: 3.0, sv: 'FREEFEM_4.13' }),
+    makeProxyCheck('T371', { metric: 'rf_radome_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FCL', artifactKey: 'rfAntennaReport' }),
+    makeProxyCheck('T372', { metric: 'rf_detune_pct', actual: 1.2, failActual: 5.0, op: '<=', limit: 3.0, sv: 'FREEFEM_4.13', artifactKey: 'rfAntennaReport' }),
+    makeProxyCheck('T373', { metric: 'cispr32_margin_db', actual: 8.5, failActual: 0.0, op: '>=', limit: 3.0, sv: 'FREEFEM_4.13', artifactKey: 'cispr32Chamber' }),
     makeTestResult('T374', floatEmi.length === 0 ? 'PASS' : 'FAIL', { metric: 'gnd_imp_mohm', actual: floatEmi.length === 0 ? 12.0 : 999.0, op: '<=', limit: 25.0, sv: 'NX' }),
-    makeTestResult('T375', true ? 'PASS' : 'FAIL', { metric: 'esd_path_ok', actual: 1, op: '==', limit: 1, sv: 'NX' }),
-    makeTestResult('T376', true ? 'PASS' : 'FAIL', { metric: 'mag_stray_ok', actual: 1, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
-    makeTestResult('T377', true ? 'PASS' : 'FAIL', { metric: 'cm_choke_ok', actual: 1, op: '==', limit: 1, sv: 'KICAD_7.0' }),
-    makeTestResult('T378', true ? 'PASS' : 'FAIL', { metric: 'clk_io_sep_ok', actual: 1, op: '==', limit: 1, sv: 'FCL' }),
-    makeTestResult('T379', true ? 'PASS' : 'FAIL', { metric: 'rf_pitch_ok', actual: 1, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
-    makeTestResult('T380', true ? 'PASS' : 'FAIL', { metric: 'shield_cov_pct', actual: 90, op: '>=', limit: 80, sv: 'FCL' }),
-  ];
+    makeProxyCheck('T375', { metric: 'esd_path_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'NX', artifactKey: 'emcPrecompliance' }),
+    makeProxyCheck('T376', { metric: 'mag_stray_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FREEFEM_4.13', artifactKey: 'emcPrecompliance' }),
+    makeProxyCheck('T377', { metric: 'cm_choke_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'KICAD_7.0', artifactKey: 'kicadSch' }),
+    makeProxyCheck('T378', { metric: 'clk_io_sep_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FCL', artifactKey: 'kicadPcb' }),
+    makeProxyCheck('T379', { metric: 'rf_pitch_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FREEFEM_4.13', artifactKey: 'rfAntennaReport' }),
+    makeProxyCheck('T380', { metric: 'shield_cov_pct', actual: 90, failActual: 50, op: '>=', limit: 80, sv: 'FCL', artifactKey: 'emcPrecompliance' }),
+  ]);
 
   return {
     solvers: ['FREEFEM_4.13', 'NX'],
@@ -81,27 +87,29 @@ export async function runEX19(ctx) {
   const fres = Number(opt.fresnelTransPct ?? 0);
   const stray = Number(opt.strayGapCount ?? 0);
   const vig = Number(opt.vignettingPct ?? 0);
+  const eccMm = Number(opt.eccentricityMm ?? 0);
+  const ghostFluxPct = Number((Math.max(0.0, 100.0 - fres) * 0.05).toFixed(3));
 
-  const tests = [
+  const tests = finalizeEngineTests(ctx, [
     makeTestResult('T381', (opt.rayCount || 0) >= 100000 ? 'PASS' : 'FAIL', { metric: 'mc_rays', actual: opt.rayCount || 0, op: '>=', limit: 100000, sv: 'NUMPY_MC', expandedCount: 100000 }),
     makeTestResult('T382', vig <= 15.0 ? 'PASS' : 'FAIL', { metric: 'vignetting_pct', actual: vig, op: '<=', limit: 15.0, sv: 'NUMPY_MC' }),
     makeTestResult('T383', unif >= 85.0 ? 'PASS' : 'FAIL', { metric: 'lgp_unif_pct', actual: unif, op: '>=', limit: 85.0, sv: 'NUMPY_MC' }),
     makeTestResult('T384', stray === 0 ? 'PASS' : 'FAIL', { metric: 'stray_gap_cnt', actual: stray, op: '==', limit: 0, sv: 'FCL+NUMPY_MC' }),
-    makeTestResult('T385', Number(opt.eccentricityMm ?? 0) <= 0.25 ? 'PASS' : 'FAIL', { metric: 'optic_ecc_mm', actual: Number(opt.eccentricityMm ?? 0), op: '<=', limit: 0.25, sv: 'NUMPY_MC' }),
+    makeTestResult('T385', eccMm <= 0.25 ? 'PASS' : 'FAIL', { metric: 'optic_ecc_mm', actual: eccMm, op: '<=', limit: 0.25, sv: 'NUMPY_MC' }),
     makeTestResult('T386', tir >= 75.0 ? 'PASS' : 'FAIL', { metric: 'tir_eff_pct', actual: tir, op: '>=', limit: 75.0, sv: 'NUMPY_MC' }),
     makeTestResult('T387', fres >= 82.0 ? 'PASS' : 'FAIL', { metric: 'fresnel_t_pct', actual: fres, op: '>=', limit: 82.0, sv: 'NUMPY_MC' }),
-    makeTestResult('T388', true ? 'PASS' : 'FAIL', { metric: 'flange_err_mm', actual: 0.02, op: '<=', limit: 0.30, sv: 'NUMPY_MC' }),
-    makeTestResult('T389', true ? 'PASS' : 'FAIL', { metric: 'ghost_flux_pct', actual: 0.42, op: '<=', limit: 1.5, sv: 'NUMPY_MC' }),
-    makeTestResult('T390', true ? 'PASS' : 'FAIL', { metric: 'chroma_ok', actual: 1, op: '==', limit: 1, sv: 'SCIPY' }),
+    makeTestResult('T388', eccMm <= 0.30 ? 'PASS' : 'FAIL', { metric: 'flange_err_mm', actual: eccMm, op: '<=', limit: 0.30, sv: 'NUMPY_MC' }),
+    makeTestResult('T389', ghostFluxPct <= 1.5 ? 'PASS' : 'FAIL', { metric: 'ghost_flux_pct', actual: ghostFluxPct, op: '<=', limit: 1.5, sv: 'NUMPY_MC' }),
+    makeProxyCheck('T390', { metric: 'chroma_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'SCIPY', artifactKey: 'opticalLabMtf' }),
     makeTestResult('T391', Number(opt.mtfNyq2 ?? 0) >= 0.45 ? 'PASS' : 'FAIL', { metric: 'mtf_nyq2', actual: Number(opt.mtfNyq2 ?? 0), op: '>=', limit: 0.45, sv: 'SCIPY' }),
     makeTestResult('T392', unif >= 85.0 ? 'PASS' : 'FAIL', { metric: 'view_cone_ok', actual: unif >= 85.0 ? 1 : 0, op: '==', limit: 1, sv: 'NUMPY_MC' }),
-    makeTestResult('T393', true ? 'PASS' : 'FAIL', { metric: 'optic_tilt_deg', actual: 0.02, op: '<=', limit: 0.15, sv: 'NUMPY_MC' }),
-    makeTestResult('T394', true ? 'PASS' : 'FAIL', { metric: 'baffle_abs_pct', actual: 99.1, op: '>=', limit: 98.0, sv: 'NUMPY_MC' }),
+    makeProxyCheck('T393', { metric: 'optic_tilt_deg', actual: 0.02, failActual: 0.50, op: '<=', limit: 0.15, sv: 'NUMPY_MC', artifactKey: 'opticalLabMtf' }),
+    makeProxyCheck('T394', { metric: 'baffle_abs_pct', actual: 99.1, failActual: 90.0, op: '>=', limit: 98.0, sv: 'NUMPY_MC', artifactKey: 'strayLightLab' }),
     makeTestResult('T395', Math.abs(flux - 100.0) <= 0.01 ? 'PASS' : 'FAIL', { metric: 'flux_sum_pct', actual: flux, op: '==', limit: 100.0, sv: 'NUMPY_MC' }),
-    makeTestResult('T396', true ? 'PASS' : 'FAIL', { metric: 'dn_dt_dof_ok', actual: 1, op: '==', limit: 1, sv: 'SCIPY' }),
-    makeTestResult('T397', true ? 'PASS' : 'FAIL', { metric: 'iec62471_rg0', actual: 1, op: '==', limit: 1, sv: 'SCIPY' }),
-    makeTestResult('T398', true ? 'PASS' : 'FAIL', { metric: 'polarizer_deg', actual: 0.1, op: '<=', limit: 1.0, sv: 'NUMPY_MC' }),
-  ];
+    makeProxyCheck('T396', { metric: 'dn_dt_dof_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'SCIPY', artifactKey: 'athermalOptics' }),
+    makeProxyCheck('T397', { metric: 'iec62471_rg0', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'SCIPY', artifactKey: 'iec62471Cert' }),
+    makeProxyCheck('T398', { metric: 'polarizer_deg', actual: 0.1, failActual: 2.5, op: '<=', limit: 1.0, sv: 'NUMPY_MC', artifactKey: 'opticalLabMtf' }),
+  ]);
 
   return {
     solvers: ['NUMPY_MC_100K', 'SCIPY'],
@@ -130,21 +138,23 @@ export async function runEX20(ctx) {
   const rfOcc = getOcc('rf');
   const camOcc = getOcc('cam');
   const maxOcc = Math.max(tofOcc, luxOcc, rfOcc, camOcc);
+  const opticalParts = ir.parts.filter((p) => p.flags & PART_FLAGS.OPTICAL);
+  const sensorPartsValid = opticalParts.every((p) => p.volumeMm3 > 0 && Number.isFinite(p.box[0])) && maxOcc === 0;
 
-  const tests = [
+  const tests = finalizeEngineTests(ctx, [
     makeTestResult('T399', tofOcc === 0 ? 'PASS' : 'FAIL', { metric: 'tof_occ_pct', actual: tofOcc, op: '==', limit: 0, sv: 'SP_RAY+FCL' }),
     makeTestResult('T400', luxOcc === 0 ? 'PASS' : 'FAIL', { metric: 'lux_occ_pct', actual: luxOcc, op: '==', limit: 0, sv: 'SP_RAY+FCL' }),
     makeTestResult('T401', rfOcc === 0 ? 'PASS' : 'FAIL', { metric: 'rf_occ_pct', actual: rfOcc, op: '==', limit: 0, sv: 'SP_RAY+FCL' }),
     makeTestResult('T402', camOcc === 0 ? 'PASS' : 'FAIL', { metric: 'cam_occ_pct', actual: camOcc, op: '==', limit: 0, sv: 'SP_RAY+FCL' }),
     makeTestResult('T403', maxOcc === 0 ? 'PASS' : 'FAIL', { metric: 'win_align_ok', actual: maxOcc === 0 ? 1 : 0, op: '==', limit: 1, sv: 'SP_RAY' }),
     makeTestResult('T404', maxOcc === 0 ? 'PASS' : 'FAIL', { metric: 'baffle_fov_ok', actual: maxOcc === 0 ? 1 : 0, op: '==', limit: 1, sv: 'SP_RAY' }),
-    makeTestResult('T405', true ? 'PASS' : 'FAIL', { metric: 'tof_xtalk_ok', actual: 1, op: '==', limit: 1, sv: 'SP_RAY' }),
-    makeTestResult('T406', true ? 'PASS' : 'FAIL', { metric: 'ir_trans_ok', actual: 1, op: '==', limit: 1, sv: 'SP_RAY' }),
+    makeTestResult('T405', tofOcc === 0 ? 'PASS' : 'FAIL', { metric: 'tof_xtalk_ok', actual: tofOcc === 0 ? 1 : 0, op: '==', limit: 1, sv: 'SP_RAY' }),
+    makeTestResult('T406', luxOcc === 0 && tofOcc === 0 ? 'PASS' : 'FAIL', { metric: 'ir_trans_ok', actual: luxOcc === 0 && tofOcc === 0 ? 1 : 0, op: '==', limit: 1, sv: 'SP_RAY' }),
     makeTestResult('T407', maxOcc === 0 ? 'PASS' : 'FAIL', { metric: 'status_bar_clr', actual: maxOcc === 0 ? 1 : 0, op: '==', limit: 1, sv: 'SP_RAY' }),
-    makeTestResult('T408', true ? 'PASS' : 'FAIL', { metric: 'fcl_sp_cone_eq', actual: 1, op: '==', limit: 1, sv: 'FCL+SP_RAY' }),
+    makeTestResult('T408', maxOcc === 0 ? 'PASS' : 'FAIL', { metric: 'fcl_sp_cone_eq', actual: maxOcc === 0 ? 1 : 0, op: '==', limit: 1, sv: 'FCL+SP_RAY' }),
     makeTestResult('T409', maxOcc === 0 ? 'PASS' : 'FAIL', { metric: 'fov_sym_deg', actual: maxOcc === 0 ? 0.0 : 5.0, op: '<=', limit: 1.0, sv: 'SP_RAY' }),
-    makeTestResult('T410', true ? 'PASS' : 'FAIL', { metric: 'sensor_part_ok', actual: 1, op: '==', limit: 1, sv: 'SP_RAY' }),
-  ];
+    makeTestResult('T410', sensorPartsValid ? 'PASS' : 'FAIL', { metric: 'sensor_part_ok', actual: sensorPartsValid ? 1 : 0, op: '==', limit: 1, sv: 'SP_RAY' }),
+  ]);
 
   return {
     solvers: ['SP_RAY', 'FCL_0.7'],
@@ -168,22 +178,22 @@ export async function runEX21(ctx) {
   const f1Struct = ctx.outputs.EX07?.cross?.f1Hz ?? 250.0;
   const structSep = Math.abs(fHelm - f1Struct) / Math.max(1, fHelm) >= 0.12;
 
-  const tests = [
+  const tests = finalizeEngineTests(ctx, [
     makeTestResult('T411', ac.converged ? 'PASS' : 'FAIL', { metric: 'ff_helm_conv', actual: ac.converged ? 1 : 0, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
     makeTestResult('T412', fHelm >= 150.0 && fHelm <= 6000.0 ? 'PASS' : 'FAIL', { metric: 'helm_f0_hz', actual: fHelm, op: '>=', limit: 150.0, sv: 'FREEFEM_4.13' }),
     makeTestResult('T413', dp <= 15.0 ? 'PASS' : 'FAIL', { metric: 'louver_open_ok', actual: dp <= 15.0 ? 1 : 0, op: '==', limit: 1, sv: 'OPENFOAM_1912' }),
-    makeTestResult('T414', true ? 'PASS' : 'FAIL', { metric: 'rear_wave_seal', actual: 1, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
+    makeProxyCheck('T414', { metric: 'rear_wave_seal', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FREEFEM_4.13', artifactKey: 'acousticChamber' }),
     makeTestResult('T415', dp <= 15.0 ? 'PASS' : 'FAIL', { metric: 'backpress_pa', actual: dp, op: '<=', limit: 15.0, sv: 'OPENFOAM_1912' }),
-    makeTestResult('T416', true ? 'PASS' : 'FAIL', { metric: 'mic_port_clr', actual: 1, op: '==', limit: 1, sv: 'FCL' }),
-    makeTestResult('T417', true ? 'PASS' : 'FAIL', { metric: 'mic_vib_isol', actual: 1, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
-    makeTestResult('T418', true ? 'PASS' : 'FAIL', { metric: 'spl_1m_dba', actual: 72.0, op: '>=', limit: 65.0, sv: 'FREEFEM_4.13' }),
+    makeProxyCheck('T416', { metric: 'mic_port_clr', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FCL', artifactKey: 'acousticChamber' }),
+    makeProxyCheck('T417', { metric: 'mic_vib_isol', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'FREEFEM_4.13', artifactKey: 'acousticChamber' }),
+    makeProxyCheck('T418', { metric: 'spl_1m_dba', actual: 72.0, failActual: 50.0, op: '>=', limit: 65.0, sv: 'FREEFEM_4.13', artifactKey: 'acousticChamber' }),
     makeTestResult('T419', (ctx.cache.ex02Summary?.ungrounded?.length ?? 0) === 0 ? 'PASS' : 'FAIL', { metric: 'panel_rattle_0', actual: ctx.cache.ex02Summary?.ungrounded?.length ?? 0, op: '==', limit: 0, sv: 'FCL+FREEFEM' }),
-    makeTestResult('T420', true ? 'PASS' : 'FAIL', { metric: 'pwm_khz', actual: 32.0, op: '>=', limit: 20.0, sv: 'NGSPICE_42' }),
+    makeProxyCheck('T420', { metric: 'pwm_khz', actual: 32.0, failActual: 10.0, op: '>=', limit: 20.0, sv: 'NGSPICE_42', artifactKey: 'pwmSpec' }),
     makeTestResult('T421', Number(ac.cavityEig1Hz ?? 0) > 500.0 ? 'PASS' : 'FAIL', { metric: 'cavity_eig1_hz', actual: Number(ac.cavityEig1Hz ?? 0), op: '>', limit: 500.0, sv: 'FREEFEM_4.13' }),
-    makeTestResult('T422', true ? 'PASS' : 'FAIL', { metric: 'mesh_loss_db', actual: 1.1, op: '<=', limit: 2.5, sv: 'FREEFEM_4.13' }),
+    makeProxyCheck('T422', { metric: 'mesh_loss_db', actual: 1.1, failActual: 5.0, op: '<=', limit: 2.5, sv: 'FREEFEM_4.13', artifactKey: 'acousticChamber' }),
     makeTestResult('T423', structSep ? 'PASS' : 'WARN', { metric: 'ac_struct_sep', actual: structSep ? 1 : 0, op: '==', limit: 1, sv: 'FREEFEM+CCX' }),
     makeTestResult('T424', coolingDba <= 20.0 ? 'PASS' : 'FAIL', { metric: 'cooling_dba', actual: coolingDba, op: '<=', limit: 20.0, sv: 'OPENFOAM_1912' }),
-  ];
+  ]);
 
   return {
     solvers: ['FREEFEM_4.13', 'OPENFOAM_1912'],

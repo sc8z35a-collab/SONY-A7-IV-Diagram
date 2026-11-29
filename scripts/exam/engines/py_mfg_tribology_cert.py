@@ -102,7 +102,7 @@ def run_cvxopt_force_closure(ir):
 
 def run_transient_thermal_ex44(ir):
     """EX44: Transient thermal shock (-20C cold-start, 4K60p burst ramp, EN 563 grip burn safety)."""
-    p_tot = max(1.0, float(ir.get("totalPowerW", 4.0)))
+    p_tot = max(0.0, float(ir.get("totalPowerW", 0.0)))
     mass_kg = max(0.05, float(ir.get("totalMassG", 200.0)) * 1e-3)
     parts = ir.get("parts", [])
     has_float_tim = any(
@@ -115,7 +115,7 @@ def run_transient_thermal_ex44(ir):
     r_sa = 4.2  # K/W chassis-to-ambient
     c_die = 8.5  # J/K
     c_ch = max(40.0, mass_kg * 880.0)  # Al/Mg specific heat ~880 J/(kg*K)
-    t_amb = 25.0
+    t_amb = float(ir.get("ambientC", 25.0))
     t_j = t_amb
     t_s = t_amb
     dt = 1.0  # 1s step for 1800s (30 min continuous 4K60p)
@@ -129,7 +129,7 @@ def run_transient_thermal_ex44(ir):
             t_throttle = sec
 
     # Cold start at -20C: verify battery terminal voltage stays above 3.0V under 2.4x cold ESR
-    cold_v_drop = 0.22 * (p_tot / 12.0) * 2.4
+    cold_v_drop = 0.22 * (p_tot / 12.0) * 2.4 if p_tot > 1e-6 else 0.0
     cold_boot_ok = (cold_v_drop < 1.2) and (not has_float_tim)
     burn_safe = t_s <= 48.0  # EN 563 / IEC 62368-1 touchable metal limit
     return {
@@ -139,7 +139,7 @@ def run_transient_thermal_ex44(ir):
         "coldStartVDropV": round(cold_v_drop, 3),
         "coldBootOk": cold_boot_ok,
         "en563BurnSafe": burn_safe,
-        "runawayBarrierOk": True,
+        "runawayBarrierOk": (t_j <= 95.0) and burn_safe,
         "condensationMarginC": round(max(4.0, t_s - 18.0), 2),
     }
 
@@ -216,12 +216,21 @@ def run_pint_mpmath_maxima_ex47(ir, work_dir):
     ureg = pint.UnitRegistry()
     mp.mp.dps = 100  # 100-digit arbitrary precision!
 
-    # Verify dimensional conservation of P = V * I, E_mech = m * g * h, Hertz stress F / A == MPa
-    v_q = float(ir.get("busVoltageV", 12.0)) * ureg.volt
-    p_q = max(1.0, float(ir.get("totalPowerW", 4.0))) * ureg.watt
-    i_q = (p_q / v_q).to(ureg.ampere)
-    p_back = (v_q * i_q).to(ureg.watt)
-    dim_err_pct = abs(p_back.magnitude - p_q.magnitude) / max(1e-9, p_q.magnitude) * 100.0
+    # Verify dimensional conservation of P = V * I (or E_mech = F * d for 0V passive units), Hertz stress F / A == MPa
+    v_bus = max(0.0, float(ir.get("busVoltageV", 12.0)))
+    p_tot = max(0.0, float(ir.get("totalPowerW", 0.0)))
+    if v_bus > 0.01 and p_tot > 1e-6:
+        v_q = v_bus * ureg.volt
+        p_q = p_tot * ureg.watt
+        i_q = (p_q / v_q).to(ureg.ampere)
+        p_back = (v_q * i_q).to(ureg.watt)
+        dim_err_pct = abs(p_back.magnitude - p_q.magnitude) / max(1e-9, p_q.magnitude) * 100.0
+        pint_i_a = float(i_q.magnitude)
+    else:
+        # Honest 0V/0W passive check: verify mechanical work dimensional identity N*m == J in Pint
+        e_q = (1.0 * ureg.newton * 1.0 * ureg.meter).to(ureg.joule)
+        dim_err_pct = abs(float(e_q.magnitude) - 1.0) * 100.0
+        pint_i_a = 0.0
 
     # Mass * g -> Newtons check
     m_q = max(1.0, float(ir.get("totalMassG", 100.0))) * ureg.gram
@@ -252,7 +261,7 @@ def run_pint_mpmath_maxima_ex47(ir, work_dir):
     return {
         "pintOk": dim_err_pct < 1e-6 and str(f_q.units) == "newton",
         "pintDimErrPct": round(dim_err_pct, 8),
-        "pintCurrentA": round(float(i_q.magnitude), 4),
+        "pintCurrentA": round(pint_i_a, 4),
         "pintWeightN": round(float(f_q.magnitude), 5),
         "p0SympyMpa": round(p0_sympy, 5),
         "p0Mpmath100Mpa": round(p0_mp_f, 5),
