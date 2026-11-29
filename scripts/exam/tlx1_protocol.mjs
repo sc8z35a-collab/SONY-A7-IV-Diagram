@@ -23,6 +23,10 @@ import {
   verifyV11CertificateAgainstScene,
   CERT_DIR,
 } from './v11_certificate.mjs';
+import {
+  compileExamPrescription,
+  formatPrescriptionLines,
+} from './exam_prescription.mjs';
 
 export const EXIT_PASS = 0;
 export const EXIT_ERROR = 1;
@@ -313,7 +317,23 @@ export function emitTlx1Report({
     }
   }
 
-  // 6. Actionable AI next-step summary line
+  // 6. Auto-Root-Cause & Code-Direct Prescription Dossier (ONLY when FAIL/WARN/ERR/XFAIL -> 0 overhead on PASS!)
+  let rxPath = null;
+  if ((bad.length > 0 || locksFailed.length > 0) && ir.sourceKind !== 'selftest') {
+    try {
+      const rx = compileExamPrescription(ir, normalized, crossLocks, engineResults, { runId, runDir });
+      rxPath = rx.rxPath;
+      const rxLines = formatPrescriptionLines(rx.dossier, {
+        maxClusters: verbose ? 15 : 6,
+        includeSnippets: true,
+      });
+      lines.push(...rxLines);
+    } catch {
+      // never fail report emission if prescription tracer encounters synthetic/missing source
+    }
+  }
+
+  // 7. Actionable AI next-step summary line
   const srcCounts = new Map();
   const failEngines = new Set();
   for (const f of bad) {
@@ -328,12 +348,11 @@ export function emitTlx1Report({
     .slice(0, 4)
     .map(([k, v]) => `${k}:${v}`)
     .join(',') || 'NONE';
-  const svFlag = ir.subView != null ? ` --subview=${ir.subView}` : '';
   const nextCmd =
-    failEngines.size > 0
-      ? `node scripts/exam.mjs --unit=${ir.unitId}${svFlag} --only=${[...failEngines].slice(0, 8).join(',')}`
+    (failEngines.size > 0 || locksFailed.length > 0)
+      ? `npm run flow -- diagnose ${runId}`
       : 'DONE';
-  lines.push(`S|run=${runId}|top_src=${topSrc}|next=${nextCmd}|db=${dbPath}`);
+  lines.push(`S|run=${runId}|top_src=${topSrc}|next=${nextCmd}|db=${dbPath}${rxPath ? `|rx=${rxPath}` : ''}`);
 
   const summaryPath = path.join(runDir, 'summary.tlx1');
   const formatted = lines.join('\n') + '\n';
@@ -358,6 +377,7 @@ export function emitTlx1Report({
     expandedCount,
     formatted,
     dbPath,
+    rxPath,
     summaryPath,
   };
 }

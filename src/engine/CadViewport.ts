@@ -16,6 +16,8 @@ import { GPU_PROFILE } from './GpuOptimizer';
 import { sharedLensOpticalSim } from '../assemblies/lens/lensOpticalSim';
 import { UnitV2Runtime } from '../core/unit_v2_runtime';
 import { hasRegisteredUnit, listRegisteredUnits, loadRegisteredUnitMeta } from '../units/registry';
+import { getMaxMiraiSubView } from '../units/mirai_volumes';
+import { getMaxSensorFabVolume } from '../units/sensor_fab_volumes';
 
 export interface ViewportCallbacks {
   onSelectPart: (part: CadPart | null) => void;
@@ -309,9 +311,9 @@ export class CadViewport {
       if (nextMode === 'lens') {
         this.lensSection = Math.max(1, Math.min(3, Math.round(opts.subView))) as LensSection;
       } else if (nextMode === 'sensor_fab') {
-        this.sensorFabVolume = Math.max(0, Math.min(5, Math.round(opts.subView))) as SensorFabVolume;
+        this.sensorFabVolume = Math.max(0, Math.min(getMaxSensorFabVolume(), Math.round(opts.subView))) as SensorFabVolume;
       } else if (nextMode === 'mirai_2028') {
-        this.miraiSubView = Math.max(1, Math.min(8, Math.round(opts.subView)));
+        this.miraiSubView = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(opts.subView)));
       } else if (nextMode === 'original') {
         this.originalSubView = Math.max(1, Math.round(opts.subView));
       }
@@ -394,9 +396,9 @@ export class CadViewport {
       if (nextMode === 'lens') {
         this.lensSection = Math.max(1, Math.min(3, Math.round(subView))) as LensSection;
       } else if (nextMode === 'sensor_fab') {
-        this.sensorFabVolume = Math.max(0, Math.min(5, Math.round(subView))) as SensorFabVolume;
+        this.sensorFabVolume = Math.max(0, Math.min(getMaxSensorFabVolume(), Math.round(subView))) as SensorFabVolume;
       } else if (nextMode === 'mirai_2028') {
-        this.miraiSubView = Math.max(1, Math.min(8, Math.round(subView)));
+        this.miraiSubView = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(subView)));
       } else if (nextMode === 'original') {
         this.originalSubView = Math.max(1, Math.round(subView));
       }
@@ -661,7 +663,7 @@ export class CadViewport {
   }
 
   public setMiraiSubView(subView: number, immediateCamera = false): void {
-    const clamped = Math.max(1, Math.min(8, Math.round(subView || 1)));
+    const clamped = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(subView || 1)));
     const changed = this.miraiSubView !== clamped;
     this.miraiSubView = clamped;
     if (this.mode !== 'mirai_2028') return;

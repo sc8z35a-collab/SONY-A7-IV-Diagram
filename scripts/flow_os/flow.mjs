@@ -101,6 +101,9 @@ import { signWithExternalEd25519 } from './crypto_attestation.mjs';
 import { inspectAttestationPolicy, runSigstoreSelftest, verifyKeylessAttestation } from './sigstore_attestation.mjs';
 import { runParallelChecks } from './parallel_runner.mjs';
 import { clearTestCache, readTestCache } from './test_cache.mjs';
+import { formatCliHelpLines, runFlowHelp, runHelpSelftest } from './flow_help.mjs';
+import { createPhaseScaffold, inspectPhase, runForgeSelftest } from './phase_forge.mjs';
+import { loadAndFormatDiagnosis, runDiagnoseSelftest } from '../exam/exam_prescription.mjs';
 
 const FORBIDDEN_BYPASS_FLAGS = Object.freeze([
   'no-exam',
@@ -150,31 +153,7 @@ function parseCli(argv) {
 }
 
 function printHelp() {
-  process.stdout.write(
-    [
-      `FLOW1_HELP|os=FLOW-V1.1-OS-${FLOW_OS_VERSION}|exit=0:OK,1:ERR,2:BLOCK,3:WARN,4:XFAIL,5:NO_SOLVER,6:SEC_BLOCK`,
-      `CMD|status [--unit=U] [--subview=N] [--refresh-health] [--raw]  # <250ms 1-shot env+VM+sec+DAG+21u health`,
-      `CMD|auto <bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--target=T] [--dry-run]`,
-      `CMD|macro <register|run|list|inspect|verify|suggest|remove|selftest> [name] [--spec=F] [--dry-run]`,
-      `CMD|permit <issue|status|verify|revoke|install-hooks|selftest> [--unit=U] [--elevate-integrator --reason=R]`,
-      `CMD|cert <status|verify|selftest|regen> [--unit=U] [--subview=N]`,
-      `CMD|wake [slug] [--unit=U] [--role=worker|integrator] [--brief] [--goal=G]`,
-      `CMD|inspect <unit|part|symbol|query> [--defect] [--unit=U] [--subview=N] [--slice] [--budget=N]`,
-      `CMD|heal [--unit=U] [--subview=N] [--apply] [--max-iter=25] [--bake] | heal selftest`,
-      `CMD|verify [--parallel] [--cached|--no-cache] [--suite=build|selftest|all]`,
-      `CMD|cache <status|clear>`,
-      `CMD|ship [--unit=U] [--subview=N] [--policy=worker|integrator] [--full-exam] [--visual]`,
-      `CMD|park [--next=N] [--artifacts=DIR]`,
-      `CMD|finish [--policy=worker|integrator] [--pr] [--merge] [--title=T]`,
-      `CMD|swarm <plan|status|selftest> [--units=active|all|u1,u2] [--workers=N]`,
-      `CMD|exec <exam|bg|pp|sokutei|sp|dx> [args...]`,
-      `CMD|human-report [--out=PATH] [--artifacts=DIR]  # HUMAN_REQUEST_ONLY`,
-      `CMD|security <audit [--full]|selftest|recover|sandbox-selftest|attest-status|verify-oidc>  # 13 layers, 49 attacks`,
-      `CMD|doc <audit [--strict]|sync|tool <name>|section <1|2> <TAG|toc>>`,
-      `CMD|slice <path> <start>-<end>`,
-      `CMD|init [--project-name=N] [--force] | export-template --out=DIR | selftest`,
-    ].join('\n') + '\n'
-  );
+  process.stdout.write(formatCliHelpLines().join('\n') + '\n');
 }
 
 function finalizeOutput({ ctx, agent, cmd, args, lines, exitCode, budgetKey, flags, legacyTokens, healStats }) {
@@ -243,7 +222,7 @@ async function main() {
   const rawArgv = process.argv.slice(2);
   const { cmd, pos, flags, tail } = parseCli(rawArgv);
 
-  if (cmd === 'help' || (flags.help && pos.length === 0)) {
+  if (flags.help && pos.length === 0) {
     printHelp();
     process.exit(EXIT_OK);
   }
@@ -1326,7 +1305,99 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // SELFTEST: Portable OS Complete Self-Proof (SEC-12/13 48/48 + Permit + Sandbox + OIDC + Swarm + Macro + 2-Book)
+  // HELP: FLOW OS 1.1 State-Aware AI Decision & Operations Advisory Center (<150ms, <=280 tok)
+  // -------------------------------------------------------------------------
+  if (cmd === 'help') {
+    const topic = pos[0] || 'next';
+    const arg = pos.slice(1).join(' ');
+    const res = runFlowHelp(ctx, agent, { topic, arg, flags });
+    return finalizeOutput({
+      ctx,
+      agent,
+      cmd: 'help',
+      args: rawArgv,
+      lines: res.lines,
+      exitCode: res.exitCode,
+      budgetKey: 'help',
+      flags,
+      legacyTokens: 4000,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // DIAGNOSE: EXAM Auto-Root-Cause & Exact Code-Direct Prescription Query (`TLX1_RX`)
+  // -------------------------------------------------------------------------
+  if (cmd === 'diagnose') {
+    const sub = pos[0] || (flags.latest ? '--latest' : '');
+    if (sub === 'selftest') {
+      const st = runDiagnoseSelftest(ctx.repoRoot);
+      const lines = [
+        formatFlowHeader({ cmd: 'diagnose:selftest', status: st.ok ? 'PASS' : 'FAIL', passed: `${st.passed}/${st.total}` }),
+        ...st.checks.map((c) => `CHECK|${c.name}|ok=${c.ok ? 1 : 0}|${c.detail}`),
+      ];
+      return finalizeOutput({ ctx, agent, cmd: 'diagnose', args: rawArgv, lines, exitCode: st.ok ? EXIT_OK : EXIT_BLOCKED, budgetKey: 'diagnose', flags, legacyTokens: 3000 });
+    }
+    const res = loadAndFormatDiagnosis({
+      runId: sub && !sub.startsWith('--') ? sub : null,
+      unitId: flags.unit || null,
+      subView: flags.subview !== undefined ? Number(flags.subview) : null,
+      tier: flags.tier || 'all',
+      engine: flags.engine || null,
+      part: flags.part || null,
+      top: flags.top ? Number(flags.top) : 10,
+    });
+    return finalizeOutput({
+      ctx,
+      agent,
+      cmd: 'diagnose',
+      args: rawArgv,
+      lines: res.lines,
+      exitCode: res.ok ? EXIT_OK : EXIT_ERROR,
+      budgetKey: 'diagnose',
+      flags,
+      legacyTokens: 18000,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // FORGE: Universal Phase Introspection & Deterministic 3D CAD Space Scaffolder
+  // -------------------------------------------------------------------------
+  if (cmd === 'forge') {
+    const sub = pos[0] || 'inspect';
+    if (sub === 'selftest') {
+      const st = await runForgeSelftest(ctx, agent);
+      const lines = [
+        formatFlowHeader({ cmd: 'forge:selftest', status: st.ok ? 'PASS' : 'FAIL', passed: `${st.passed}/${st.total}` }),
+        ...st.checks.map((c) => `CHECK|${c.name}|ok=${c.ok ? 1 : 0}|${c.detail}`),
+      ];
+      return finalizeOutput({ ctx, agent, cmd: 'forge', args: rawArgv, lines, exitCode: st.ok ? EXIT_OK : EXIT_BLOCKED, budgetKey: 'forge', flags, legacyTokens: 4000 });
+    }
+    if (sub === 'inspect') {
+      const res = inspectPhase(ctx, { phase: flags.phase || pos[1] || 'original', unitId: flags.unit || null });
+      return finalizeOutput({ ctx, agent, cmd: 'forge', args: rawArgv, lines: res.lines, exitCode: res.exitCode, budgetKey: 'forge', flags, legacyTokens: 12000 });
+    }
+    if (sub === 'create') {
+      const res = await createPhaseScaffold(ctx, agent, {
+        phase: flags.phase || pos[1],
+        slug: flags.slug || pos[2],
+        title: flags.title || '',
+        titleJa: flags['title-ja'] || flags.titleJa || '',
+        subtitle: flags.subtitle || '',
+        unitId: flags.unit || null,
+        partsSpec: flags['parts-spec'] || flags.partsSpec || null,
+        dryRun: Boolean(flags['dry-run']),
+      });
+      return finalizeOutput({ ctx, agent, cmd: 'forge', args: rawArgv, lines: res.lines, exitCode: res.exitCode, budgetKey: 'forge', flags, legacyTokens: 25000 });
+    }
+    return finalizeOutput({
+      ctx, agent, cmd: 'forge', args: rawArgv,
+      lines: [formatFlowHeader({ cmd: 'forge', status: 'ERR', msg: `unknown_subcmd:${sub}|valid=inspect,create,selftest` })],
+      exitCode: EXIT_ERROR, budgetKey: 'forge', flags, legacyTokens: 500,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // SELFTEST: FLOW OS 1.1 Complete Self-Proof (SEC-12/13 + Permit + Sandbox + OIDC + Swarm + Macro + Help + Diagnose + Forge + 2-Book)
   // -------------------------------------------------------------------------
   if (cmd === 'selftest') {
     const sec = runSecuritySelftest();
@@ -1335,8 +1406,11 @@ async function main() {
     const oidc = await runSigstoreSelftest(ctx.repoRoot);
     const sw = runSwarmSelftest();
     const mac = await runMacroSelftest();
+    const hlp = runHelpSelftest(ctx, agent);
+    const diag = runDiagnoseSelftest(ctx.repoRoot);
+    const frg = await runForgeSelftest(ctx, agent);
     const doc = await auditTwoBooks(ctx, { strict: true });
-    const ok = sec.ok && perm.ok && sbx.ok && oidc.ok && sw.ok && mac.ok && doc.ok;
+    const ok = sec.ok && perm.ok && sbx.ok && oidc.ok && sw.ok && mac.ok && hlp.ok && diag.ok && frg.ok && doc.ok;
     const lines = [
       formatFlowHeader({
         cmd: 'selftest',
@@ -1347,7 +1421,10 @@ async function main() {
         oidc: `${oidc.passed}/${oidc.total}`,
         swarm: `${sw.passed}/${sw.total}`,
         macro: `${mac.passed}/${mac.total}`,
-        books: `${doc.bookCount}/2(${doc.totalTokens}tok)`,
+        help: `${hlp.passed}/${hlp.total}`,
+        diag: `${diag.passed}/${diag.total}`,
+        forge: `${frg.passed}/${frg.total}`,
+        books: `${doc.bookCount}/2(${doc.totalTokens}tok,${doc.checkedAutoBlocks}auto)`,
       }),
       ...sec.failed.map((f) => `SEC_FAIL|${f.id}|${f.detail}`),
       ...perm.failed.map((f) => `PERMIT_FAIL|${f.id}|${f.detail}`),
@@ -1355,6 +1432,9 @@ async function main() {
       ...oidc.failed.map((f) => `OIDC_FAIL|${f.id}|${f.detail}`),
       ...sw.failed.map((f) => `SW_FAIL|${f.id}|${f.detail}`),
       ...mac.failed.map((f) => `MACRO_FAIL|${f.id}|${f.detail}`),
+      ...hlp.checks.filter((c) => !c.ok).map((c) => `HELP_FAIL|${c.name}|${c.detail}`),
+      ...diag.checks.filter((c) => !c.ok).map((c) => `DIAG_FAIL|${c.name}|${c.detail}`),
+      ...frg.checks.filter((c) => !c.ok).map((c) => `FORGE_FAIL|${c.name}|${c.detail}`),
       ...doc.violations.map((v) => `DOC_FAIL|${v}`),
     ];
     return finalizeOutput({ ctx, agent, cmd: 'selftest', args: rawArgv, lines, exitCode: ok ? EXIT_OK : EXIT_BLOCKED, flags, legacyTokens: 8000 });

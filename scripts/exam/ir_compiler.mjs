@@ -25,6 +25,7 @@ import {
   resolveCertKey,
 } from '../spatial_engine/scene_extractor.mjs';
 import { resolveMaterialPhysics } from './shared/material_physics_db.mjs';
+import { buildUnitSourceIndex, resolvePartSourceFromIndex } from './source_tracer.mjs';
 
 const ROOT = process.cwd();
 
@@ -239,7 +240,7 @@ export async function compileUnitIr(unitId, opts = {}) {
     ? JSON.parse(fs.readFileSync(unitInfo.jsonPath, 'utf8'))
     : { unitId, declaredPartCount: unitInfo.declaredPartCount, parts: [] };
   const metaById = new Map((rawJson.parts || []).map((p) => [p.id, p]));
-  const srcMap = buildSourceLineMap(unitId);
+  const srcIndex = buildUnitSourceIndex(unitId, ROOT);
 
   const loadAllTiers = opts.allTiers !== false;
   const tiersToLoad = loadAllTiers
@@ -266,7 +267,7 @@ export async function compileUnitIr(unitId, opts = {}) {
   }
   if (!Number.isFinite(gMinX)) { gMinX = gMinY = gMinZ = 0; gMaxX = gMaxY = gMaxZ = 0; }
 
-  // Enrich parts with real material physics, flags, power, and exact source location
+  // Enrich parts with real material physics, flags, power, and 5-tier source location
   const parts = scene.parts.map((p, idx) => {
     const meta = metaById.get(p.id) || {};
     const firstMesh = scene.meshes[p.meshStart];
@@ -280,6 +281,7 @@ export async function compileUnitIr(unitId, opts = {}) {
     const explodeVec = Array.isArray(p.explodeOffset) && p.explodeOffset.length === 3
       ? p.explodeOffset.map((v) => (Number.isFinite(v) ? v : 0))
       : [0, 0, 0];
+    const srcMeta = resolvePartSourceFromIndex(srcIndex, p.id, { maxSnippetLines: 6 });
 
     return {
       idx,
@@ -303,7 +305,8 @@ export async function compileUnitIr(unitId, opts = {}) {
       explodeVec,
       meshStart: p.meshStart,
       meshCount: p.meshCount,
-      srcLoc: srcMap.get(p.id) || `src/units/${unitId}.ts:1`,
+      srcLoc: srcMeta.loc,
+      srcMeta,
       meta,
     };
   });

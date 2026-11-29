@@ -26,9 +26,21 @@ export type ScaleMode =
   | 'sensor_fab'
   | 'drybox'
   | 'mirai_2028'
-  | 'original';
-export type MiraiStructureId = 'fh01' | 'fh02' | 'fh08' | 'fh32' | 'fh25' | 'fh20' | 'fh17' | 'fh48';
-export type SensorFabVolume = 0 | 1 | 2 | 3 | 4 | 5;
+  | 'original'
+  // @FLOW_FORGE:SCALE_MODES
+  ;
+export type MiraiStructureId =
+  | 'fh01'
+  | 'fh02'
+  | 'fh08'
+  | 'fh32'
+  | 'fh25'
+  | 'fh20'
+  | 'fh17'
+  | 'fh48'
+  // @FLOW_FORGE:MIRAI_IDS
+  ;
+export type SensorFabVolume = number;
 export type SensorFabStage =
   | 'overview'
   | 'phases'
@@ -58,7 +70,8 @@ export type SensorFabStage =
   | 'v5_w_m1'
   | 'v5_m2_m4'
   | 'v5_m5_wat'
-  | 'v5_hb_cmp';
+  | 'v5_hb_cmp'
+  | (string & {});
 export type RenderMode = 'solid' | 'xray' | 'cad';
 export type GraphicsQuality = 'standard_lite' | 'standard' | 'high' | 'ultra';
 export type SectionAxis = 'off' | 'x' | 'y';
@@ -147,7 +160,9 @@ export interface CadPart {
     | 'sensor_fab'
     | 'drybox'
     | 'mirai_2028'
-    | 'original';
+    | 'original'
+    // @FLOW_FORGE:CAD_SUBSYSTEMS
+    ;
   order: number;
   swatchColor: string;
   /** Group root positioned at its assembled origin */

@@ -195,6 +195,7 @@ const REGISTRY: Readonly<Record<string, RegisteredUnitEntry>> = Object.freeze({
     loadMeta: makeLazyJsonMetaLoader('camera_body', () => import('../data/camera_body.json')),
     load: async () => (await import('./camera_body')).createCameraBodyUnit(),
   },
+  // @FLOW_FORGE:REGISTERED_UNITS
 });
 
 export function hasRegisteredUnit(unitId: string): boolean {

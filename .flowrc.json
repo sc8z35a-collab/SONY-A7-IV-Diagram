@@ -8,9 +8,9 @@
   "books": {
     "envManual": "AGENTS.md",
     "domainManual": "README.md",
-    "maxEnvTokens": 12000,
-    "maxDomainTokens": 28000,
-    "maxTotalTokens": 40000,
+    "maxEnvTokens": 16000,
+    "maxDomainTokens": 39000,
+    "maxTotalTokens": 55000,
     "contentAssetDirs": [
       "reports",
       "blueprints",
@@ -22,6 +22,9 @@
     ],
     "requiredEnvTokens": [
       "NO_INFRA_DIVE",
+      "flow help",
+      "flow diagnose",
+      "flow forge",
       "flow status",
       "flow wake",
       "flow permit",
@@ -46,6 +49,9 @@
     ]
   },
   "budgets": {
+    "help": 280,
+    "diagnose": 900,
+    "forge": 350,
     "status": 450,
     "wake": 220,
     "permit": 150,

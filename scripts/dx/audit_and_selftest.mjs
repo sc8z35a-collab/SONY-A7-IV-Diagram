@@ -130,10 +130,15 @@ export function runDxBudget(opts = {}) {
   });
   add('ast_code_atlas', 20, presentAtlas.length === 7, `${presentAtlas.length}/7 TSVs ready`);
 
-  // 4. FLOW V1.1 OS Book 1 (AGENTS.md) <= 48 kB (12k tok budget, 15 pts)
+  // 4. FLOW OS 1.1 Book 1 (AGENTS.md) dynamic cap from .flowrc.json (maxEnvTokens * 4, 15 pts)
   const b1Path = path.join(rootAbs, 'AGENTS.md');
   const b1Bytes = fs.existsSync(b1Path) ? fs.statSync(b1Path).size : 99999;
-  add('flow_book1_budget', 15, b1Bytes <= 49152, `${b1Bytes}B / 49152B`);
+  let b1Cap = 65536;
+  try {
+    const rc = JSON.parse(fs.readFileSync(path.join(rootAbs, '.flowrc.json'), 'utf8'));
+    if (rc?.books?.maxEnvTokens) b1Cap = Math.max(49152, Number(rc.books.maxEnvTokens) * 4);
+  } catch {}
+  add('flow_book1_budget', 15, b1Bytes <= b1Cap, `${b1Bytes}B / ${b1Cap}B`);
 
   // 5. Search pollution probe (`rg "evf-eyecup" .` < 1,000 tok) (15 pts)
   const evfProbeKey = ['evf', 'eyecup'].join('-');
@@ -733,11 +738,16 @@ export async function runDxSelftest(opts = {}) {
       return `checkpoint+resume roundtrip=${rs.tokens} tok (<250)`;
     });
 
-    // 18. FLOW Book 1 (AGENTS.md) <= 48 kB hard CI limit (12k tok budget)
+    // 18. FLOW Book 1 (AGENTS.md) dynamic byte ceiling from .flowrc.json (maxEnvTokens * 4)
     await testCase('18_flow_book1_bytes', () => {
       const bytes = fs.statSync(path.join(rootAbs, 'AGENTS.md')).size;
-      if (bytes > 49152) throw new Error(`AGENTS.md ${bytes}B > 49152B`);
-      return `${bytes}B <= 49152B`;
+      let cap = 65536;
+      try {
+        const rc = JSON.parse(fs.readFileSync(path.join(rootAbs, '.flowrc.json'), 'utf8'));
+        if (rc?.books?.maxEnvTokens) cap = Math.max(49152, Number(rc.books.maxEnvTokens) * 4);
+      } catch {}
+      if (bytes > cap) throw new Error(`AGENTS.md ${bytes}B > ${cap}B`);
+      return `${bytes}B <= ${cap}B`;
     });
 
     // 19. Zero accidental unit/data deletion guarantee

@@ -13,6 +13,7 @@ import { createSensorFabVol2PhysicsOverlay } from '../assemblies/sensorFab/senso
 import { createSensorFabVol3PhysicsOverlay } from '../assemblies/sensorFab/sensorFabVol3PhysicsOverlay';
 import { createSensorFabVol4PhysicsOverlay } from '../assemblies/sensorFab/sensorFabVol4PhysicsOverlay';
 import { createSensorFabVol5PhysicsOverlay } from '../assemblies/sensorFab/sensorFabVol5PhysicsOverlay';
+// @FLOW_FORGE:SENSOR_FAB_IMPORTS
 import { HeroMaterialSpec } from '../core/resource_cache';
 import { OptimizedUnit, UnitMeta, UnitPartMeta } from '../core/unit_contract';
 import { CompiledV2Unit } from '../core/v2_unit_compiler';
@@ -103,6 +104,7 @@ export function createSensorFabUnit(): OptimizedUnit {
       for (const p of built4) p.fabVolume = 4;
       const built5 = buildSensorFabVol5Parts(mats);
       for (const p of built5) p.fabVolume = 5;
+      // @FLOW_FORGE:SENSOR_FAB_BUILD
 
       const allParts: CadPart[] = [
         ...built0,
@@ -111,6 +113,7 @@ export function createSensorFabUnit(): OptimizedUnit {
         ...built3,
         ...built4,
         ...built5,
+        // @FLOW_FORGE:SENSOR_FAB_PARTS
       ];
 
       const overlay0 = createSensorFabPhysicsOverlay(clippingPlanes);
@@ -119,7 +122,16 @@ export function createSensorFabUnit(): OptimizedUnit {
       const overlay3 = createSensorFabVol3PhysicsOverlay(clippingPlanes);
       const overlay4 = createSensorFabVol4PhysicsOverlay(clippingPlanes);
       const overlay5 = createSensorFabVol5PhysicsOverlay(clippingPlanes);
-      const overlays = [overlay0, overlay1, overlay2, overlay3, overlay4, overlay5];
+      // @FLOW_FORGE:SENSOR_FAB_OVERLAY_INIT
+      const overlays = [
+        overlay0,
+        overlay1,
+        overlay2,
+        overlay3,
+        overlay4,
+        overlay5,
+        // @FLOW_FORGE:SENSOR_FAB_OVERLAYS
+      ];
 
       const overlayRoot = new THREE.Group();
       overlayRoot.name = 'sensor-fab-overlays';
@@ -145,7 +157,7 @@ export function createSensorFabUnit(): OptimizedUnit {
         overlayGroup: overlayRoot,
         explodeGuides: guidesRoot,
         onSubViewChange: (subView: number) => {
-          const clamped = Math.max(0, Math.min(5, subView)) as SensorFabVolume;
+          const clamped = Math.max(0, Math.min(overlays.length - 1, subView)) as SensorFabVolume;
           activeVolume = clamped;
           syncOverlayVisibility();
         },

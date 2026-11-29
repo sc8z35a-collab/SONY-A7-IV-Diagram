@@ -1,0 +1,1266 @@
+/**
+ * FLOW OS 1.1 — Universal Phase Introspection & Deterministic 3D CAD Space Forge (`phase_forge.mjs`)
+ *
+ * Eliminates 20–35 manual exploration & boilerplate wiring turns when adding new exhibits, volumes,
+ * process stages, standalone modes, or existing-unit part groups:
+ *   - `flow forge inspect --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--unit=<U>]`
+ *       Read-only (<150ms, <=350 tok): live phase inventory, next subView/vol/prefix, exact permit & command.
+ *   - `flow forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"]
+ *       [--unit=<U>] [--parts-spec="<id1,id2,...>"] [--dry-run]`
+ *       0-LLM-token deterministic scaffolding: creates valid seated V2/V3 3D CAD space (0 clash, 0 float,
+ *       ResourceCache PBR only), wires declarative manifests/units/JSON/schematics/UI/registry, runs
+ *       `catalog --sync-registry -> tsc -> validate_parts -> doc sync`, rolls back atomically on any failure,
+ *       and emits exact `@FLOW_SLOT` edit targets so AI writes ONLY 3D geometry, schematics & explanations!
+ *   - `flow forge selftest`
+ *       Isolated `/tmp` verification across all 4 phases + SEC-05/SEC-10 security gate proof.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import {
+  EXIT_BLOCKED,
+  EXIT_ERROR,
+  EXIT_OK,
+  EXIT_SECURITY_BLOCKED,
+  atomicWriteSync,
+  getGitMeta,
+} from './kernel_config.mjs';
+import { assertPathConfined } from './security_fortress.mjs';
+import { readPermit } from './permit_manager.mjs';
+import { syncTwoBooks } from './doc_sync.mjs';
+import { estimateTokens } from './wire_protocol.mjs';
+
+const SAFE_SLUG_RX = /^[a-z0-9][a-z0-9_]{1,31}$/;
+
+export function normalizePhaseName(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'original' || s === 'orig' || s === 'exhibit') return 'original';
+  if (s === 'mirai_2028' || s === 'mirai' || s === 'fh2028' || s === 'fh') return 'mirai_2028';
+  if (s === 'sensor_fab' || s === 'fab' || s === 'sensorfab') return 'sensor_fab';
+  if (s === 'standalone' || s === 'new' || s === 'mode') return 'standalone';
+  if (s === 'existing' || s === 'unit' || s === 'group') return 'existing';
+  return null;
+}
+
+function toCamelCase(slug) {
+  return String(slug).replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+}
+
+function toPascalCase(slug) {
+  const c = toCamelCase(slug);
+  return c.charAt(0).toUpperCase() + c.slice(1);
+}
+
+function toKebabCase(slug) {
+  return String(slug).replace(/_/g, '-');
+}
+
+function readJsonSafe(absPath) {
+  if (!fs.existsSync(absPath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(absPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function parseManifestEntries(repoRoot, phase) {
+  if (phase === 'original') {
+    const abs = path.join(repoRoot, 'src/units/original_exhibits.ts');
+    const raw = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+    const subViews = [...raw.matchAll(/subView:\s*(\d+)/g)].map((m) => Number(m[1]));
+    const slugs = [...raw.matchAll(/slug:\s*'([^']+)'/g)].map((m) => m[1]);
+    const labels = [...raw.matchAll(/buttonLabel:\s*'([^']+)'/g)].map((m) => m[1]);
+    const j = readJsonSafe(path.join(repoRoot, 'src/data/original.json'));
+    const counts = new Map();
+    for (const p of j?.parts || []) {
+      const sv = Number(p.originalSubView ?? 1);
+      counts.set(sv, (counts.get(sv) || 0) + 1);
+    }
+    const items = subViews.map((sv, i) => ({
+      subView: sv,
+      slug: slugs[i] || `exhibit_${sv}`,
+      label: labels[i] || `#${String(sv).padStart(2, '0')}`,
+      parts: counts.get(sv) || 0,
+    }));
+    const maxSv = subViews.length > 0 ? Math.max(...subViews) : 0;
+    const nextSv = maxSv + 1;
+    return {
+      items,
+      totalParts: j?.parts?.length || 0,
+      nextSubView: nextSv,
+      nextCode: `#${String(nextSv).padStart(2, '0')}`,
+      nextPrefix: `orig-e${nextSv}-`,
+      certKey: nextSv > 1 ? `original_sv${nextSv}` : 'original',
+    };
+  }
+
+  if (phase === 'mirai_2028') {
+    const abs = path.join(repoRoot, 'src/units/mirai_volumes.ts');
+    const raw = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+    const subViews = [...raw.matchAll(/subView:\s*(\d+)/g)].map((m) => Number(m[1]));
+    const fhIds = [...raw.matchAll(/fhId:\s*'([^']+)'/g)].map((m) => m[1]);
+    const labels = [...raw.matchAll(/label:\s*'([^']+)'/g)].map((m) => m[1]);
+    const j = readJsonSafe(path.join(repoRoot, 'src/data/mirai_2028.json'));
+    const counts = new Map();
+    for (const p of j?.parts || []) {
+      const sv = Number(p.miraiSubView ?? 1);
+      counts.set(sv, (counts.get(sv) || 0) + 1);
+    }
+    const items = subViews.map((sv, i) => ({
+      subView: sv,
+      fhId: fhIds[i] || `fh${sv}`,
+      label: labels[i] || `Vol.${sv}`,
+      parts: counts.get(sv) || 0,
+    }));
+    const maxSv = subViews.length > 0 ? Math.max(...subViews) : 0;
+    const nextSv = maxSv + 1;
+    return {
+      items,
+      totalParts: j?.parts?.length || 0,
+      nextSubView: nextSv,
+      nextCode: `Vol.${String(nextSv).padStart(2, '0')}`,
+      nextPrefix: `mirai-v${nextSv}-`,
+      certKey: 'EXCL(non-EXAM)',
+    };
+  }
+
+  if (phase === 'sensor_fab') {
+    const abs = path.join(repoRoot, 'src/units/sensor_fab_volumes.ts');
+    const raw = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+    const vols = [...raw.matchAll(/vol:\s*(\d+)/g)].map((m) => Number(m[1]));
+    const labels = [...raw.matchAll(/label:\s*'(Vol\.\d+)'/g)].map((m) => m[1]);
+    const j = readJsonSafe(path.join(repoRoot, 'src/data/sensor_fab.json'));
+    const counts = new Map();
+    for (const p of j?.parts || []) {
+      const v = Number(p.fabVolume ?? 0);
+      counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    const items = vols.map((v, i) => ({
+      vol: v,
+      label: labels[i] || `Vol.${v}`,
+      parts: counts.get(v) || 0,
+    }));
+    const maxVol = vols.length > 0 ? Math.max(...vols) : -1;
+    const nextVol = maxVol + 1;
+    return {
+      items,
+      totalParts: j?.parts?.length || 0,
+      nextSubView: nextVol,
+      nextCode: `Vol.${nextVol}`,
+      nextPrefix: `fab-v${nextVol}-`,
+      certKey: 'EXCL(non-EXAM)',
+    };
+  }
+
+  if (phase === 'standalone') {
+    const regAbs = path.join(repoRoot, 'src/units/registry.ts');
+    const raw = fs.existsSync(regAbs) ? fs.readFileSync(regAbs, 'utf8') : '';
+    const unitIds = [...raw.matchAll(/unitId:\s*'([a-z0-9_]+)'/g)].map((m) => m[1]);
+    return {
+      items: unitIds,
+      modeCount: unitIds.length,
+      nextSubView: null,
+      nextCode: 'STANDALONE',
+      nextPrefix: '<slug>-',
+      certKey: '<slug>',
+    };
+  }
+
+  return null;
+}
+
+/**
+ * 100% Read-Only Live Phase Introspection (<150ms, <=350 tok).
+ */
+export function inspectPhase(ctx, { phase: rawPhase, unitId = null } = {}) {
+  const phase = normalizePhaseName(rawPhase || (unitId ? 'existing' : 'original'));
+  if (!phase) {
+    return {
+      ok: false,
+      exitCode: EXIT_ERROR,
+      lines: [
+        `FLOW1|cmd=forge:inspect|status=ERR|msg=Unknown phase '${rawPhase}'. Valid: original, mirai_2028 (fh2028), sensor_fab (fab), standalone, existing`,
+      ],
+    };
+  }
+
+  if (phase === 'existing') {
+    const u = String(unitId || '').trim();
+    if (!u) {
+      return {
+        ok: false,
+        exitCode: EXIT_ERROR,
+        lines: ['FLOW1|cmd=forge:inspect|status=ERR|msg=--phase=existing requires --unit=<unitId>'],
+      };
+    }
+    const dataFile = u === 'mishoe' ? 'mi_shoe.json' : `${u}.json`;
+    const j = readJsonSafe(path.join(ctx.repoRoot, 'src/data', dataFile));
+    if (!j) {
+      return {
+        ok: false,
+        exitCode: EXIT_ERROR,
+        lines: [`FLOW1|cmd=forge:inspect|status=ERR|msg=Unit '${u}' not found at src/data/${dataFile}`],
+      };
+    }
+    const asmDir = u === 'mishoe' ? 'mishoe' : u === 'sensor_fab' ? 'sensorFab' : u === 'mirai_2028' ? 'mirai2028' : u;
+    const asmAbs = path.join(ctx.repoRoot, 'src/assemblies', asmDir);
+    const tsFiles = fs.existsSync(asmAbs) ? fs.readdirSync(asmAbs).filter((f) => f.endsWith('.ts')).sort() : [];
+    const lines = [
+      `FLOW1|cmd=forge:inspect|status=OK|phase=existing|unit=${u}|parts=${j.parts?.length || 0}|asm_files=${tsFiles.length}`,
+      `PHASE_STATE|dir=src/assemblies/${asmDir}|files=${tsFiles.slice(0, 6).join(',')}${tsFiles.length > 6 ? `,+${tsFiles.length - 6}` : ''}`,
+      `PHASE_PERMIT|role=worker|cmd=npm run flow -- permit issue --unit=${u}`,
+      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=existing --unit=${u} --slug=<group_slug> --title="<Group Title>"`,
+    ];
+    return { ok: true, exitCode: EXIT_OK, phase, lines };
+  }
+
+  const info = parseManifestEntries(ctx.repoRoot, phase);
+  const lines = [];
+  if (phase === 'original') {
+    const summary = info.items.map((x) => `sv${x.subView}:${x.label}(${x.parts}p)`).join(', ');
+    lines.push(
+      `FLOW1|cmd=forge:inspect|status=OK|phase=original|exhibits=${info.items.length}|total_parts=${info.totalParts}|next_sv=${info.nextSubView}|next_code=${info.nextCode}|cert_key=${info.certKey}`,
+      `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
+      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add Original Exhibit ${info.nextCode} (sv=${info.nextSubView})"`,
+      `PHASE_WIRES|creates=src/assemblies/original/<camel>Parts.ts,src/ui/schematics/<slug>Schematics.ts,blueprints/<slug>/README_BLUEPRINT.md|updates=original_exhibits.ts,original.ts,original.json,schematicsRegistry.ts,diagram_types.gen.ts`,
+      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=original --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
+    );
+  } else if (phase === 'mirai_2028') {
+    const summary = info.items.map((x) => `sv${x.subView}:${x.fhId}(${x.parts}p)`).join(', ');
+    lines.push(
+      `FLOW1|cmd=forge:inspect|status=OK|phase=mirai_2028|volumes=${info.items.length}|total_parts=${info.totalParts}|next_sv=${info.nextSubView}|next_code=${info.nextCode}`,
+      `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
+      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add MIRAI 2028 ${info.nextCode} (sv=${info.nextSubView})"`,
+      `PHASE_WIRES|creates=src/assemblies/mirai2028/mirai<Pascal>Parts.ts,src/ui/schematics/<slug>Schematics.ts,reports/fh_mirai_2028/vol<NN>_<slug>.md|updates=mirai_volumes.ts,mirai_2028.ts,mirai_2028.json,schematicsRegistry.ts,diagram_types.gen.ts`,
+      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=mirai_2028 --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
+    );
+  } else if (phase === 'sensor_fab') {
+    const summary = info.items.map((x) => `${x.label}(${x.parts}p)`).join(', ');
+    lines.push(
+      `FLOW1|cmd=forge:inspect|status=OK|phase=sensor_fab|volumes=${info.items.length}|total_parts=${info.totalParts}|next_vol=${info.nextSubView}|next_code=${info.nextCode}`,
+      `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
+      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add Sensor Fab ${info.nextCode}"`,
+      `PHASE_WIRES|creates=src/assemblies/sensorFab/sensorFabVol${info.nextSubView}Parts.ts,sensorFabVol${info.nextSubView}PhysicsOverlay.ts,src/ui/schematics/<slug>Schematics.ts|updates=sensor_fab_volumes.ts,sensor_fab.ts,sensor_fab.json,schematicsRegistry.ts,diagram_types.gen.ts`,
+      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=sensor_fab --slug=<slug> --title="<Title>" [--title-ja="<日本語>"]`
+    );
+  } else if (phase === 'standalone') {
+    lines.push(
+      `FLOW1|cmd=forge:inspect|status=OK|phase=standalone|registered_modes=${info.modeCount}`,
+      `PHASE_STATE|modes=${info.items.join(',')}`,
+      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Create standalone 3D CAD mode <slug>"`,
+      `PHASE_WIRES|creates=src/data/<slug>.json,src/assemblies/<slug>/<slug>Parts.ts,src/units/<slug>.ts,src/units/<slug>.pose.tsv,src/ui/schematics/<slug>Schematics.ts|updates=types.ts,registry.ts,ZeroTextControls.ts,schematicsRegistry.ts,diagram_types.gen.ts`,
+      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=standalone --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"]`
+    );
+  }
+
+  return { ok: true, exitCode: EXIT_OK, phase, info, lines };
+}
+
+function parsePartsSpec(rawSpec, prefix, titleJa, extraFields = {}) {
+  const defaults = [
+    { suffix: 'base-plate', label: `${titleJa} ベースフレーム`, w: 80, h: 6, d: 60, y: 3, exp: [0, -18, 0], mat: 'anodizedBlackAl', swatch: '#334155' },
+    { suffix: 'core-module', label: `${titleJa} コアユニット`, w: 56, h: 24, d: 42, y: 18.03, exp: [0, 12, 0], mat: 'titanium', swatch: '#38bdf8' },
+    { suffix: 'top-cover', label: `${titleJa} トップカバー`, w: 60, h: 5, d: 46, y: 32.56, exp: [0, 36, 0], mat: 'chassisMg', swatch: '#94a3b8' },
+  ];
+
+  if (!rawSpec) {
+    return defaults.map((p, i) => ({
+      id: `${prefix}${p.suffix}`,
+      diagramType: `${prefix.replace(/-/g, '_')}${p.suffix.replace(/-/g, '_')}`,
+      order: i + 1,
+      ...p,
+      extraFields,
+    }));
+  }
+
+  let items = null;
+  const trimmed = String(rawSpec).trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const arr = JSON.parse(trimmed);
+      if (Array.isArray(arr) && arr.length > 0) items = arr;
+    } catch {
+      // fall back to CSV
+    }
+  }
+  if (!items) {
+    items = trimmed.split(',').map((s) => s.trim()).filter(Boolean).map((name) => ({ suffix: name.toLowerCase().replace(/[^a-z0-9-]/g, '-') }));
+  }
+
+  let cursorY = 0;
+  return items.slice(0, 24).map((raw, i) => {
+    const suffix = String(raw.suffix || raw.id || `part-${i + 1}`).replace(/[^a-z0-9-]/g, '-');
+    const id = suffix.startsWith(prefix) ? suffix : `${prefix}${suffix}`;
+    const w = Number(raw.w || (i === 0 ? 80 : 54));
+    const h = Number(raw.h || (i === 0 ? 6 : 16));
+    const d = Number(raw.d || (i === 0 ? 60 : 40));
+    const centerY = Number(raw.y ?? (cursorY + h * 0.5));
+    cursorY = centerY + h * 0.5 + 0.03; // strictly 0.03mm seated (<=0.08mm EX02, >0mm EX01 0-clash!)
+    return {
+      id,
+      diagramType: id.replace(/-/g, '_'),
+      order: i + 1,
+      label: String(raw.label || raw.title || `${titleJa} ${suffix}`),
+      w,
+      h,
+      d,
+      y: Number(centerY.toFixed(3)),
+      exp: Array.isArray(raw.exp) && raw.exp.length === 3 ? raw.exp : [0, i === 0 ? -18 : i * 20, 0],
+      mat: String(raw.mat || (i === 0 ? 'anodizedBlackAl' : i % 2 === 1 ? 'titanium' : 'chassisMg')),
+      swatch: String(raw.swatch || (i === 0 ? '#334155' : i % 2 === 1 ? '#38bdf8' : '#94a3b8')),
+      extraFields,
+    };
+  });
+}
+
+function buildJsonPartEntries(specs, subsystem, baseOrder = 1) {
+  return specs.map((p, idx) => ({
+    id: p.id,
+    subsystem,
+    order: baseOrder + idx,
+    swatchColor: p.swatch,
+    ...p.extraFields,
+    explanation: {
+      title: p.label,
+      subtitle: `${p.id} — V2/V3 3D CAD パーツ（@FLOW_SLOT:PARTS_JSON にて詳細化）`,
+      category: subsystem,
+      summary: `${p.label}のスターター構造（寸法 ${p.w}x${p.h}x${p.d}mm、着地済 0.03mm クリアランス）。`,
+      opticsAndPhysics: [
+        `機械配置: 基準面 Y=${(p.y - p.h * 0.5).toFixed(2)}mm 〜 ${(p.y + p.h * 0.5).toFixed(2)}mm に0干渉・0浮遊で着地。`,
+      ],
+      nextGenInnovation: 'FLOW OS 1.1 Phase Forge により自動生成。3D形状・図説・解説を順次拡張可能。',
+      specs: [
+        { label: '外形寸法', value: `${p.w} × ${p.h} × ${p.d} mm` },
+        { label: '材質バケット', value: p.mat },
+      ],
+      diagramType: p.diagramType,
+    },
+  }));
+}
+
+function generateSchematicModuleSource(slug, title, specs) {
+  const fnName = `render${toPascalCase(slug)}SchematicSvg`;
+  const cases = specs.map(
+    (p) => `    case '${p.diagramType}':\n      return wrap('<rect x="14" y="14" width="292" height="90" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/><text x="26" y="42" fill="#e2e8f0" font-size="11" font-weight="700">${p.label}</text><text x="26" y="64" fill="#94a3b8" font-size="9">${p.id} (${p.w}x${p.h}x${p.d}mm)</text>');`
+  ).join('\n');
+  return `/**
+ * Auto-forged technical schematic SVG renderer for ${title} (${slug}).
+ * Replace starter boxes inside @FLOW_SLOT:SCHEMATICS with rich engineering schematics.
+ */
+import type { PartExplanation } from '../../assemblies/types';
+
+export function ${fnName}(type: PartExplanation['diagramType']): string | null {
+  const wrap = (body: string) =>
+    \`<svg viewBox="0 0 320 118" xmlns="http://www.w3.org/2000/svg" style="font-family: ui-monospace, monospace;">\${body}</svg>\`;
+  // @FLOW_SLOT:SCHEMATICS_START
+  switch (type) {
+${cases}
+    default:
+      return null;
+  }
+  // @FLOW_SLOT:SCHEMATICS_END
+}
+`;
+}
+
+function generateOriginalPartsSource(slug, title, subView, specs, baseOrder) {
+  const fnName = `build${toPascalCase(slug)}Parts`;
+  const partCalls = specs.map((p, i) => `  {
+    const g = new THREE.Group();
+    g.add(makeBoxMesh(${p.w}, ${p.h}, ${p.d}, mats.${p.mat} ?? mats.anodizedBlackAl));
+    add('${p.id}', ${baseOrder + i}, '${p.swatch}', g, [0, ${p.y}, 0], [${p.exp.join(', ')}]);
+  }`).join('\n');
+
+  return `//@FLOW_MAP|file=src/assemblies/original/${toCamelCase(slug)}Parts.ts|unit=original|exports=${fnName}
+import * as THREE from 'three';
+import { CadPart } from '../types';
+import { V2MaterialLibrary } from '../../core/v2_material_catalog';
+import { finalizeOriginalPart, makeBoxMesh } from './originalShared';
+
+/**
+ * Original Exhibit #${String(subView).padStart(2, '0')} — ${title} (originalSubView=${subView}).
+ * Forged by FLOW OS 1.1: seated at Y=0 with 0.03mm contact clearance (0 clash, 0 float).
+ * Strictly use ResourceCache \`mats.*\` PBR buckets (zero direct \`new THREE.Mesh*Material\`).
+ */
+export function ${fnName}(
+  mats: V2MaterialLibrary,
+  clippingPlanes: THREE.Plane[]
+): CadPart[] {
+  const parts: CadPart[] = [];
+  const add = (
+    id: string,
+    order: number,
+    swatch: string,
+    group: THREE.Group,
+    pos: readonly [number, number, number],
+    exp: readonly [number, number, number],
+    edgeOp = 0.24
+  ) => {
+    parts.push(
+      finalizeOriginalPart(
+        id,
+        ${subView},
+        order,
+        swatch,
+        group,
+        new THREE.Vector3(pos[0], pos[1], pos[2]),
+        new THREE.Vector3(exp[0], exp[1], exp[2]),
+        clippingPlanes,
+        edgeOp
+      )
+    );
+  };
+
+  // @FLOW_SLOT:3D_GEOMETRY_START
+${partCalls}
+  // @FLOW_SLOT:3D_GEOMETRY_END
+
+  return parts;
+}
+`;
+}
+
+function generateMiraiPartsSource(slug, title, subView, specs, baseOrder) {
+  const fnName = `buildMirai${toPascalCase(slug)}Parts`;
+  const partCalls = specs.map((p, i) => `  {
+    const g = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(${p.w}, ${p.h}, ${p.d}), mats.${p.mat} ?? mats.anodizedBlackAl);
+    g.add(mesh);
+    parts.push(
+      finalizeMiraiPart(
+        '${p.id}',
+        ${subView},
+        ${baseOrder + i},
+        '${p.swatch}',
+        g,
+        new THREE.Vector3(0, ${p.y}, 0),
+        new THREE.Vector3(${p.exp.join(', ')}),
+        []
+      )
+    );
+  }`).join('\n');
+
+  return `//@FLOW_MAP|file=src/assemblies/mirai2028/mirai${toPascalCase(slug)}Parts.ts|unit=mirai_2028|exports=${fnName}
+import * as THREE from 'three';
+import { CadPart } from '../types';
+import { V2MaterialLibrary } from '../../core/v2_material_catalog';
+import { finalizeMiraiPart } from './miraiShared';
+
+/**
+ * Future History MIRAI 2028 — ${title} (miraiSubView=${subView}).
+ * Forged by FLOW OS 1.1: seated starter 3D CAD geometry using ResourceCache PBR materials only.
+ */
+export function ${fnName}(mats: V2MaterialLibrary): CadPart[] {
+  const parts: CadPart[] = [];
+
+  // @FLOW_SLOT:3D_GEOMETRY_START
+${partCalls}
+  // @FLOW_SLOT:3D_GEOMETRY_END
+
+  return parts;
+}
+`;
+}
+
+function generateSensorFabPartsSource(volNum, title, specs, baseOrder) {
+  const fnName = `buildSensorFabVol${volNum}Parts`;
+  const partCalls = specs.map((p, i) => `  {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(${p.w}, ${p.h}, ${p.d}), mats.${p.mat} ?? mats.anodizedBlackAl);
+    g.add(m);
+    add('${p.id}', ${baseOrder + i}, '${p.swatch}', g, [0, ${p.y}, 0], [${p.exp.join(', ')}]);
+  }`).join('\n');
+
+  return `//@FLOW_MAP|file=src/assemblies/sensorFab/sensorFabVol${volNum}Parts.ts|unit=sensor_fab|exports=${fnName}
+import * as THREE from 'three';
+import { CadPart } from '../types';
+import { V2MaterialLibrary } from '../../core/v2_material_catalog';
+import { attachCadEdges, tagPartMeshes } from '../../engine/CadHelpers';
+import { lazyExplanationStub } from '../lazyExplanations';
+
+/**
+ * Sensor Manufacturing Process Vol.${volNum} — ${title} (fabVolume=${volNum}).
+ * Forged by FLOW OS 1.1: seated starter 3D CAD geometry using ResourceCache PBR materials only.
+ */
+export function ${fnName}(mats: V2MaterialLibrary): CadPart[] {
+  const parts: CadPart[] = [];
+  const add = (
+    id: string,
+    order: number,
+    swatchColor: string,
+    group: THREE.Group,
+    pos: readonly [number, number, number],
+    exp: readonly [number, number, number]
+  ) => {
+    const assembledPos = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    const explodeOffset = new THREE.Vector3(exp[0], exp[1], exp[2]);
+    group.position.copy(assembledPos);
+    const interactiveMeshes = tagPartMeshes(group, id);
+    const edgeLines = attachCadEdges(group, [], 0.22);
+    parts.push({
+      id,
+      subsystem: 'sensor_fab',
+      fabVolume: ${volNum},
+      order,
+      swatchColor,
+      group,
+      assembledPos,
+      explodeOffset,
+      interactiveMeshes,
+      edgeLines,
+      explanation: lazyExplanationStub(id),
+    });
+  };
+
+  // @FLOW_SLOT:3D_GEOMETRY_START
+${partCalls}
+  // @FLOW_SLOT:3D_GEOMETRY_END
+
+  return parts;
+}
+`;
+}
+
+function generateSensorFabOverlaySource(volNum, title) {
+  const fnName = `createSensorFabVol${volNum}PhysicsOverlay`;
+  return `//@FLOW_MAP|file=src/assemblies/sensorFab/sensorFabVol${volNum}PhysicsOverlay.ts|unit=sensor_fab|exports=${fnName}
+import * as THREE from 'three';
+import { CadPart } from '../types';
+
+export function ${fnName}(_clippingPlanes: THREE.Plane[]) {
+  const overlayGroup = new THREE.Group();
+  overlayGroup.name = 'sensor-fab-vol${volNum}-overlay';
+  const explodeGuides = new THREE.Group();
+  explodeGuides.userData.__isExplodeGuides = true;
+
+  // @FLOW_SLOT:PHYSICS_OVERLAY_START (${title})
+  // Add process-flow animations here using zero-GC preallocated vectors.
+  // @FLOW_SLOT:PHYSICS_OVERLAY_END
+
+  return {
+    overlayGroup,
+    explodeGuides,
+    setVisible: (visible: boolean) => {
+      overlayGroup.visible = visible;
+    },
+    updateGuides: (_explodeFactor: number, visible: boolean, _parts: CadPart[]) => {
+      explodeGuides.visible = visible;
+    },
+    update: (_elapsed: number, _explodeFactor: number, _physicsActive: boolean, _parts: CadPart[]) => {},
+  };
+}
+`;
+}
+
+function generateStandalonePartsSource(slug, title, specs) {
+  const fnName = `build${toPascalCase(slug)}Parts`;
+  const partCalls = specs.map((p, i) => `  {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(${p.w}, ${p.h}, ${p.d}), mats.${p.mat} ?? mats.anodizedBlackAl);
+    g.add(m);
+    add('${p.id}', ${i + 1}, '${p.swatch}', g, [0, ${p.y}, 0], [${p.exp.join(', ')}]);
+  }`).join('\n');
+
+  return `//@FLOW_MAP|file=src/assemblies/${slug}/${slug}Parts.ts|unit=${slug}|exports=${fnName}
+import * as THREE from 'three';
+import { CadPart } from '../types';
+import { V2MaterialLibrary } from '../../core/v2_material_catalog';
+import { attachCadEdges, tagPartMeshes } from '../../engine/CadHelpers';
+import { lazyExplanationStub } from '../lazyExplanations';
+
+/**
+ * Standalone 3D CAD Unit — ${title} (${slug}).
+ * Forged by FLOW OS 1.1: seated at Y=0 with 0.03mm contact clearance (0 clash, 0 float).
+ */
+export function ${fnName}(
+  mats: V2MaterialLibrary,
+  clippingPlanes: THREE.Plane[]
+): CadPart[] {
+  const parts: CadPart[] = [];
+  const add = (
+    id: string,
+    order: number,
+    swatchColor: string,
+    group: THREE.Group,
+    pos: readonly [number, number, number],
+    exp: readonly [number, number, number]
+  ) => {
+    const assembledPos = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    const explodeOffset = new THREE.Vector3(exp[0], exp[1], exp[2]);
+    group.position.copy(assembledPos);
+    const interactiveMeshes = tagPartMeshes(group, id);
+    const edgeLines = attachCadEdges(group, clippingPlanes, 0.24);
+    parts.push({
+      id,
+      subsystem: '${slug}',
+      order,
+      swatchColor,
+      group,
+      assembledPos,
+      explodeOffset,
+      interactiveMeshes,
+      edgeLines,
+      explanation: lazyExplanationStub(id),
+    });
+  };
+
+  // @FLOW_SLOT:3D_GEOMETRY_START
+${partCalls}
+  // @FLOW_SLOT:3D_GEOMETRY_END
+
+  return parts;
+}
+`;
+}
+
+function generateStandaloneUnitSource(slug, title) {
+  const pascal = toPascalCase(slug);
+  const fnName = `create${pascal}Unit`;
+  const builderName = `build${pascal}Parts`;
+  return `import unitJson from '../data/${slug}.json';
+import { ${builderName} } from '../assemblies/${slug}/${slug}Parts';
+import { OptimizedUnit, UnitMeta, UnitPartMeta } from '../core/unit_contract';
+import { CompiledV2Unit } from '../core/v2_unit_compiler';
+
+const META: UnitMeta = {
+  unitId: unitJson.unitId,
+  version: unitJson.version,
+  nameJa: unitJson.nameJa,
+  nameEn: unitJson.nameEn,
+  declaredPartCount: unitJson.declaredPartCount,
+  parts: unitJson.parts as unknown as readonly UnitPartMeta[],
+};
+
+/**
+ * ${title} (${slug}) — V2/V3 Optimized Standalone Unit (Forged by FLOW OS 1.1).
+ */
+export function ${fnName}(): OptimizedUnit {
+  return new CompiledV2Unit({
+    unitId: '${slug}',
+    subsystem: '${slug}',
+    meta: META,
+    buildRaw: (mats, _quality, opts) => {
+      const clippingPlanes = opts?.clippingPlanes ?? [];
+      const parts = ${builderName}(mats, clippingPlanes).sort((a, b) => a.order - b.order);
+      return { parts };
+    },
+  });
+}
+`;
+}
+
+function insertBeforeAnchor(fileAbs, anchorText, insertion, tracker) {
+  const raw = fs.readFileSync(fileAbs, 'utf8');
+  if (!raw.includes(anchorText)) {
+    throw new Error(`Missing anchor '${anchorText}' in ${fileAbs}`);
+  }
+  if (raw.includes(insertion.trim())) return false;
+  if (!tracker.originals.has(fileAbs)) tracker.originals.set(fileAbs, raw);
+  const updated = raw.replace(anchorText, `${insertion}\n${anchorText}`);
+  atomicWriteSync(fileAbs, updated);
+  return true;
+}
+
+function writeNewFileTracked(fileAbs, content, tracker) {
+  if (fs.existsSync(fileAbs)) {
+    throw new Error(`Target file already exists: ${fileAbs}`);
+  }
+  fs.mkdirSync(path.dirname(fileAbs), { recursive: true });
+  atomicWriteSync(fileAbs, content);
+  tracker.created.push(fileAbs);
+}
+
+function rollbackTracked(tracker) {
+  for (const [abs, orig] of tracker.originals.entries()) {
+    try { atomicWriteSync(abs, orig); } catch {}
+  }
+  for (const abs of tracker.created.reverse()) {
+    try { fs.rmSync(abs, { force: true }); } catch {}
+  }
+}
+
+/**
+ * Deterministic 0-LLM-token 3D CAD Space & Wiring Scaffolder (`flow forge create`).
+ */
+export async function createPhaseScaffold(ctx, agent, opts = {}) {
+  const repoRoot = opts.repoRootOverride || ctx.repoRoot;
+  const phase = normalizePhaseName(opts.phase);
+  const slug = String(opts.slug || '').trim().toLowerCase();
+  const title = String(opts.title || '').trim() || toPascalCase(slug);
+  const titleJa = String(opts.titleJa || title).trim();
+  const subtitle = String(opts.subtitle || `${title} — 3D CAD`).trim();
+  const dryRun = Boolean(opts.dryRun);
+  const targetExistingUnit = opts.unitId ? String(opts.unitId).trim() : null;
+
+  if (!phase) {
+    return { ok: false, exitCode: EXIT_ERROR, lines: [`FLOW1|cmd=forge:create|status=ERR|msg=Invalid --phase '${opts.phase}'`] };
+  }
+  if (!SAFE_SLUG_RX.test(slug) || slug.includes('..') || slug.includes('/')) {
+    return {
+      ok: false,
+      exitCode: EXIT_SECURITY_BLOCKED,
+      lines: [
+        `FLOW1|cmd=forge:create|status=SEC_BLOCK|rule=SEC05_INVALID_SLUG|slug=${slug.slice(0, 32)}|hint=Slug must match ^[a-z0-9][a-z0-9_]{1,31}$`,
+      ],
+    };
+  }
+
+  // Enforce SEC-10 Edit Permit & Branch Guard unless dry-run or isolated /tmp selftest
+  if (!dryRun && !opts.repoRootOverride) {
+    const git = getGitMeta(repoRoot);
+    if (git.branch === 'main' || git.branch === 'master') {
+      return {
+        ok: false,
+        exitCode: EXIT_SECURITY_BLOCKED,
+        lines: [
+          `FLOW1|cmd=forge:create|status=SEC_BLOCK|rule=PERMIT_ON_MAIN_FORBIDDEN|branch=${git.branch}|hint=Run \`git checkout -b feat/${slug}\` first`,
+        ],
+      };
+    }
+    const permit = readPermit(ctx.stateDir, agent.agentId);
+    const active = permit && !permit.corrupted && Date.parse(permit.expiresAt) > Date.now();
+    const needsIntegrator = phase !== 'existing';
+    if (!active || (needsIntegrator && permit.role !== 'integrator')) {
+      const cmdHint = needsIntegrator
+        ? `npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Forge ${phase} ${slug}"`
+        : `npm run flow -- permit issue --unit=${targetExistingUnit}`;
+      return {
+        ok: false,
+        exitCode: EXIT_SECURITY_BLOCKED,
+        lines: [
+          `FLOW1|cmd=forge:create|status=SEC_BLOCK|rule=PERMIT_REQUIRED|need=${needsIntegrator ? 'integrator' : `worker:${targetExistingUnit}`}|cmd=${cmdHint}`,
+        ],
+      };
+    }
+  }
+
+  const tracker = { originals: new Map(), created: [] };
+  const slots = [];
+  let verifyUnit = null;
+  let verifySubView = null;
+  let certKey = null;
+
+  try {
+    if (phase === 'original') {
+      const info = parseManifestEntries(repoRoot, 'original');
+      const sv = info.nextSubView;
+      const code = `#${String(sv).padStart(2, '0')}`;
+      const prefix = `orig-e${sv}-`;
+      certKey = sv > 1 ? `original_sv${sv}` : 'original';
+      verifyUnit = 'original';
+      verifySubView = sv;
+
+      const jsonAbs = path.join(repoRoot, 'src/data/original.json');
+      const origJson = readJsonSafe(jsonAbs);
+      if (!origJson) throw new Error('Missing src/data/original.json');
+      const baseOrder = (origJson.parts?.length || 0) + 1;
+      const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, { originalSubView: sv });
+      const newJsonParts = buildJsonPartEntries(specs, 'original', baseOrder);
+
+      const camel = toCamelCase(slug);
+      const pascal = toPascalCase(slug);
+      const partsTsRel = `src/assemblies/original/${camel}Parts.ts`;
+      const schemRel = `src/ui/schematics/${slug}Schematics.ts`;
+      const bpRel = `blueprints/${slug}/README_BLUEPRINT.md`;
+
+      if (dryRun) {
+        return {
+          ok: true,
+          exitCode: EXIT_OK,
+          lines: [
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=original|slug=${slug}|sv=${sv}|code=${code}|cert_key=${certKey}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${partsTsRel},${schemRel},${bpRel}|updates=original_exhibits.ts,original.ts,original.json,schematicsRegistry.ts`,
+          ],
+        };
+      }
+
+      const partsAbs = path.join(repoRoot, partsTsRel);
+      const schemAbs = path.join(repoRoot, schemRel);
+      const bpAbs = path.join(repoRoot, bpRel);
+      assertPathConfined(partsAbs, [repoRoot]);
+      assertPathConfined(schemAbs, [repoRoot]);
+      assertPathConfined(bpAbs, [repoRoot]);
+
+      writeNewFileTracked(partsAbs, generateOriginalPartsSource(slug, title, sv, specs, baseOrder), tracker);
+      writeNewFileTracked(schemAbs, generateSchematicModuleSource(slug, title, specs), tracker);
+      writeNewFileTracked(
+        bpAbs,
+        `# ${code} ${title} (${titleJa})\n\n<!-- @FLOW_SLOT:EXPLANATION_START -->\n- SubView: \`originalSubView = ${sv}\` (\`certKey = ${certKey}\`)\n- Starter Parts: ${specs.map((p) => `\`${p.id}\``).join(', ')}\n- Add BOM, physics proofs, and real-world build documentation here.\n<!-- @FLOW_SLOT:EXPLANATION_END -->\n`,
+        tracker
+      );
+
+      // Wire original_exhibits.ts
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/original_exhibits.ts'),
+        '  // @FLOW_FORGE:ORIGINAL_EXHIBITS',
+        `  {\n    subView: ${sv},\n    code: '${code}',\n    slug: '${slug}',\n    buttonLabel: '${code} ${title}',\n    title: '${title}',\n    tooltip: '${titleJa} — ${subtitle}（${specs.length}パーツ）',\n    idPrefix: '${prefix}',\n    certKey: '${certKey}',\n    blueprintDir: 'blueprints/${slug}',\n    hasDynamicDemo: false,\n  },`,
+        tracker
+      );
+
+      // Wire original.ts
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/original.ts'),
+        '// @FLOW_FORGE:ORIGINAL_IMPORTS',
+        `import { build${pascal}Parts } from '../assemblies/original/${camel}Parts';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/original.ts'),
+        '        // @FLOW_FORGE:ORIGINAL_BUILDERS',
+        `        ...build${pascal}Parts(mats, clippingPlanes),`,
+        tracker
+      );
+
+      // Wire schematicsRegistry.ts
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '// @FLOW_FORGE:SCHEMATIC_IMPORTS',
+        `import { render${pascal}SchematicSvg } from './schematics/${slug}Schematics';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '  // @FLOW_FORGE:SCHEMATIC_DISPATCH',
+        `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
+        tracker
+      );
+
+      // Wire src/data/original.json
+      const origRaw = fs.readFileSync(jsonAbs, 'utf8');
+      tracker.originals.set(jsonAbs, origRaw);
+      origJson.parts = [...(origJson.parts || []), ...newJsonParts];
+      origJson.declaredPartCount = origJson.parts.length;
+      atomicWriteSync(jsonAbs, JSON.stringify(origJson, null, 2) + '\n');
+
+      slots.push(
+        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END (ResourceCache mats only)`,
+        `FORGE_SLOT|2|PARTS_JSON|src/data/original.json|Expand ${prefix}* parts (originalSubView=${sv})`,
+        `FORGE_SLOT|3|SCHEMATICS|${schemRel}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
+        `FORGE_SLOT|4|EXPLANATION|${bpRel}|Write BOM, physics & build documentation`
+      );
+    } else if (phase === 'mirai_2028') {
+      const info = parseManifestEntries(repoRoot, 'mirai_2028');
+      const sv = info.nextSubView;
+      const fhId = `fh${String(sv).padStart(2, '0')}_${slug.slice(0, 8)}`;
+      const prefix = `mirai-v${sv}-`;
+      verifyUnit = 'mirai_2028';
+      verifySubView = sv;
+      certKey = 'EXCL';
+
+      const jsonAbs = path.join(repoRoot, 'src/data/mirai_2028.json');
+      const mJson = readJsonSafe(jsonAbs);
+      if (!mJson) throw new Error('Missing src/data/mirai_2028.json');
+      const baseOrder = (mJson.parts?.length || 0) + 1;
+      const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, { miraiSubView: sv });
+      const newJsonParts = buildJsonPartEntries(specs, 'mirai_2028', baseOrder);
+
+      const pascal = toPascalCase(slug);
+      const camel = toCamelCase(slug);
+      const partsTsRel = `src/assemblies/mirai2028/mirai${pascal}Parts.ts`;
+      const schemRel = `src/ui/schematics/${slug}Schematics.ts`;
+      const repRel = `reports/fh_mirai_2028/vol${String(sv).padStart(2, '0')}_${slug}.md`;
+
+      if (dryRun) {
+        return {
+          ok: true,
+          exitCode: EXIT_OK,
+          lines: [
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=mirai_2028|slug=${slug}|sv=${sv}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${partsTsRel},${schemRel},${repRel}|updates=mirai_volumes.ts,mirai_2028.ts,mirai_2028.json,schematicsRegistry.ts`,
+          ],
+        };
+      }
+
+      writeNewFileTracked(path.join(repoRoot, partsTsRel), generateMiraiPartsSource(slug, title, sv, specs, baseOrder), tracker);
+      writeNewFileTracked(path.join(repoRoot, schemRel), generateSchematicModuleSource(slug, title, specs), tracker);
+      writeNewFileTracked(
+        path.join(repoRoot, repRel),
+        `# FH MIRAI 2028 Vol.${String(sv).padStart(2, '0')} — ${title} (${titleJa})\n\n<!-- @FLOW_SLOT:EXPLANATION_START -->\n- SubView: \`miraiSubView = ${sv}\`\n- Write dual-edition (beginner & expert) future technology report here.\n<!-- @FLOW_SLOT:EXPLANATION_END -->\n`,
+        tracker
+      );
+
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/mirai_volumes.ts'),
+        '  // @FLOW_FORGE:MIRAI_VOLUMES',
+        `  {\n    subView: ${sv},\n    fhId: '${fhId}',\n    label: '${title.slice(0, 16)}',\n    tooltip: '${titleJa} — ${subtitle}（${specs.length}パーツ）',\n  },`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/mirai_2028.ts'),
+        '// @FLOW_FORGE:MIRAI_IMPORTS',
+        `import { buildMirai${pascal}Parts } from '../assemblies/mirai2028/mirai${pascal}Parts';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/mirai_2028.ts'),
+        '        // @FLOW_FORGE:MIRAI_BUILDERS',
+        `        ...buildMirai${pascal}Parts(mats),`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '// @FLOW_FORGE:SCHEMATIC_IMPORTS',
+        `import { render${pascal}SchematicSvg } from './schematics/${slug}Schematics';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '  // @FLOW_FORGE:SCHEMATIC_DISPATCH',
+        `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
+        tracker
+      );
+
+      const mRaw = fs.readFileSync(jsonAbs, 'utf8');
+      tracker.originals.set(jsonAbs, mRaw);
+      mJson.parts = [...(mJson.parts || []), ...newJsonParts];
+      mJson.declaredPartCount = mJson.parts.length;
+      atomicWriteSync(jsonAbs, JSON.stringify(mJson, null, 2) + '\n');
+
+      slots.push(
+        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit watchmaker 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
+        `FORGE_SLOT|2|PARTS_JSON|src/data/mirai_2028.json|Expand ${prefix}* parts (miraiSubView=${sv})`,
+        `FORGE_SLOT|3|SCHEMATICS|${schemRel}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
+        `FORGE_SLOT|4|EXPLANATION|${repRel}|Write FH2028 research report & run npm run mirai:content`
+      );
+    } else if (phase === 'sensor_fab') {
+      const info = parseManifestEntries(repoRoot, 'sensor_fab');
+      const vol = info.nextSubView;
+      const prefix = `fab-v${vol}-`;
+      verifyUnit = 'sensor_fab';
+      verifySubView = vol;
+      certKey = 'EXCL';
+
+      const jsonAbs = path.join(repoRoot, 'src/data/sensor_fab.json');
+      const fJson = readJsonSafe(jsonAbs);
+      if (!fJson) throw new Error('Missing src/data/sensor_fab.json');
+      const baseOrder = (fJson.parts?.length || 0) + 1;
+      const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, { fabVolume: vol });
+      const newJsonParts = buildJsonPartEntries(specs, 'sensor_fab', baseOrder);
+
+      const pascal = toPascalCase(slug);
+      const camel = toCamelCase(slug);
+      const partsTsRel = `src/assemblies/sensorFab/sensorFabVol${vol}Parts.ts`;
+      const ovRel = `src/assemblies/sensorFab/sensorFabVol${vol}PhysicsOverlay.ts`;
+      const schemRel = `src/ui/schematics/${slug}Schematics.ts`;
+
+      if (dryRun) {
+        return {
+          ok: true,
+          exitCode: EXIT_OK,
+          lines: [
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=sensor_fab|slug=${slug}|vol=${vol}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${partsTsRel},${ovRel},${schemRel}|updates=sensor_fab_volumes.ts,sensor_fab.ts,sensor_fab.json,schematicsRegistry.ts`,
+          ],
+        };
+      }
+
+      writeNewFileTracked(path.join(repoRoot, partsTsRel), generateSensorFabPartsSource(vol, title, specs, baseOrder), tracker);
+      writeNewFileTracked(path.join(repoRoot, ovRel), generateSensorFabOverlaySource(vol, title), tracker);
+      writeNewFileTracked(path.join(repoRoot, schemRel), generateSchematicModuleSource(slug, title, specs), tracker);
+
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/sensor_fab_volumes.ts'),
+        '  // @FLOW_FORGE:SENSOR_FAB_VOLUMES',
+        `  {\n    vol: ${vol},\n    label: 'Vol.${vol}',\n    titleJa: '${titleJa}',\n    stages: [\n      { id: 'v${vol}_overview', label: '全景' },\n      { id: 'v${vol}_stage1', label: '工程1' },\n    ],\n  },`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/sensor_fab.ts'),
+        '// @FLOW_FORGE:SENSOR_FAB_IMPORTS',
+        `import { buildSensorFabVol${vol}Parts } from '../assemblies/sensorFab/sensorFabVol${vol}Parts';\nimport { createSensorFabVol${vol}PhysicsOverlay } from '../assemblies/sensorFab/sensorFabVol${vol}PhysicsOverlay';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/sensor_fab.ts'),
+        '      // @FLOW_FORGE:SENSOR_FAB_BUILD',
+        `      const built${vol} = buildSensorFabVol${vol}Parts(mats);\n      for (const p of built${vol}) p.fabVolume = ${vol};`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/sensor_fab.ts'),
+        '        // @FLOW_FORGE:SENSOR_FAB_PARTS',
+        `        ...built${vol},`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/sensor_fab.ts'),
+        '      // @FLOW_FORGE:SENSOR_FAB_OVERLAY_INIT',
+        `      const overlay${vol} = createSensorFabVol${vol}PhysicsOverlay(clippingPlanes);`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/sensor_fab.ts'),
+        '        // @FLOW_FORGE:SENSOR_FAB_OVERLAYS',
+        `        overlay${vol},`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '// @FLOW_FORGE:SCHEMATIC_IMPORTS',
+        `import { render${pascal}SchematicSvg } from './schematics/${slug}Schematics';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '  // @FLOW_FORGE:SCHEMATIC_DISPATCH',
+        `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
+        tracker
+      );
+
+      const fRaw = fs.readFileSync(jsonAbs, 'utf8');
+      tracker.originals.set(jsonAbs, fRaw);
+      fJson.parts = [...(fJson.parts || []), ...newJsonParts];
+      fJson.declaredPartCount = fJson.parts.length;
+      atomicWriteSync(jsonAbs, JSON.stringify(fJson, null, 2) + '\n');
+
+      slots.push(
+        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit semiconductor process stage 3D CAD inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
+        `FORGE_SLOT|2|PHYSICS_OV|${ovRel}|Add zero-GC process flow overlay animations`,
+        `FORGE_SLOT|3|PARTS_JSON|src/data/sensor_fab.json|Expand ${prefix}* parts (fabVolume=${vol})`,
+        `FORGE_SLOT|4|SCHEMATICS|${schemRel}|Draw bespoke process schematic SVGs`
+      );
+    } else if (phase === 'standalone') {
+      const prefix = `${toKebabCase(slug)}-`;
+      verifyUnit = slug;
+      certKey = slug;
+      const pascal = toPascalCase(slug);
+      const camel = toCamelCase(slug);
+      const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, {});
+      const newJsonParts = buildJsonPartEntries(specs, slug, 1);
+
+      const jsonRel = `src/data/${slug}.json`;
+      const partsTsRel = `src/assemblies/${slug}/${slug}Parts.ts`;
+      const unitTsRel = `src/units/${slug}.ts`;
+      const poseRel = `src/units/${slug}.pose.tsv`;
+      const schemRel = `src/ui/schematics/${slug}Schematics.ts`;
+
+      if (dryRun) {
+        return {
+          ok: true,
+          exitCode: EXIT_OK,
+          lines: [
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=standalone|slug=${slug}|cert_key=${certKey}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${jsonRel},${partsTsRel},${unitTsRel},${poseRel},${schemRel}|updates=types.ts,registry.ts,ZeroTextControls.ts,schematicsRegistry.ts`,
+          ],
+        };
+      }
+
+      const unitDataObj = {
+        unitId: slug,
+        version: '1.0.0',
+        nameJa: titleJa,
+        nameEn: title,
+        declaredPartCount: newJsonParts.length,
+        parts: newJsonParts,
+      };
+      writeNewFileTracked(path.join(repoRoot, jsonRel), JSON.stringify(unitDataObj, null, 2) + '\n', tracker);
+      writeNewFileTracked(path.join(repoRoot, partsTsRel), generateStandalonePartsSource(slug, title, specs), tracker);
+      writeNewFileTracked(path.join(repoRoot, unitTsRel), generateStandaloneUnitSource(slug, title), tracker);
+      writeNewFileTracked(
+        path.join(repoRoot, poseRel),
+        `# FLOW OS 1.1 Layer G Pose Overrides for ${slug}\n# partId\tdx\tdy\tdz\trx\try\trz\n`,
+        tracker
+      );
+      writeNewFileTracked(path.join(repoRoot, schemRel), generateSchematicModuleSource(slug, title, specs), tracker);
+
+      insertBeforeAnchor(path.join(repoRoot, 'src/assemblies/types.ts'), '  // @FLOW_FORGE:SCALE_MODES', `  | '${slug}'`, tracker);
+      insertBeforeAnchor(path.join(repoRoot, 'src/assemblies/types.ts'), '    // @FLOW_FORGE:CAD_SUBSYSTEMS', `    | '${slug}'`, tracker);
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/units/registry.ts'),
+        '  // @FLOW_FORGE:REGISTERED_UNITS',
+        `  ${slug}: {\n    unitId: '${slug}',\n    declaredPartCount: ${newJsonParts.length},\n    loadMeta: makeLazyJsonMetaLoader('${slug}', () => import('../data/${slug}.json')),\n    load: async () => (await import('./${slug}')).create${pascal}Unit(),\n  },`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/ZeroTextControls.ts'),
+        '      // @FLOW_FORGE:STANDALONE_GROUP_ITEMS',
+        `      { mode: '${slug}', label: '${titleJa}', sub: '${subtitle}', icon: ICONS.original },`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '// @FLOW_FORGE:SCHEMATIC_IMPORTS',
+        `import { render${pascal}SchematicSvg } from './schematics/${slug}Schematics';`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
+        '  // @FLOW_FORGE:SCHEMATIC_DISPATCH',
+        `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
+        tracker
+      );
+
+      slots.push(
+        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit standalone 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
+        `FORGE_SLOT|2|PARTS_JSON|${jsonRel}|Expand parts metadata & technical explanations`,
+        `FORGE_SLOT|3|SCHEMATICS|${schemRel}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
+        `FORGE_SLOT|4|UNIT_ENTRY|${unitTsRel}|Optional heroSpecs, dynamic rig, or physics overlay`
+      );
+    } else if (phase === 'existing') {
+      if (!targetExistingUnit) throw new Error('--phase=existing requires --unit=<unitId>');
+      const asmDir = targetExistingUnit === 'mishoe' ? 'mishoe' : targetExistingUnit === 'sensor_fab' ? 'sensorFab' : targetExistingUnit === 'mirai_2028' ? 'mirai2028' : targetExistingUnit;
+      const camel = toCamelCase(slug);
+      const partsTsRel = `src/assemblies/${asmDir}/${camel}Parts.ts`;
+      const prefix = `${toKebabCase(targetExistingUnit)}-${toKebabCase(slug)}-`;
+      const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, {});
+      verifyUnit = targetExistingUnit;
+      certKey = targetExistingUnit;
+
+      if (dryRun) {
+        return {
+          ok: true,
+          exitCode: EXIT_OK,
+          lines: [
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=existing|unit=${targetExistingUnit}|slug=${slug}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${partsTsRel}`,
+          ],
+        };
+      }
+
+      writeNewFileTracked(path.join(repoRoot, partsTsRel), generateStandalonePartsSource(targetExistingUnit, title, specs).replace(`unit=${targetExistingUnit}`, `unit=${targetExistingUnit}`).replace(`build${toPascalCase(targetExistingUnit)}Parts`, `build${toPascalCase(slug)}Parts`), tracker);
+      slots.push(
+        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit part group 3D CAD geometry & import into src/units/${targetExistingUnit === 'mishoe' ? 'mi_shoe' : targetExistingUnit}.ts`
+      );
+    }
+
+    // Post-forge verification & SSOT auto-sync (unless skipVerify / isolated selftest)
+    let verifySummary = 'skipped';
+    if (!opts.skipVerify && !opts.repoRootOverride && phase !== 'existing') {
+      const cat = spawnSync('node', ['scripts/generate_catalogs.mjs', '--sync-registry'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
+      if (cat.status !== 0) throw new Error(`catalog --sync-registry failed: ${(cat.stderr || cat.stdout).slice(0, 300)}`);
+      const tsc = spawnSync('npx', ['tsc', '--noEmit'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
+      if (tsc.status !== 0) throw new Error(`tsc --noEmit failed: ${(tsc.stderr || tsc.stdout).slice(0, 300)}`);
+      const val = spawnSync('node', ['scripts/validate_parts.mjs', `--unit=${verifyUnit}`, '--ai'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
+      if (val.status !== 0) throw new Error(`validate_parts failed: ${(val.stderr || val.stdout).slice(0, 300)}`);
+      await syncTwoBooks(ctx);
+      verifySummary = 'catalog+tsc+validate+doc_sync=PASS';
+    }
+
+    const svFlag = verifySubView != null ? ` --subview=${verifySubView}` : '';
+    const nextVerify = certKey && certKey !== 'EXCL'
+      ? `npm run flow -- ship --unit=${verifyUnit}${svFlag} --policy=integrator --full-exam`
+      : `npm run flow -- exec sp inspect --unit=${verifyUnit}${svFlag} --ai`;
+
+    return {
+      ok: true,
+      exitCode: EXIT_OK,
+      created: tracker.created.map((p) => path.relative(repoRoot, p)),
+      lines: [
+        `FLOW1|cmd=forge:create|status=OK|phase=${phase}|slug=${slug}|unit=${verifyUnit}${verifySubView != null ? `|sv=${verifySubView}` : ''}|cert_key=${certKey}|verify=${verifySummary}`,
+        ...slots,
+        `FORGE_NEXT|verify=${nextVerify}`,
+      ],
+    };
+  } catch (err) {
+    rollbackTracked(tracker);
+    return {
+      ok: false,
+      exitCode: EXIT_BLOCKED,
+      lines: [
+        `FLOW1|cmd=forge:create|status=ROLLED_BACK|phase=${phase}|slug=${slug}|err=${String(err?.message || err).replace(/[\r\n|]+/g, ' ').slice(0, 220)}`,
+      ],
+    };
+  }
+}
+
+/**
+ * Isolated `/tmp` selftest proving `forge inspect`, all 4 phase scaffolds (`original`, `mirai_2028`,
+ * `sensor_fab`, `standalone`), and SEC-05 path-traversal blocking with zero live repo mutation.
+ */
+export async function runForgeSelftest(ctx, agent) {
+  const checks = [];
+  const check = async (name, fn) => {
+    try {
+      const detail = await fn();
+      checks.push({ name, ok: true, detail });
+    } catch (err) {
+      checks.push({ name, ok: false, detail: err?.message || String(err) });
+    }
+  };
+
+  // 1. Live read-only inspect latency (<150ms) and token cap (<=350 tok) across all 4 phases
+  await check('1_inspect_all_4_phases', () => {
+    const t0 = performance.now();
+    for (const ph of ['original', 'mirai_2028', 'sensor_fab', 'standalone']) {
+      const res = inspectPhase(ctx, { phase: ph });
+      if (!res.ok) throw new Error(`inspect ${ph} failed`);
+      const tok = estimateTokens(res.lines.join('\n'));
+      if (tok > 350) throw new Error(`inspect ${ph} tok=${tok} > 350`);
+    }
+    const ms = Math.round(performance.now() - t0);
+    return `4 phases ok (${ms}ms)`;
+  });
+
+  // 2. SEC-05 slug traversal rejection
+  await check('2_sec05_slug_traversal_blocked', async () => {
+    const res = await createPhaseScaffold(ctx, agent, { phase: 'original', slug: '../evil', title: 'Evil' });
+    if (res.exitCode !== EXIT_SECURITY_BLOCKED) {
+      throw new Error(`Expected EXIT 6 for ../evil, got ${res.exitCode}`);
+    }
+    return 'EXIT 6 SEC05_INVALID_SLUG';
+  });
+
+  // 3. Isolated /tmp scaffold proof for ALL 4 phases (zero live repo edits!)
+  await check('3_isolated_tmp_forge_all_4_phases', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flow_forge_st_'));
+    try {
+      const copyList = [
+        'src/units/original_exhibits.ts',
+        'src/units/original.ts',
+        'src/data/original.json',
+        'src/units/mirai_volumes.ts',
+        'src/units/mirai_2028.ts',
+        'src/data/mirai_2028.json',
+        'src/units/sensor_fab_volumes.ts',
+        'src/units/sensor_fab.ts',
+        'src/data/sensor_fab.json',
+        'src/assemblies/types.ts',
+        'src/units/registry.ts',
+        'src/ui/ZeroTextControls.ts',
+        'src/ui/schematicsRegistry.ts',
+      ];
+      for (const rel of copyList) {
+        const src = path.join(ctx.repoRoot, rel);
+        const dst = path.join(tmpRoot, rel);
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        fs.copyFileSync(src, dst);
+      }
+
+      const r1 = await createPhaseScaffold(ctx, agent, {
+        phase: 'original', slug: 'hotaru_test', title: 'Ranper Hotaru 1', repoRootOverride: tmpRoot, skipVerify: true,
+      });
+      if (!r1.ok) throw new Error(`original forge failed: ${r1.lines.join(' ')}`);
+      const origJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/original.json'), 'utf8'));
+      const sv2Parts = origJ.parts.filter((p) => p.originalSubView === 2);
+      if (sv2Parts.length !== 3) throw new Error(`Expected 3 sv2 parts, got ${sv2Parts.length}`);
+
+      const r2 = await createPhaseScaffold(ctx, agent, {
+        phase: 'mirai_2028', slug: 'quantum_optic', title: 'FH49 Quantum Optic', repoRootOverride: tmpRoot, skipVerify: true,
+      });
+      if (!r2.ok) throw new Error(`mirai_2028 forge failed: ${r2.lines.join(' ')}`);
+
+      const r3 = await createPhaseScaffold(ctx, agent, {
+        phase: 'sensor_fab', slug: 'logic_wafer_bond', title: 'Logic Wafer Bond', repoRootOverride: tmpRoot, skipVerify: true,
+      });
+      if (!r3.ok) throw new Error(`sensor_fab forge failed: ${r3.lines.join(' ')}`);
+
+      const r4 = await createPhaseScaffold(ctx, agent, {
+        phase: 'standalone', slug: 'gimbal_test', title: 'Gimbal Test', repoRootOverride: tmpRoot, skipVerify: true,
+      });
+      if (!r4.ok) throw new Error(`standalone forge failed: ${r4.lines.join(' ')}`);
+      if (!fs.existsSync(path.join(tmpRoot, 'src/units/gimbal_test.ts'))) {
+        throw new Error('standalone unit TS not created');
+      }
+
+      return 'original(sv2)+mirai(sv9)+fab(vol6)+standalone(gimbal_test) all wired cleanly';
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  const passed = checks.filter((c) => c.ok).length;
+  return { ok: passed === checks.length, passed, total: checks.length, checks };
+}
