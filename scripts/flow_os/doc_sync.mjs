@@ -40,7 +40,7 @@ const NPM_SCRIPT_NOTES = Object.freeze({
   'verify:wlk220': 'Verify Welcome / WLK-220 optical showcase invariants',
   'cap:sync': 'Sync web bundle into Capacitor Android project (`android/`)',
   'android:apk': 'Build Capacitor Android APK',
-  flow: 'FLOW OS 1.1 unified AI CLI (`npm run flow -- <cmd>`)',
+  flow: 'FLOW OS 1.1 unified AI CLI (prefer direct `node scripts/flow_os/flow.mjs <cmd>`)',
 });
 
 function parseManifestLabels(repoRoot, relPath, keyRx, valRx) {
@@ -330,7 +330,7 @@ export async function collectLiveDocMetrics(repoRoot) {
   // 6. Live sub-view ranges & part counts enriched with declarative phase manifest titles
   const origLabels = parseManifestLabels(repoRoot, 'src/units/original_exhibits.ts', /subView:\s*(\d+)/g, /buttonLabel:\s*'([^']+)'/g);
   const miraiLabels = parseManifestLabels(repoRoot, 'src/units/mirai_volumes.ts', /subView:\s*(\d+)/g, /fhId:\s*'([^']+)'/g);
-  const fabLabels = parseManifestLabels(repoRoot, 'src/units/sensor_fab_volumes.ts', /vol:\s*(\d+)/g, /label:\s*'([^']+)'/g);
+  const fabLabels = parseManifestLabels(repoRoot, 'src/units/sensor_fab_volumes.ts', /vol:\s*(\d+)/g, /label:\s*'(Vol\.\d+)'/g);
 
   const subViewSpecs = [
     { mode: 'lens', dataRel: 'src/data/lens.json', field: 'lensSection', defaultVal: 1, prefix: 's', note: '', certRule: '`lens` (single cert)', labels: null },
@@ -439,7 +439,7 @@ const KEY_METALLIC_PRESETS = new Set([
 
 export function renderAutoBlocks(m) {
   const blocks = {};
-  blocks.ENV_HEADER = `FLOW-OS-1.1 (${m.osVersion}) | modes=${m.units.modesTotal}(${m.units.indivCnt}+${m.units.compCnt}) | parts=${m.units.uniqueParts}/${m.units.totalEntries} | EXAM=${m.exam ? `${m.exam.pillarCount}p/${m.exam.engineCount}e/${m.exam.testCount}t/${m.exam.solverCount}sv/${m.exam.lockCount}x` : 'N/A'} | PLYA=${m.plyaSolvers}s | AUTO=${m.builtinAutoCount} | FORGE=5p | SEC=13L/${m.secAttackCount}a`;
+  blocks.ENV_HEADER = `FLOW-OS-1.1 (${m.osVersion}) | modes=${m.units.modesTotal}(${m.units.indivCnt}+${m.units.compCnt}) | parts=${m.units.uniqueParts}/${m.units.totalEntries} | EXAM=${m.exam ? `${m.exam.pillarCount}pil/${m.exam.engineCount}eng/${m.exam.testCount}test/${m.exam.solverCount}solv/${m.exam.lockCount}lock` : 'N/A'} | PLYA=${m.plyaSolvers}solv | AUTO=${m.builtinAutoCount}dag | FORGE=5phase | SEC=13layer/${m.secAttackCount}atk`;
 
   if (m.flowrc) {
     const f = m.flowrc;
@@ -473,13 +473,17 @@ export function renderAutoBlocks(m) {
     `- Scale: ${m.units.modesTotal} modes (${m.units.indivCnt} individual + ${m.units.compCnt} composite), ${m.units.uniqueParts.toLocaleString('en-US')} unique individual parts (${m.units.totalEntries.toLocaleString('en-US')} total entries incl. composites), ${m.pbrBuckets} PBR buckets, PLYA V2.1 (${m.plyaSolvers} browser solvers / 256 assertions).`,
   ].join('\n');
 
-  // 6. UNIT_REGISTRY_TABLE (Book 2)
+  // 6. UNIT_REGISTRY_TABLE (Book 2 — omits boilerplate src/data/<id>.json & src/units/<id>.ts columns; lists non-standard paths dynamically)
   if (Array.isArray(m.unitRows) && m.unitRows.length > 0) {
-    const h = ['| Mode ID | Kind | Parts | EXAM DAG | Data JSON | Unit TS | Description |', '|---|---|---:|---|---|---|---|'];
+    const exceptions = m.unitRows
+      .filter((u) => u.dataFile !== `src/data/${u.mode}.json` || u.unitTs !== `src/units/${u.mode}.ts`)
+      .map((u) => `\`${u.mode}\`->\`${u.dataFile}\` / \`${u.unitTs}\``);
+    const h = ['| Mode ID | Kind | Parts | EXAM DAG | Description |', '|---|---|---:|---|---|'];
     const r = m.unitRows.map(
-      (u) => `| \`${u.mode}\` | ${u.kind === 'individual' ? 'indiv' : 'comp'} | ${u.parts} | ${u.dagRole} | \`${u.dataFile}\` | \`${u.unitTs}\` | ${String(u.label).replace(/\|/g, '/').slice(0, 64)} |`
+      (u) => `| \`${u.mode}\` | ${u.kind === 'individual' ? 'indiv' : 'comp'} | ${u.parts} | ${u.dagRole} | ${String(u.label).replace(/\|/g, '/').slice(0, 64)} |`
     );
-    blocks.UNIT_REGISTRY_TABLE = [...h, ...r].join('\n');
+    const pathNote = `> **Standard Paths**: \`src/data/<mode>.json\` & \`src/units/<mode>.ts\`${exceptions.length > 0 ? ` (exceptions: ${exceptions.join(', ')})` : ''}.`;
+    blocks.UNIT_REGISTRY_TABLE = [...h, ...r, '', pathNote].join('\n');
   }
 
   // 7. SUBVIEW_REGISTRY (Book 2)
@@ -506,12 +510,17 @@ export function renderAutoBlocks(m) {
     ].join('\n');
   }
 
-  // 9. NPM_SCRIPTS_TABLE (Book 2)
+  // 9. NPM_SCRIPTS_TABLE (Book 2 — documented core scripts in table; auxiliary scripts collapsed to 1 footnote)
   const scriptEntries = Object.entries(m.npmScripts || {});
   if (scriptEntries.length > 0) {
+    const coreScripts = scriptEntries.filter(([k]) => k in NPM_SCRIPT_NOTES);
+    const otherScripts = scriptEntries.filter(([k]) => !(k in NPM_SCRIPT_NOTES));
     const h = ['| `npm run <script>` | Exact Command (`package.json` SSOT) | Purpose |', '|---|---|---|'];
-    const r = scriptEntries.map(([k, v]) => `| \`npm run ${k}\` | \`${String(v).replace(/\|/g, '\\|')}\` | ${NPM_SCRIPT_NOTES[k] || 'Project script'} |`);
-    blocks.NPM_SCRIPTS_TABLE = [...h, ...r].join('\n');
+    const r = coreScripts.map(([k, v]) => `| \`npm run ${k}\` | \`${String(v).replace(/\|/g, '\\|')}\` | ${NPM_SCRIPT_NOTES[k]} |`);
+    const tail = otherScripts.length > 0
+      ? ['', `> Auxiliary \`package.json\` scripts (${otherScripts.length}): ${otherScripts.map(([k]) => `\`${k}\``).join(', ')} (details: \`node scripts/flow_os/flow.mjs slice package.json 1-45\`).`]
+      : [];
+    blocks.NPM_SCRIPTS_TABLE = [...h, ...r, ...tail].join('\n');
   }
 
   // 10. V2_BUDGET_AND_BUCKETS (Book 2)
@@ -545,11 +554,30 @@ export function renderAutoBlocks(m) {
     ].join('\n');
   }
 
-  // 13. EXAM_LOCKS_TABLE (Book 2)
+  // 13. EXAM_LOCKS_TABLE (Book 2 — Compact 6-Band Tolerance Summary; per-lock via `flow help error <Xnn>`)
   if (Array.isArray(m.examLocks) && m.examLocks.length > 0) {
-    const h = ['| Lock | Cross-Solver Conservation / Agreement Invariant (SSOT `test_registry.mjs`) | Max Rel Err |', '|---|---|---:|'];
-    const r = m.examLocks.map((x) => `| \`${x.id}\` | ${x.name.replace(/\|/g, '/')} | \`${x.maxRelErrPct}%\` |`);
-    blocks.EXAM_LOCKS_TABLE = [...h, ...r].join('\n');
+    const bands = [
+      { label: '`0%` (Exact)', pred: (e) => e === 0, scope: 'Formal BMC, 3D IR parity, Z3, Verilator/Icarus, igraph, 0.0001mm cert' },
+      { label: '`0.1%`', pred: (e) => e > 0 && e <= 0.1, scope: '100k MC Optics T+R+A=100%, SymPy vs Maxima symbolic' },
+      { label: '`1.0%`', pred: (e) => e > 0.1 && e <= 1.0, scope: 'OCCT/Bullet mass, CalculiX thermal, SPICE power, FCL cone, CBC MILP' },
+      { label: '`1.5%`', pred: (e) => e > 1.0 && e <= 1.5, scope: 'Bullet/ODE CoG & settling, SciPy LP torque/balance' },
+      { label: '`2–4%`', pred: (e) => e > 1.5 && e <= 4.0, scope: 'FCL/SP_F64 clash, CGAL/OCCT mesh vol, CalculiX FEA, ngspice/gnucap' },
+      { label: '`5–12%`', pred: (e) => e > 4.0, scope: 'OpenFOAM CFD heat/ΔT, FreeFEM/GetDP EMC, Octave Bode, CalculiX f1, PDN' },
+    ];
+    const h = ['| Max Rel Err | # | Lock IDs (`test_registry.mjs` SSOT) | Domain Scope |', '|---|---:|---|---|'];
+    const r = bands
+      .map((b) => {
+        const hits = m.examLocks.filter((x) => b.pred(Number(x.maxRelErrPct)));
+        if (hits.length === 0) return null;
+        return `| ${b.label} | ${hits.length} | \`${hits.map((x) => x.id).join(',')}\` | ${b.scope} |`;
+      })
+      .filter(Boolean);
+    blocks.EXAM_LOCKS_TABLE = [
+      ...h,
+      ...r,
+      '',
+      `> All **${m.examLocks.length} Cross-Locks (\`X01..X${m.examLocks.length}\`)** enforced on every EXAM run (trip -> \`EXIT 4\`). Decode any lock (<50ms): \`node scripts/flow_os/flow.mjs help error <Xnn>\`.`,
+    ].join('\n');
   }
 
   // 14. EXAM_IR_AND_MATERIAL_DB (Book 2 — Compact PART_FLAGS + Key Metallic/Galvanic Quick-Ref; full DB via `flow help mat`)
@@ -656,7 +684,7 @@ export async function verifyAutoDocBlocks(ctx) {
       }
       const expected = `<!-- @FLOW_AUTO:${id} -->\n${blocks[id]}\n<!-- /@FLOW_AUTO:${id} -->`;
       if (m[0] !== expected) {
-        drifts.push(`DOC_DRIFT:${rel}:${id}(run:npm run flow -- doc sync)`);
+        drifts.push(`DOC_DRIFT:${rel}:${id}(run:node scripts/flow_os/flow.mjs doc sync)`);
       }
     }
   }

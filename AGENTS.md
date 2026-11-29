@@ -1,7 +1,7 @@
 # @FLOW_BOOK 1: ENV_OS (FLOW OS 1.1 | FLOW-SPEC/v1.1 | adapter=sony_a7iv_cad)
 
 <!-- @FLOW_AUTO:ENV_HEADER -->
-FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv/28x | PLYA=24s | AUTO=6 | FORGE=5p | SEC=13L/53a
+FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080test/48solv/28lock | PLYA=24solv | AUTO=6dag | FORGE=5phase | SEC=13layer/53atk
 <!-- /@FLOW_AUTO:ENV_HEADER -->
 
 > **AI Agents ONLY** | **2-Book SSOT**: `AGENTS.md` (`<=20,000 B`, `<=16k` tok) + `README.md` (`<=39k` tok), combined `<=55k` tok (`EXTRA_MANUALS=0`).
@@ -19,6 +19,9 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 | `4` | `XFAIL` | Cross-solver lock `X01..X28` tripped -> `flow diagnose --latest --tier=B`. |
 | `5` | `NO_SOLVER` | Missing solvers (`sv<48/48`) -> `flow exec exam setup`. |
 | `6` | `SEC_BLOCK` | `SEC-01..SEC-13`/permit/bypass/quarantine -> `flow security recover` & `flow help permit --from-diff`. |
+
+- **Wire Key Legend**: `solvers`/`TLX1|sv=48/48` = EXAM solvers ready; `subv=`/`_svN` = subView index (`--subview=N`). `status`: `c`=clash, `g`=EX02 gap>0.08mm, `s`=SMT, `e`=explode, `+pN`=pose rows, `*C`=certified, `!S`=stale.
+- **`TLX1` / `TLX1_RX` Tags**: `P|`=pillar, `E|`=engine, `F|`=fail, `W|`=warn, `X|`=cross-lock, `R|`=receipt, `S|`=spill; `casc=1`=downstream of EX01/EX02 root; `diagnose --compact --offset=N` pages 1-line triage cards.
 
 ---
 
@@ -55,10 +58,10 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 
 ### Scenario B — Add Exhibit / Volume / Stage / Mode (`FLOW FORGE`)
 
-1. `node scripts/flow_os/flow.mjs forge inspect --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--unit=<U>]`
+1. `flow forge inspect --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--unit=<U>]`
 2. `git checkout -b feat/<slug>` -> issue `integrator` permit (or `worker --unit=<U>` for `existing`).
-3. `node scripts/flow_os/flow.mjs forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]` (scaffolds seated 0-clash CAD + wires manifests/JSON/UI/schematics + `catalog->tsc->validate->doc sync`, rolls back atomically on error, prints `FORGE_SLOT` `:start-end` coords).
-4. Edit ONLY returned `FORGE_SLOT` coordinates -> certify via `flow ship` -> `flow finish --policy=integrator --pr`.
+3. `flow forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]` (scaffolds seated 0-clash CAD + wires manifests/JSON/UI/schematics + `catalog->tsc->validate->doc sync`, atomic rollback, emits `FORGE_SLOT`).
+4. Edit ONLY returned `FORGE_SLOT` coords -> certify via `flow ship` -> `flow finish --policy=integrator --pr`.
 
 ---
 
@@ -70,7 +73,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 | Cmd | Key Flags & Subcommands | Tok | Contract |
 |---|---|---:|---|
 | `help` | `[next\|error <C>\|mat <k\|all>\|permit <csv\|--from-diff>\|intent "<q>"\|priority\|cli]` | 280 | <150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority. |
-| `diagnose` | `[<runId>\|--latest] [--unit=U] [--subview=N] [--tier=A\|B\|all] [--engine=EX..] [--top=10]` | 900 | Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`file:line`, snip, pose/JSON). |
+| `diagnose` | `[<runId>\|--latest] [--unit=U] [--subview=N] [--tier=A\|B\|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]` | 900 | Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`--compact` 1-line triage). |
 | `forge` | `<inspect\|create\|selftest> --phase=<original\|mirai_2028\|sensor_fab\|standalone\|existing> [--slug=S --profile=P --bus-v=V --dry-run]` | 350 | Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`. |
 | `export` | `--unit=<U> [--subview=N] [--format=stl\|glb\|step] [--quality=ultra] --out=<path>` | 250 | `SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump). |
 | `status` | `[--unit=U] [--subview=N] [--refresh-health] [--raw]` | 450 | <250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`. |
@@ -89,7 +92,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 | `macro` | `register (--spec=F\|--name=ai-X --steps=JSON) \| run\|inspect\|remove <n> \| list\|verify\|suggest` | 400 | `SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`). |
 | `security` | `audit [--full] [--policy=P] \| selftest \| sandbox-selftest \| recover [--allow-dirty] \| attest-status` | 350 | 13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC. |
 | `doc` | `audit [--strict] \| sync \| tool <name\|list> \| section <1\|2> <@TAG\|toc>` | 250 | Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`). |
-| `slice` | `<path> <start>-<end>` | raw | `SEC-05` confined line reader (repo + `/tmp/{flow_ws,dx_out,tlx_runs}`), auto-redacts. |
+| `slice` | `<path> <start>-<end> [--raw]` | 3000 | `SEC-05` confined line reader (360ch/line + 3k tok guard; `--raw` bypasses), auto-redacts. |
 | `exec` | `<exam\|bg\|pp\|sokutei\|sp\|dx> [args...]` | 400 | `SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`). |
 | `selftest` | `flow selftest` | selftest | Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+cache+docs. |
 | `human-report` | `[--out=PATH] [--artifacts=DIR]` | PATH | **`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!** |
@@ -110,16 +113,16 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 | `factory` | 30 | Y | 6 | 30-step multi-unit swarm factory: LPT sharding, parallel audits, build, SEC-13, snap |
 <!-- /@FLOW_AUTO:AUTO_PIPELINES -->
 
-### 3. Legacy Tools via `flow exec <tool>` *(Full flags: `flow doc tool <name>`)*
+### 3. Legacy Tools via `flow exec <tool>` *(Full flags: `flow doc tool <name>` — 0 spill)*
 
-| Tool | Core Subcommands & Essential Flags | Guardrails |
+| Tool | Core Subcommands | Guardrails |
 |---|---|---|
-| `exam` | `setup\|selftest\|list\|cert-status\|cert-verify --unit=U [--subview=N]` / `--unit=U [--subview=N] [--verbose] [--resume=ID] [--no-cache]` / `--all-units` / `--project=F` / `query <runId>` | 12p/48e/1080t/48sv/28x gate; auto `TLX1_RX` (`flow diagnose`). `--only`/`--skip-*` blocked. |
-| `bg` | `boot\|start <slug>\|snap\|seal\|status\|recover --mode=three-way\|gate --policy=P\|sync\|land --policy=P [--merge-pr]\|selftest [--ai]` | Off-VM vault; `--force`/`--allow-main`/`--ignore-orphans`/`--local-only` blocked. |
-| `pp` | `--warm --out=/tmp/flow_ws/pp [--preset=P] [--mode=ui\|cad\|diagram\|explanation\|full] [--unit=U] [--original-subview=N\|--mirai-subview=N\|--lens-section=N\|--fab-vol=N] [--quality=Q] [--ortho-pack] [--part=ID]` / `--daemon=status\|stop` | Headless Chrome serving `docs/` (`npm run build` first); stopped by `flow park`. |
-| `sp` | `<inspect\|map\|pockets\|sim\|audit\|ray\|thermal-cog\|diff\|selftest> [--unit=U] [--subview=N] [--quality=ultra] [--all-tiers] [--check-floating] [--ai]` | 0.001mm coordinate-assist ONLY (not cert). |
-| `dx` | `<atlas\|find <q>\|brief --unit=U\|read <sym\|--part=ID [--prose]>\|slice\|diff\|part\|cad\|svg\|schematic\|preflight\|checkpoint\|selftest> [--ai] [--budget=N]` | AST atlas, semantic search, `part_mutator` (preserves subView fields). |
-| `sokutei` | `--target=build\|v2_unit\|webgl\|pp\|validate\|catalog\|mirai\|wlk220\|sim_app\|bg_bench [--all\|--quick\|--rigorous]` | 10-domain perf benchmark. |
+| `exam` | `setup\|selftest\|list\|cert-status\|cert-verify\|query` / `--unit=U [--subview=N]\|--all-units\|--project=F` | 12pil/48eng/1080t/48solv/28lock; auto `TLX1_RX`; `--only`/`--skip-*` blocked. |
+| `bg` | `boot\|start\|snap\|seal\|status\|recover --mode=three-way\|gate\|sync\|land\|selftest` | Off-VM vault; `--force`/`--allow-main`/`--ignore-orphans`/`--local-only` blocked. |
+| `pp` | `--warm --out=/tmp/flow_ws/pp --unit=U [--original-subview=N\|--ortho-pack]` / `--daemon=stop` | Headless Chrome serving `docs/` (`npm run build` first); stopped by `flow park`. |
+| `sp` | `inspect\|map\|pockets\|sim\|audit\|ray\|thermal-cog\|diff\|selftest` (`--unit=U --ai`) | 0.001mm coordinate-assist ONLY (not cert). |
+| `dx` | `atlas\|find\|brief\|read\|slice\|diff\|part\|cad\|svg\|schematic\|preflight\|checkpoint\|selftest` | AST atlas, semantic search, `part_mutator` (preserves subView fields). |
+| `sokutei` | `--target=build\|v2_unit\|webgl\|pp\|validate\|catalog\|mirai\|wlk220\|sim_app\|bg_bench` | 10-domain perf benchmark (`--all\|--quick\|--rigorous`). |
 
 ---
 
@@ -163,20 +166,6 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 ---
 
 ## @PARALLEL_SWARM_AND_LIFECYCLE_CHEATSHEET
-
-```bash
-# 1. Cold-Start & Advisory (<200ms)              # 2. Branch & Pre-Calculated Permit
-node scripts/flow_os/flow.mjs status --raw       git checkout -b feat/<slug>
-node scripts/flow_os/flow.mjs help next          node scripts/flow_os/flow.mjs help permit <paths|--from-diff>
-# 3. Forge New Exhibit/Vol/Mode (0-tok)          # 4. Heal & Diagnose
-node scripts/flow_os/flow.mjs forge inspect --phase=<P>
-node scripts/flow_os/flow.mjs heal --unit=<U> [--subview=N] --apply [--bake]
-node scripts/flow_os/flow.mjs diagnose --latest --unit=<U>
-# 5. Certify, Sync 14 SSOT Blocks & Ship         # 6. Turn-End Seal
-node scripts/flow_os/flow.mjs ship --unit=<U> [--subview=N] --policy=integrator --full-exam
-node scripts/flow_os/flow.mjs doc sync && node scripts/flow_os/flow.mjs finish --policy=integrator --pr
-node scripts/flow_os/flow.mjs park --next="<summary>"
-```
 
 - **Parallel Workers (`FLOW_AGENT_ID`)**: Isolated `/tmp/flow_ws/<ID>/` + exclusive `refs/bg-vault/leases` + scoped `worker --unit=<U>`. Single `integrator` converges `catalog/**`, `docs/**`, manifests, `registry.ts`, `diagram_types.gen.ts`, and books.
 - **Exempt Asset Dirs** (not manuals): `reports/fh_mirai_2028/*.md`, `blueprints/*`, `docs/`, `android/`.
