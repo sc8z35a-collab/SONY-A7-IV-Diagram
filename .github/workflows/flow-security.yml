@@ -20,7 +20,9 @@ concurrency:
 
 jobs:
   flow-security-gate:
-    name: FLOW Security Gate (50-Attack Oracle, 13-Layer Audit, SSOT Docs, Build)
+    # NOTE: Keep job display name pinned to GitHub Repository Ruleset #28292849 required_status_checks context;
+    # the live step below executes the full SEC-12 50/50 Oracle (+ 13-Layer Audit, SSOT Docs, Build, OIDC).
+    name: FLOW Security Gate (46-Attack Oracle, 13-Layer Audit, SSOT Docs, Build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
