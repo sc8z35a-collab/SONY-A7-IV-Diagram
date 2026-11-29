@@ -3,12 +3,14 @@
   "sessionId": "feat-orig-e2-kobot-m20-mx20o3as",
   "branch": "feat/orig-e2-kobot-m20",
   "goal": "",
-  "completed": [],
+  "completed": [
+    "flow ship original sv2"
+  ],
   "verifiedGates": [],
   "knownPitfalls": [],
-  "nextStep": "Run full EXAM V1.1 certification for original --subview=2 (KOBOT M20)",
+  "nextStep": "ready_for_finish",
   "artifactsMirrored": [],
-  "updatedAt": "2026-11-29T15:51:24.217Z",
+  "updatedAt": "2026-11-29T16:11:32.705Z",
   "vmHost": "devbox",
   "baseSha": "99ce4473870726c807dffeb32dae8d4a80dc095a"
 }

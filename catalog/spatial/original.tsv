@@ -127,23 +127,23 @@ orig-e1-apriltag-target-ref	OR125	競技用 非人間 AprilTag	#121-148	0,82.4,4
 orig-e1-wire-harness-front	OR126	前面 カメラ・照準・脚部 編組ケーブルハ	#121-148	0,96.5,34	92,3,4	0,-24,34	elastomer_rubber
 orig-e1-wire-harness-rear	OR127	背面 カメラ・照準・脚部 編組ケーブルハ	#121-148	0,96.5,-34	92,3,4	0,-24,-34	elastomer_rubber
 orig-e1-l4-cog-datum	OR128	世界重心＆ Google Colab	#121-148	0,121,0	16,12,16	0,-18,0	pin_carrier_gloss
-orig-e2-track-foot-l	KM01	左 EPDM クローラゴム接地履帯フット	#121-148	-72,6,0	32,12,144	-46,-54,0	elastomer_rubber
-orig-e2-track-foot-r	KM02	右 EPDM クローラゴム接地履帯フット	#121-148	72,6,0	32,12,144	46,-54,0	elastomer_rubber
-orig-e2-drive-pod-l	KM03	左 CNC デュアルスプロケット	#121-148	-74,27.01,0	23.99,29.99,128	-54,0,0	matte_black_anodized
-orig-e2-drive-pod-r	KM04	右 CNC デュアルスプロケット	#121-148	74,27.01,0	23.99,29.99,128	54,0,0	matte_black_anodized
-orig-e2-chassis-base	KM05	CNC A6061-T6 下部シャーシベ	#121-148	0,17.02,0	124.5,10,124.5	0,-34,0	matte_black_anodized
-orig-e2-ip65-seal	KM06	IP65 外周 EPDM ウェザーシール	#121-148	0,24.03,0	108,4,108	0,-16,0	magnesium_cast
-orig-e2-battery-pack	KM07	18.5V LiFePO4 構造バッテリ	#121-148	0,32.03,-7	72.5,20,62.5	0,0,0	pin_carrier_gloss
-orig-e2-main-pcb	KM08	6層 HDI 自律制御メインボード	#121-148	0,43.05,0	72,2,72	0,22,0	pcb_textured
-orig-e2-mcu-ic	KM09	ARM Cortex-M7 自律制御	#121-148	-14,45.56,0	20,3,20	0,36,0	ic_epoxy_dark
-orig-e2-pmic-ic	KM10	デュアルレール 18.5V PMIC	#121-148	14,45.56,0	20,3,20	0,36,0	ic_epoxy_dark
-orig-e2-power-busbar	KM11	C1100 純銅 電源配電バスバー	#121-148	0,35.02,29.01	48,14.03,9.98	0,6,0	copper_thermal
-orig-e2-tim-pad	KM12	高熱伝導 サーマルインターフェース	#121-148	0,48.58,0	52.5,3,24.5	0,50,0	pin_carrier_gloss
-orig-e2-torso-shell	KM13	CNC A6061-T6 装甲トルソーカ	#121-148	0,55,0	124,58.95,111.75	0,72,0	matte_black_anodized
-orig-e2-arm-joint-l	KM14	左 多関節ジョイント 点検マニピュレータ	#121-148	-68,66,26	27.98,19.02,85.91	-56,72,0	matte_black_anodized
-orig-e2-arm-joint-r	KM15	右 多関節ジョイント 点検マニピュレータ	#121-148	68,66,26	27.98,19.02,85.91	56,72,0	matte_black_anodized
-orig-e2-neck-collar	KM16	HRC60 硬化鋼 パンチルトネックカラ	#121-148	0,84.02,2	35.74,8,35.48	0,100,0	becu_spring
-orig-e2-head-housing	KM17	CNC A6061-T6 ステレオヘッド	#121-148	0,110,2	100,50,60.5	0,124,0	matte_black_anodized
-orig-e2-visor-lens	KM18	前面サファイア ステレオバイザーレンズ	#121-148	0,108.03,34.02	68,24,4	0,124,44	optical_glass_ed
-orig-e2-flange-bolt-l	KM19	左 M4 HRC60 鋼フランジ締結ボル	#121-148	-58,30.55,-26	7.2,17.03,7.2	0,98,0	becu_spring
-orig-e2-flange-bolt-r	KM20	右 M4 HRC60 鋼フランジ締結ボル	#121-148	58,30.55,-26	7.2,17.03,7.2	0,98,0	becu_spring
+orig-e2-track-foot-l	KM01	左 EPDM クローラゴム接地履帯フット	#121-148	-70,7,0	28,14,136	-46,-54,0	elastomer_rubber
+orig-e2-track-foot-r	KM02	右 EPDM クローラゴム接地履帯フット	#121-148	70,7,0	28,14,136	46,-54,0	elastomer_rubber
+orig-e2-drive-pod-l	KM03	左 CNC デュアルスプロケット	#121-148	-72,25.01,0	19.98,21.99,120	-54,0,0	matte_black_anodized
+orig-e2-drive-pod-r	KM04	右 CNC デュアルスプロケット	#121-148	72,25.01,0	19.98,21.99,120	54,0,0	matte_black_anodized
+orig-e2-chassis-base	KM05	CNC A6061-T6 下部シャーシベ	#121-148	0,16.02,0	124,4,124	0,-34,0	matte_black_anodized
+orig-e2-ip65-seal	KM06	IP65 外周 EPDM ウェザーシール	#121-148	0,19.53,0	108,3,108	0,-16,0	magnesium_cast
+orig-e2-battery-pack	KM07	18.5V LiFePO4 構造バッテリ	#121-148	0,26.03,-7	64,16,54	0,0,0	pin_carrier_gloss
+orig-e2-main-pcb	KM08	6層 HDI 自律制御メインボード	#121-148	0,35.05,0	64,2,64	0,22,0	pcb_textured
+orig-e2-mcu-ic	KM09	ARM Cortex-M7 自律制御	#121-148	-13,37.56,0	18,3,18	0,36,0	ic_epoxy_dark
+orig-e2-pmic-ic	KM10	デュアルレール 18.5V PMIC	#121-148	13,37.56,0	18,3,18	0,36,0	ic_epoxy_dark
+orig-e2-power-busbar	KM11	C1100 純銅 電源配電バスバー	#121-148	0,28.02,24.01	40,12.03,7.99	0,6,0	copper_thermal
+orig-e2-tim-pad	KM12	高熱伝導 サーマルインターフェース	#121-148	0,40.58,0	48,3,22	0,50,0	pin_carrier_gloss
+orig-e2-torso-shell	KM13	CNC A6061-T6 装甲トルソーカ	#121-148	0,44,0	124,48.96,111.01	0,72,0	matte_black_anodized
+orig-e2-arm-joint-l	KM14	左 多関節ジョイント 点検マニピュレータ	#121-148	-68,54,24	25.98,17.73,78.36	-56,72,0	matte_black_anodized
+orig-e2-arm-joint-r	KM15	右 多関節ジョイント 点検マニピュレータ	#121-148	68,54,24	25.98,17.73,78.36	56,72,0	matte_black_anodized
+orig-e2-neck-collar	KM16	CNC A6061-T6 高剛性パンチル	#121-148	0,69.02,2	32,6,32	0,100,0	matte_black_anodized
+orig-e2-head-housing	KM17	CNC A6061-T6 ステレオヘッド	#121-148	0,90,2	88,40,52	0,124,0	matte_black_anodized
+orig-e2-visor-lens	KM18	前面サファイア ステレオバイザーレンズ	#121-148	0,88.03,29.77	60,20,3.5	0,124,44	optical_glass_ed
+orig-e2-flange-bolt-l	KM19	左 M4 CNC A6061-T6	#121-148	-58,25.55,-26	7.2,15.03,7.2	0,98,0	matte_black_anodized
+orig-e2-flange-bolt-r	KM20	右 M4 CNC A6061-T6	#121-148	58,25.55,-26	7.2,15.03,7.2	0,98,0	matte_black_anodized

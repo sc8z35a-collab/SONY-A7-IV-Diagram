@@ -291,7 +291,7 @@ src/assemblies/mount/mountUltra34PartsA.ts	buildMountUltra34PartsA	func	89	1480	
 src/assemblies/mount/mountUltra34PartsB.ts	buildMountUltra34PartsB	func	57	1426	export function buildMountUltra34PartsB(mats: MaterialLibrary): CadPart[]
 src/assemblies/mount/mountUltraAuditExplanations.ts	MOUNT_ULTRA_AUDIT_EXPLANATIONS	const	5	5	MOUNT_ULTRA_AUDIT_EXPLANATIONS: Record<string, PartExplanation> =
 src/assemblies/mount/mountUltraAuditParts.ts	buildMountUltraAuditParts	func	60	275	export function buildMountUltraAuditParts(mats: MaterialLibrary): CadPart[]
-src/assemblies/original/kobotM20Parts.ts	buildKobotM20Parts	func	220	560	export function buildKobotM20Parts( mats: V2MaterialLibrary, clippingPlanes: THREE.Plane[] ): CadPart[]
+src/assemblies/original/kobotM20Parts.ts	buildKobotM20Parts	func	232	604	export function buildKobotM20Parts( mats: V2MaterialLibrary, clippingPlanes: THREE.Plane[] ): CadPart[]
 src/assemblies/original/originalShared.ts	E1_CHASSIS_W	const	32	32	E1_CHASSIS_W = 216
 src/assemblies/original/originalShared.ts	E1_CHASSIS_D	const	33	33	E1_CHASSIS_D = 130
 src/assemblies/original/originalShared.ts	E1_CHASSIS_Y0	const	34	34	E1_CHASSIS_Y0 = 84
@@ -1477,10 +1477,11 @@ src/units/mirai_volumes.ts	MIRAI_VOLUMES	const	15	66	MIRAI_VOLUMES: readonly Mir
 src/units/mirai_volumes.ts	getMaxMiraiSubView	func	68	70	export function getMaxMiraiSubView(): number
 src/units/mount.ts	createMountUnit	func	17	51	export function createMountUnit(): OptimizedUnit
 src/units/original.ts	createOriginalUnit	func	33	64	export function createOriginalUnit(): OptimizedUnit
-src/units/original_exhibits.ts	OriginalExhibitSpec	interface	7	18	export interface OriginalExhibitSpec
-src/units/original_exhibits.ts	ORIGINAL_EXHIBITS	const	20	46	ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
-src/units/original_exhibits.ts	getMaxOriginalSubView	func	48	50	export function getMaxOriginalSubView(): number
-src/units/original_exhibits.ts	getOriginalExhibitBySubView	func	52	54	export function getOriginalExhibitBySubView(subView: number): OriginalExhibitSpec | undefined
+src/units/original_exhibits.ts	OriginalExhibitExamConfig	interface	7	12	export interface OriginalExhibitExamConfig
+src/units/original_exhibits.ts	OriginalExhibitSpec	interface	14	26	export interface OriginalExhibitSpec
+src/units/original_exhibits.ts	ORIGINAL_EXHIBITS	const	28	60	ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
+src/units/original_exhibits.ts	getMaxOriginalSubView	func	62	64	export function getMaxOriginalSubView(): number
+src/units/original_exhibits.ts	getOriginalExhibitBySubView	func	66	68	export function getOriginalExhibitBySubView(subView: number): OriginalExhibitSpec | undefined
 src/units/registry.ts	RegisteredUnitEntry	interface	3	10	export interface RegisteredUnitEntry
 src/units/registry.ts	hasRegisteredUnit	func	201	203	export function hasRegisteredUnit(unitId: string): boolean
 src/units/registry.ts	listRegisteredUnits	func	205	207	export function listRegisteredUnits(): readonly RegisteredUnitEntry[]

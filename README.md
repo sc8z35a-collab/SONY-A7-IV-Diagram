@@ -88,7 +88,7 @@
 ### Live 21-Unit Spatial Health Summary (Auto-Synced SSOT)
 
 <!-- @FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
-- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=0/21 | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=0/21 (none) | 0-Clash/Explode=2/21 (welcome, original) | Pose=0 rows (0u).
+- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=1/22 | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=1/22 (original_sv2) | 0-Clash/Explode=3/22 (welcome, original, original_sv2) | Pose=0 rows (0u).
 - Spatial Totals (sp ultra + explode-8 + EX02 0.08mm BFS): clash=13816, ex02_gap08=381, sp_float4=0, smt=81, explode=5224 | Top clash: lcd:3102, shutter:2194, cfexpress:1563, integrated:1029, battery:813 | Instant read (<200ms): `node scripts/flow_os/flow.mjs status --raw`.
 <!-- /@FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
 

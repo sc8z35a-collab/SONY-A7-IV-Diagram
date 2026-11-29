@@ -1130,9 +1130,9 @@ export class CadViewport {
         d = 880 + e * 480;
         target = new THREE.Vector3(0, 128 + e * 10, 0);
       } else if (this.originalSubView === 2) {
-        // Original #02 KOBOT M20: W212xH138xD156mm 20-part tracked autonomous inspection robot
-        d = 460 + e * 330;
-        target = new THREE.Vector3(0, 66 + e * 24, 6);
+        // Original #02 KOBOT M20: W168xH112xD142mm 20-part tracked autonomous inspection robot
+        d = 410 + e * 320;
+        target = new THREE.Vector3(0, 56 + e * 22, 6);
       // @FLOW_FORGE:ORIGINAL_CAMERA_PRESETS
       } else {
         const r = Math.max(40, this.v2Runtime.getActiveUnitRadius());
