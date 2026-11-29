@@ -20,8 +20,8 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080te
 | `5` | `NO_SOLVER` | Missing solvers (`sv<48/48`) -> `flow exec exam setup`. |
 | `6` | `SEC_BLOCK` | `SEC-01..SEC-13`/permit/bypass/quarantine -> `flow security recover` & `flow help permit --from-diff`. |
 
-- **Wire Key Legend**: `solvers`/`TLX1|sv=48/48` = EXAM solvers ready; `subv=`/`_svN` = subView index (`--subview=N`). `status`: `c`=clash, `g`=EX02 gap>0.08mm, `s`=SMT, `e`=explode, `+pN`=pose rows, `*C`=certified, `!S`=stale.
-- **`TLX1` / `TLX1_RX` Tags**: `P|`=pillar, `E|`=engine, `F|`=fail, `W|`=warn, `X|`=cross-lock, `R|`=receipt, `S|`=spill; `casc=1`=downstream of EX01/EX02 root; `diagnose --compact --offset=N` pages 1-line triage cards.
+- **Wire Key Legend**: `solvers`/`TLX1|sv=48/48` = EXAM solvers ready; `subv=`/`_svN` = subView index (`--subview=N`). `status` `UNITS|`: `clash=`, `gap=` (EX02 >0.08mm), `smt=`, `exp=` (explode), `pose=` (rows), `CERT`, `STALE`.
+- **`TLX1` / `TLX1_RX` Tags**: `P|`=pillar, `E|`=engine, `F|`=fail, `W|`=warn, `R|`=test error (`ERR`), `X|`=cross-lock, `S|`=next-step summary, `SPILL|`=budget spill, `rcpt=`=receipt; `casc=1`=downstream of EX01/EX02 root; `diagnose --compact --offset=N` pages 1-line triage cards.
 
 ---
 
@@ -30,7 +30,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080te
 - **`I00` `NO_INFRA_DIVE`**: **NEVER READ** pre-verified infra during `/plan`, CAD coding, or EXAM debugging (read ONLY when modifying OS/EXAM internals): `scripts/flow_os/*`, `scripts/exam/*`, `scripts/buchigire_guard/*`, `scripts/spatial_engine/*`, `.github/workflows/*`, `src/core/*`, `.flowrc.json` (synced below), `catalog/UNIT_HEALTH.tsv` (live in `flow status --raw`), `flow_poses.gen.ts`, `v1_1_certificates.gen.ts`, `camera_macro_shared.ts`, `camera_body.ts`, `integrated.ts` (contract in Book 2).
   - **Zero-Search EXAM Debug**: On FAIL/WARN, `exam` emits `TLX1_RX` code-direct fix cards (`file:line`, `RX_SNIP`, `RX_FIX`); query via `flow diagnose [<runId>|--latest] [--unit=U]`.
   - **Zero-Boilerplate Phases**: Use `flow forge inspect --phase=<P>` & `flow forge create ...` for exact `@FLOW_SLOT` coords.
-  - **Advisory**: `flow help [next|error|permit|intent|priority|mat|cli]` (`<150ms`). Browser `V1.1証明` HUD is verified by `flow cert status` + `EX22` + `v11_seal_verifier.ts`.
+  - **Advisory**: `flow help [next|error|mat|rules|permit|intent|priority|cli]` (`<150ms`). Browser `V1.1証明` HUD is verified by `flow cert status` + `EX22` + `v11_seal_verifier.ts`.
 - **`I01` `BOOT`**: Run `flow status --raw` or `flow help next`, then `flow wake [--brief] [--unit=<U>]` or `flow auto bootstrap`. Exit 3 -> `flow exec bg recover --mode=three-way`.
 - **`I02` `PERMIT` (`SEC-10`)**: Zero dirty edits on `main`. Branch first (`git checkout -b feat/...`), pre-check via `flow help permit <csv|--from-diff>`, then issue:
   - Single unit: `flow permit issue --unit=<U>` (`worker`, TTL `1800s`).
@@ -42,7 +42,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080te
 - **`I07` `RECEIPT`**: Claim done ONLY with uncached `flow finish --policy=worker|integrator [--pr|--merge]` emitting **`FLOW-RECEIPT`** (`BG-RECEIPT` + `SEC-RECEIPT` + `TLX11-RECEIPT` + `CI_ATTESTED|LOCAL_UNATTESTED`).
 - **`I08` `AUTO_FIRST`**: Prefer `flow help`, `flow diagnose`, `flow forge`, `flow heal --apply [--bake]`, `flow auto <dag>`, `flow macro`, `flow swarm`, `flow verify --parallel`, and `flow doc sync`.
 - **`I09` `HUMAN_LOCK`**: `flow human-report` is strictly **`HUMAN_REQUEST_ONLY`**. NEVER invoke autonomously or inside macros (`SEC-13` EXIT 6).
-- **`I10` `ZERO_WASTE`**: Never full-read giant `src/data/*.json`, large `*Parts.ts`, or `docs/`. Use `flow status --raw`, `flow help`, `flow diagnose`, `flow forge inspect`, `flow inspect`, `flow slice`, `flow doc section <1|2> <@TAG>`, or `flow doc tool <name>`.
+- **`I10` `ZERO_WASTE`**: Never full-read giant `src/data/**/*.json`, large `*Parts.ts`, or `docs/`. Use `flow status --raw`, `flow help`, `flow diagnose`, `flow forge inspect`, `flow inspect`, `flow slice`, `flow doc section <1|2> <@TAG>`, or `flow doc tool <name>`.
 - **`I11` `SSOT` & Hygiene**: Run `flow doc sync` after metric/policy/manifest/subView/health changes (`flow doc audit --strict` fails `EXIT 2` on drift). Write scratch/captures ONLY under `/tmp/flow_ws/...` or `<ARTIFACT_DIR>`.
 
 ---
@@ -72,11 +72,11 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080te
 <!-- @FLOW_AUTO:CLI_COMMANDS -->
 | Cmd | Key Flags & Subcommands | Tok | Contract |
 |---|---|---:|---|
-| `help` | `[next\|error <C>\|mat <k\|all>\|permit <csv\|--from-diff>\|intent "<q>"\|priority\|cli]` | 280 | <150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority. |
+| `help` | `[next\|error <C>\|mat <k\|all>\|rules <k>\|permit <csv\|--from-diff>\|intent "<q>"\|priority\|cli]` | 280 | <150ms advisor: state next-step, EX/X/EXIT, material DB, EXAM rules, permit pre-calc, priority. |
 | `diagnose` | `[<runId>\|--latest] [--unit=U] [--subview=N] [--tier=A\|B\|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]` | 900 | Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`--compact` 1-line triage). |
-| `forge` | `<inspect\|create\|selftest> --phase=<original\|mirai_2028\|sensor_fab\|standalone\|existing> [--slug=S --profile=P --bus-v=V --dry-run]` | 350 | Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`. |
+| `forge` | `<inspect\|create\|selftest> --phase=<original\|mirai_2028\|sensor_fab\|standalone\|existing> [--slug=S --profile=P --bus-v=V --dry-run]` | 450 | Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`. |
 | `export` | `--unit=<U> [--subview=N] [--format=stl\|glb\|step] [--quality=ultra] --out=<path>` | 250 | `SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump). |
-| `status` | `[--unit=U] [--subview=N] [--refresh-health] [--raw]` | 450 | <250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`. |
+| `status` | `[--unit=U] [--subview=N] [--refresh-health] [--raw]` | 520 | <250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`. |
 | `wake` | `[slug] [--unit=U] [--role=worker\|integrator] [--elevate-integrator --reason=R] [--brief]` | 220 | Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`). |
 | `permit` | `issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] \| status\|verify\|revoke` | 150 | `SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`). |
 | `auto` | `<bootstrap\|research\|dev\|certify\|fabricate\|factory\|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]` | 850 | 6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached). |
@@ -94,8 +94,8 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080te
 | `doc` | `audit [--strict] \| sync \| tool <name\|list> \| section <1\|2> <@TAG\|toc>` | 250 | Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`). |
 | `slice` | `<path> <start>-<end> [--raw]` | 3000 | `SEC-05` confined line reader (360ch/line + 3k tok guard; `--raw` bypasses), auto-redacts. |
 | `exec` | `<exam\|bg\|pp\|sokutei\|sp\|dx> [args...]` | 400 | `SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`). |
-| `selftest` | `flow selftest` | selftest | Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+cache+docs. |
-| `human-report` | `[--out=PATH] [--artifacts=DIR]` | PATH | **`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!** |
+| `selftest` | `flow selftest` | 450 | Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+wire+cache+docs. |
+| `human-report` | `[--out=PATH] [--artifacts=DIR]` | file | **`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!** |
 <!-- /@FLOW_AUTO:CLI_COMMANDS -->
 
 > **Global Flags**: `--raw`, `--budget=<N>`, `--agent=<ID>`, `--ws=<DIR>`. **Blocked Bypass (`EXIT 6`)**: `--no-exam`, `--no-checks`, `--skip-build`, `--no-snap`, `--ignore-orphans`, `--allow-secrets-unsafe`, `--no-security`, `--skip-chrome`, `--skip-exam`.
@@ -103,14 +103,14 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080te
 ### 2. Built-In `flow auto` Parallel DAGs
 
 <!-- @FLOW_AUTO:AUTO_PIPELINES -->
-| DAG | Steps | Mut | Par | Purpose (`builtin_pipelines.mjs`) |
+| DAG | Steps | Mut | Par | Purpose (builtin_pipelines.mjs) |
 |---|---:|---|---:|---|
-| `bootstrap` | 16 | Y | 4 | 16-step VM bootstrap: 48 solvers, catalog/atlas, and uncached selftest proof |
-| `research` | 14 | **N** | 6 | 14-step parallel read-only dossier (git, help/diag, inspect, SP, thermal, cert, sec) |
-| `dev` | 18 | Y | 4 | 18-step diff-aware dev cycle: boot->snap->inspect->heal->build->visual->SEC-13->park |
-| `certify` | 24 | Y | 4 | 24-step full EXAM V1.1 cert campaign (48sv + heal + build + 48e/1080t + V1.1証明) |
-| `fabricate` | 22 | Y | 4 | 22-step unit fabrication: forge scaffold -> heal -> build -> pp -> EXAM -> snap |
-| `factory` | 30 | Y | 6 | 30-step multi-unit swarm factory: LPT sharding, parallel audits, build, SEC-13, snap |
+| bootstrap | 16 | Y | 4 | 16-step VM bootstrap: 48 solvers, catalog/atlas, and uncached selftest proof |
+| research | 14 | N | 6 | 14-step parallel read-only dossier (git, help/diag, inspect, SP, thermal, cert, sec) |
+| dev | 18 | Y | 4 | 18-step diff-aware dev cycle: boot->snap->inspect->heal->build->visual->SEC-13->park |
+| certify | 24 | Y | 4 | 24-step full EXAM V1.1 cert campaign (48sv + heal + build + 48e/1080t + V1.1証明) |
+| fabricate | 22 | Y | 4 | 22-step unit fabrication: forge scaffold -> heal -> build -> pp -> EXAM -> snap |
+| factory | 30 | Y | 6 | 30-step multi-unit swarm factory: LPT sharding, parallel audits, build, SEC-13, snap |
 <!-- /@FLOW_AUTO:AUTO_PIPELINES -->
 
 ### 3. Legacy Tools via `flow exec <tool>` *(Full flags: `flow doc tool <name>` — 0 spill)*

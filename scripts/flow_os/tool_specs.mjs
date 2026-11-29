@@ -3,7 +3,7 @@
  */
 
 export const FLOW_CLI_TABLE = Object.freeze([
-  { cmd: 'help', flags: '[next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli]', budgetKey: 'help', notes: '<150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority.' },
+  { cmd: 'help', flags: '[next|error <C>|mat <k|all>|rules <k>|permit <csv|--from-diff>|intent "<q>"|priority|cli]', budgetKey: 'help', notes: '<150ms advisor: state next-step, EX/X/EXIT, material DB, EXAM rules, permit pre-calc, priority.' },
   { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]', budgetKey: 'diagnose', notes: 'Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`--compact` 1-line triage).' },
   { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --profile=P --bus-v=V --dry-run]', budgetKey: 'forge', notes: 'Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`.' },
   { cmd: 'export', flags: '--unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>', budgetKey: 'export', notes: '`SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump).' },
@@ -25,15 +25,15 @@ export const FLOW_CLI_TABLE = Object.freeze([
   { cmd: 'doc', flags: 'audit [--strict] | sync | tool <name|list> | section <1|2> <@TAG|toc>', budgetKey: 'doc', notes: 'Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`).' },
   { cmd: 'slice', flags: '<path> <start>-<end> [--raw]', budgetKey: 'slice', notes: '`SEC-05` confined line reader (360ch/line + 3k tok guard; `--raw` bypasses), auto-redacts.' },
   { cmd: 'exec', flags: '<exam|bg|pp|sokutei|sp|dx> [args...]', budgetKey: 'exec', notes: '`SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`).' },
-  { cmd: 'selftest', flags: 'flow selftest', budgetKey: 'selftest', notes: 'Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+cache+docs.' },
-  { cmd: 'human-report', flags: '[--out=PATH] [--artifacts=DIR]', budgetKey: 'PATH', notes: '**`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!**' },
+  { cmd: 'selftest', flags: 'flow selftest', budgetKey: 'selftest', notes: 'Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+wire+cache+docs.' },
+  { cmd: 'human-report', flags: '[--out=PATH] [--artifacts=DIR]', budgetKey: null, tokLabel: 'file', notes: '**`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!**' },
 ]);
 
 export const TOOL_SPECS = Object.freeze({
   help: [
     'TOOL|help (FLOW OS 1.1 State-Aware AI Decision & Operations Advisory Center — <150ms, <=280 tok)',
-    'USAGE|flow help [next|error <EXIT/SEC/EX/X>|mat <key|preset|all>|permit <csv|--from-diff>|intent "<goal>"|priority [--top=5]|cli|selftest]',
-    'NOTES|Live state machine inspecting git/permit/quarantine/48sv/doc-drift/latest EXAM run; material DB lookup (`help mat`); zero-quarantine permit pre-calculator.',
+    'USAGE|flow help [next|error <EXIT/SEC/EX/X>|mat <key|preset|all>|rules <flags|power|galvanic|thresholds|all>|permit <csv|--from-diff>|intent "<goal>"|priority [--top=5]|cli|selftest]',
+    'NOTES|Live state machine inspecting git/permit/quarantine/48sv/doc-drift/latest EXAM run; material DB (`help mat`) & EXAM IR rules (`help rules`); zero-quarantine permit pre-calculator.',
   ].join('\n'),
 
   diagnose: [
@@ -56,7 +56,7 @@ export const TOOL_SPECS = Object.freeze({
   ].join('\n'),
 
   status: [
-    'TOOL|status (1-Shot <250ms / <=450tok Cold-Start Environment, Security, VM, DAG, SubViews & 21-Unit Health Snapshot)',
+    'TOOL|status (1-Shot <250ms / <=520tok Cold-Start Environment, Security, VM, DAG, SubViews & 21-Unit Health Snapshot)',
     'USAGE|flow status [--unit=U] [--subview=N] [--refresh-health] [--raw]',
     'NOTES|Reads pre-computed catalog/UNIT_HEALTH.tsv (<5ms) + live cert/pose/src_sha/SUBVIEWS overlay. Pass --refresh-health [--unit=U] [--subview=N] to recompute spatial baseline; follow with `flow doc sync`.',
   ].join('\n'),

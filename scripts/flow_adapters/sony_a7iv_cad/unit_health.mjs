@@ -535,23 +535,24 @@ export function formatCompactHealthLines(summary, { unit = null, subView = null 
   const lines = [];
   const examN = summary.examRows.length;
   lines.push(
-    `HEALTH|cert=${summary.certifiedUnits.length}/${examN}|s1=${summary.stage1Count}|s2=camera_body(7),integrated(8)|excl=${summary.excludedUnits.join(',')}|clean=${summary.cleanUnits.length}|clash0=${summary.clashZeroUnits.length}|stale=${summary.staleUnits.length}|pose=${summary.totals.poseRows}|tot=${summary.totals.clash}c/${summary.totals.ex02Gap08}g/${summary.totals.smt}s/${summary.totals.explode}e`
+    `HEALTH|cert=${summary.certifiedUnits.length}/${examN}|s1=${summary.stage1Count}|s2=camera_body(7),integrated(8)|excl=${summary.excludedUnits.join(',')}|clean=${summary.cleanUnits.length}|clash0=${summary.clashZeroUnits.length}|stale=${summary.staleUnits.length}|pose=${summary.totals.poseRows}|tot=clash:${summary.totals.clash},gap:${summary.totals.ex02Gap08},smt:${summary.totals.smt},exp:${summary.totals.explode}`
   );
 
-  // Readable compact notation with inline legend: shutter(c2194/e129), 0=(0), +pN=pose, *C=cert, !S=stale
+  // Explicit readable keys (zero single-letter DSL / zero legend required): welcome gap=207; mishoe clash=395 smt=1 exp=87
   const cells = summary.examRows.map((r) => {
     const segs = [];
-    if (r.clash > 0) segs.push(`c${r.clash}`);
-    if (r.ex02Gap08 > 0) segs.push(`g${r.ex02Gap08}`);
-    if (r.smt > 0) segs.push(`s${r.smt}`);
-    if (r.explode > 0) segs.push(`e${r.explode}`);
-    const body = segs.length > 0 ? `(${segs.join('/')})` : '(0)';
-    const flags = `${r.poseRows > 0 ? `+p${r.poseRows}` : ''}${r.cert === 'CERTIFIED' ? '*C' : ''}${r.stale ? '!S' : ''}`;
-    return `${r.unit}${body}${flags}`;
+    if (r.clash > 0) segs.push(`clash=${r.clash}`);
+    if (r.ex02Gap08 > 0) segs.push(`gap=${r.ex02Gap08}`);
+    if (r.smt > 0) segs.push(`smt=${r.smt}`);
+    if (r.explode > 0) segs.push(`exp=${r.explode}`);
+    if (r.poseRows > 0) segs.push(`pose=${r.poseRows}`);
+    if (r.cert === 'CERTIFIED') segs.push('CERT');
+    if (r.stale) segs.push('STALE');
+    return `${r.unit} ${segs.length > 0 ? segs.join(' ') : 'clean'}`;
   });
   for (let i = 0; i < cells.length; i += 7) {
-    const prefix = i === 0 ? 'UNITS(c=clash,g=gap08,s=smt,e=explode,+p=pose,*C=cert,!S=stale)|' : 'U|';
-    lines.push(`${prefix}${cells.slice(i, i + 7).join(' ')}`);
+    const prefix = i === 0 ? 'UNITS|' : 'U|';
+    lines.push(`${prefix}${cells.slice(i, i + 7).join('; ')}`);
   }
   if (summary.subViewLine) lines.push(summary.subViewLine);
   return lines;

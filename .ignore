@@ -5,9 +5,11 @@ android/
 package-lock.json
 src/playground/playground_index.json
 src/playground/playground_templates.json
-src/data/*.json
+src/data/**/*.json
+src/assemblies/diagram_types.gen.ts
 catalog/ALL_NAMES.txt
 catalog/code/
-catalog/spatial/integrated.tsv
-catalog/spatial/camera_body.tsv
+catalog/spatial/
+catalog/names/
+reports/fh_mirai_2028/
 verification/

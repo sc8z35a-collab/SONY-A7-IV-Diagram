@@ -157,7 +157,9 @@ export function enforceTokenBudget(text, opts = {}) {
   ];
 
   const origTokens = estimateTokensBpe(raw);
-  if (!Number.isFinite(budget) || budget <= 0 || origTokens <= budget) {
+  const outerManaged = process.env.FLOW_OUTER_BUDGET === '1' && !opts.forceBudget;
+  const grace = budget >= 200 ? 45 : 0;
+  if (outerManaged || !Number.isFinite(budget) || budget <= 0 || origTokens <= budget + grace) {
     return {
       text: raw,
       tokens: origTokens,
@@ -174,7 +176,7 @@ export function enforceTokenBudget(text, opts = {}) {
 
   const lines = raw.split('\n');
   const footerTemplate = (keptTok) =>
-    `\nSPILL|tok=${origTokens}->${keptTok}/${budget}|lines=${lines.length}|read=flow slice ${spillPath} 1-120`;
+    `\nSPILL|tok=${origTokens}->${keptTok}/${budget}|lines=${lines.length}|read=node scripts/flow_os/flow.mjs slice ${spillPath} 1-120`;
   const footerReserve = estimateTokensBpe(footerTemplate(budget)) + 6;
   const contentBudget = Math.max(24, budget - footerReserve);
 

@@ -308,10 +308,16 @@ function advisePriority(ctx, top = 5) {
   ];
   for (const r of s1Uncert.slice(0, top)) {
     const bake = r.feederForStage2 ? 'BAKE_FOR_S2' : 'INDEP';
-    lines.push(`PRIO|s1|u=${r.unit}|def=${r.totalDefects}(${r.clash}c/${r.gap08}g/${r.smt}s/${r.exp}e)|${bake}|cmd=${FLOW_CLI} heal --unit=${r.unit} --apply${r.feederForStage2 ? ' --bake' : ''}`);
+    const dParts = [];
+    if (r.clash > 0) dParts.push(`clash:${r.clash}`);
+    if (r.gap08 > 0) dParts.push(`gap:${r.gap08}`);
+    if (r.smt > 0) dParts.push(`smt:${r.smt}`);
+    if (r.exp > 0) dParts.push(`exp:${r.exp}`);
+    const dDetail = dParts.length > 0 ? `(${dParts.join(',')})` : '(clean)';
+    lines.push(`PRIO|s1|u=${r.unit}|def=${r.totalDefects}${dDetail}|${bake}|cmd=${FLOW_CLI} heal --unit=${r.unit} --apply${r.feederForStage2 ? ' --bake' : ''}`);
   }
   if (s2Uncert.length > 0) {
-    lines.push(`STAGE2_WAIT|${s2Uncert.map((r) => `${r.unit}:${r.totalDefects}d`).join(', ')} (certify after Stage-1 feeders with --bake)`);
+    lines.push(`STAGE2_WAIT|${s2Uncert.map((r) => `${r.unit}:${r.totalDefects}`).join(', ')} (certify after Stage-1 feeders with --bake)`);
   }
   return lines;
 }
@@ -364,10 +370,75 @@ function adviseMat(queryRaw) {
   ];
 }
 
+function adviseRules(rawTopic) {
+  const t0 = performance.now();
+  const q = String(rawTopic || 'all').trim().toLowerCase();
+  const ms = () => Math.round(performance.now() - t0);
+
+  if (q === 'flags' || q === 'regex' || q === 'part_flags') {
+    return [
+      `FLOW1|cmd=help:rules|topic=flags|src=ir_compiler.mjs|ms=${ms()}`,
+      'RULE|haystack=lowercase(id+title+subtitle+category+role)',
+      'FLAG|GROUNDED(0x1)|box[1]<=minY+1.2 OR (/rubber-feet|foot|feet|base-pad|tripod-socket|bottom-weight|leveling/ & <=minY+2.5)',
+      'FLAG|CHASSIS(0x2)|/chassis|frame|housing|shell|bezel|cover|plate|base|plinth|bulkhead|barrel|mount|cradle|endcap|beam|backplate|dock|socket|bracket|carrier/',
+      'FLAG|FASTENER(0x4)|/screw|bolt|washer|nut|pin|dowel|rivet|clip|spring|clamp|fastener|collar|dovetail|retainer|shim|snap/',
+      'FLAG|PCB(0x8)|/pcb|board|mainboard|mcpcb|substrate|fpc|flex/ AND NOT /shield|can/',
+      'FLAG|HEAT_SOURCE(0x10)|/led-array|led|bionz|isp|npu|mcu|cortex|pmic|charger|amp|dac|driver|sensor-die|cmos|laser|heater|motor|servo/',
+      'FLAG|ELASTOMER(0x20)|/gasket|seal|oring|o-ring|rubber|boot|damper|foam|elastomer|tim|thermal-pad|foot|feet|eyecup|grip/',
+      'FLAG|OPTICAL(0x40)|/lens|glass|quartz|sapphire|prism|lgp|diffuser|window|filter|olpf|mirror|bef|polarizer|optical|ed-|xa-|led-array/',
+      'FLAG|CONDUCTOR(0x80)|/busbar|harness|wire|cable|coax|pogo|contact|terminal|trace|copper|fpc|antenna|wifi|ble|nfc|usbc|usb-c|hdmi|connector|canfd|fuse|inductor|supercap|battery|lifepo4|cell/',
+      'FLAG|MOVABLE(0x100)|/shutter-blade|dial|ring|hinge|tilt|lever|button|switch|toggle|leg|joint|servo|rotor|gear|focus-group|ibis-stage|actuator/',
+      'FLAG|SMT(0x200)|/ic|mcu|pmic|canfd|dac|amp|sensor|tof|lux|tcxo|rtc|eeprom|flash|esd|tvs|shunt|fuse|mlcc|inductor|resistor|capacitor|diode|mosfet|regulator|ferrite|transceiver/ (!PCB/!CHASSIS)',
+    ];
+  }
+
+  if (q === 'power' || q === 'watt' || q === 'bus' || q === 'thermal') {
+    return [
+      `FLOW1|cmd=help:rules|topic=power|src=ir_compiler.mjs|ms=${ms()}`,
+      'POWER|general(HEAT_SOURCE)|bionz|isp|npu|soc=3.2W, sensor-die|cmos=1.4W, servo|motor|actuator=1.2W, pmic|charger|power=0.9W, oled|lcd|backlight=0.7W, led=0.5W, other=0.15W',
+      'POWER|welcome(HEAT_SOURCE)|led-array=1.55W, pmic|pd-controller|charger=0.85W, cortex-m7|mcu=0.65W, pwm-driver|led-driver=0.25W, amp|dac=0.20W, other=0.12W',
+      'BUS_V|welcome=12.0V, original(sv1)=18.5V (examConfig overrides; mechanical_passive=0V/0W), drybox=24.0V, others=7.2V',
+      'MAT_LOOKUP|CATALOG_KEY_TO_PRESET[matKey] -> regex fallback on (matKey+partId+title) -> default a6061_t6',
+      'CFD_TRAP|Avoid accidental HEAT_SOURCE keywords on passive parts; seat TIM gap<=0.04mm; check tMaxC (60C batt, 85C PMMA, 125C IC/Mg)',
+    ];
+  }
+
+  if (q === 'galvanic' || q === 'ex34' || q === 'ex47' || q === 'ex48' || q === 'traps') {
+    return [
+      `FLOW1|cmd=help:rules|topic=galvanic_and_traps|src=EX34,EX47,EX48|ms=${ms()}`,
+      'EX34|deltaE=|eGalvA-eGalvB|; insul=0 risk; >0.50V=FAIL; Mg-Cu=FAIL; >0.25V count<=20 (T460 WARN). Fix: polymer/elastomer/PTFE spacer.',
+      'EX47|Hertz minYieldMpa = min(sy>20MPa) across ALL CHASSIS|FASTENER parts! Never assign ptfe_washer/sac305_solder/ndfeb_n52/pa66_gf30 to CHASSIS/FASTENER.',
+      'EX48|screw_pierce fails if ANY FASTENER AABB overlaps ANY PCB AABB >0.1mm in X&Z while Y overlaps [pcb.minY-0.05, pcb.maxY+0.05]; igraph 1-comp<=0.12mm.',
+      'EX06|CalculiX modal models largest XZ CHASSIS part: f1>=80Hz, f2>=120Hz; require >=1 ELASTOMER part (hasCompliant=true).',
+      'EX21|Acoustic separation |fHelm - f1| / fHelm >= 0.12 (T423 WARN).',
+    ];
+  }
+
+  if (q === 'thresholds' || q === 'limits' || q === 'warn' || q === 'fail') {
+    return [
+      `FLOW1|cmd=help:rules|topic=thresholds|src=EX01..EX48|ms=${ms()}`,
+      'P01|EX01 clash=0(<=0.001mm) smt=0(<=0.25mm); EX02 1-comp gap<=0.08mm; foot<=0.10mm(WARN<=0.05mm T127); tip>=15deg(WARN>=26.6 T139); cog_h<=0.55(T145); SMT inside XZ+-1.5mm',
+      'P02_03|SF>=1.5; modal f1>=80Hz f2>=120Hz (WARN); hasCompliant>=1 ELASTOMER; PCB bow<=0.05mm; drop<100G; Miner<0.25; Coffin-Manson>=3000cyc',
+      'P04_05|16-step CCD=0; fastener/seal>=2 contacts(<=0.08mm); wall cnc>=0.50/cast>=0.80/glass>=0.30/sheet>=0.04mm; TIM<=0.08mm(target<=0.04mm); Q_in==Q_out<=5%',
+      'P06_09|SPICE PDN/KiCad ERC=0/DRC=0; EX20 cone occl=0%; EX21 |fHelm-f1|/fHelm>=0.12(T423); EX34 dE>0.50V=0 & >0.25V<=20(T460); MTBF>=50kh',
+      'P10_12|pp1.1 5-view islands=1 cov>=2%; JSON==3D; docs/index.html(T510); ultra<1.3M tris(<=64MB); EX47 SF>=1.5 p0<=1200MPa; EX48 screw_pierce=0 igraph<=0.12mm',
+    ];
+  }
+
+  return [
+    `FLOW1|cmd=help:rules|topic=index|topics=flags,power,galvanic,thresholds|ms=${ms()}`,
+    'TOPIC|flags|10 PART_FLAGS classification regexes (GROUNDED..SMT) in ir_compiler.mjs',
+    'TOPIC|power|inferPartPowerW wattages, nominal busVoltageV, material lookup fallback',
+    'TOPIC|galvanic|EX34 galvanic ΔE° rules + top Tier-B traps (EX06/EX21/EX47/EX48)',
+    'TOPIC|thresholds|Key EX01..EX48 FAIL & WARN certification thresholds (P01..P12)',
+    'NEXT|node scripts/flow_os/flow.mjs help rules <flags|power|galvanic|thresholds>',
+  ];
+}
+
 export function formatCliHelpLines() {
   return [
     `FLOW1_HELP|os=FLOW-OS-1.1(${FLOW_OS_VERSION})|cli=node scripts/flow_os/flow.mjs|exit=0:OK,1:ERR,2:BLOCK,3:WARN,4:XFAIL,5:NO_SOLVER,6:SEC`,
-    'CMD|help [next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli|selftest]',
+    'CMD|help [next|error <C>|mat <k|all>|rules <flags|power|galvanic|thresholds>|permit <csv|--from-diff>|intent "<q>"|priority|cli|selftest]',
     'CMD|diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]',
     'CMD|forge <inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --title=T]',
     'CMD|export --unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>',
@@ -395,6 +466,9 @@ export function runFlowHelp(ctx, agent, { topic = 'next', arg = '', flags = {} }
   }
   if (t === 'mat' || t === 'material' || t === 'materials') {
     return { ok: true, exitCode: EXIT_OK, lines: adviseMat(arg) };
+  }
+  if (t === 'rules' || t === 'rule' || t === 'ir' || t === 'flags') {
+    return { ok: true, exitCode: EXIT_OK, lines: adviseRules(t === 'flags' && !arg ? 'flags' : arg) };
   }
   if (t === 'permit' || t === 'perm' || t === 'scope') {
     return { ok: true, exitCode: EXIT_OK, lines: advisePermit(ctx, arg, flags) };
@@ -465,18 +539,24 @@ export function runHelpSelftest(ctx, agent) {
     return 'JA intent -> forge original; Stage-1 priority ok';
   });
 
-  check('5_help_mat_and_cli_budget', () => {
+  check('5_help_mat_rules_and_cli_budget', () => {
     const rMat = runFlowHelp(ctx, agent, { topic: 'mat', arg: 'tungstenGrid' });
     const matTxt = rMat.lines.join('\n');
     const matTok = estimateTokens(matTxt);
     if (!matTxt.includes('preset=w80cu20') || matTok > 150) {
       throw new Error(`help mat tungstenGrid invalid: tok=${matTok}, out=${matTxt}`);
     }
+    const rulesCap = Number(ctx.cfg?.budgets?.helpRules ?? 700);
+    for (const sub of ['flags', 'power', 'galvanic', 'thresholds']) {
+      const rRule = runFlowHelp(ctx, agent, { topic: 'rules', arg: sub });
+      const ruleTok = estimateTokens(rRule.lines.join('\n'));
+      if (!rRule.ok || ruleTok > rulesCap) throw new Error(`help rules ${sub} tok=${ruleTok} > ${rulesCap}`);
+    }
     const rCli = runFlowHelp(ctx, agent, { topic: 'cli' });
     const cliTok = estimateTokens(rCli.lines.join('\n'));
     const cliCap = Number(ctx.cfg?.budgets?.helpCli ?? 700);
     if (cliTok > cliCap) throw new Error(`help cli tok=${cliTok} > ${cliCap}`);
-    return `mat=${matTok}/150 tok (w80cu20), cli=${cliTok}/${cliCap} tok`;
+    return `mat=${matTok}/150 tok, rules(4) ok, cli=${cliTok}/${cliCap} tok`;
   });
 
   const passed = checks.filter((c) => c.ok).length;

@@ -255,7 +255,7 @@ export function createAdapter(ctx) {
     /**
      * `flow inspect`: auto-routes to defect capsule, pose.tsv row, dx read, or semantic find
      */
-    async onInspect({ target, defect, unit, subView = null, runId, budget = null, raw = false, prose = false, agent }) {
+    async onInspect({ target, defect, unit, subView = null, runId, raw = false, prose = false, agent }) {
       // Defect capsule route (Phase 1 module if available)
       if (defect) {
         const capModPath = path.join(root, 'scripts/flow_adapters/sony_a7iv_cad/defect_capsule.mjs');
@@ -272,11 +272,15 @@ export function createAdapter(ctx) {
         // Outer flow.mjs enforces token budget; disable inner dx double-firewall (--budget=0)
         const r = runNode('scripts/dx.mjs', ['brief', `--unit=${target}`, '--budget=0'], agent, 30_000);
         const poseCnt = countPoseOverrides(root, target);
+        const bodyLines = (r.stdout || '')
+          .trim()
+          .split('\n')
+          .filter((l) => l && !l.startsWith('# DX BRIEF ('));
         return {
           exitCode: r.status ?? 0,
           lines: [
             formatFlowHeader({ cmd: 'inspect:unit', unit: target, parts: matchedUnit.partCount, pose_overrides: poseCnt }),
-            ...(r.stdout || '').trim().split('\n').filter(Boolean),
+            ...bodyLines,
           ],
           legacyTokens: 12000,
         };
@@ -366,7 +370,7 @@ export function createAdapter(ctx) {
           const ref = await refreshUnitHealthCatalog(ctx, { unit: opts.unit, subView: opts.subView ?? null });
           if (ref.ok) {
             await syncTwoBooks(ctx);
-            res.lines = [...(res.lines || []), `HEALTH_SYNC|unit=${opts.unit}${opts.subView != null ? `|sv=${opts.subView}` : ''}|ms=${ref.elapsedMs}|books=synced`];
+            res.lines = [...(res.lines || []), `HEALTH_SYNC|unit=${opts.unit}${opts.subView != null ? `|subv=${opts.subView}` : ''}|ms=${ref.elapsedMs}|books=synced`];
           }
         } else {
           res.lines = [...(res.lines || []), `HEALTH_HINT|worker_isolated=1|integrator_sync=node scripts/flow_os/flow.mjs status --refresh-health --unit=${opts.unit}${opts.subView != null ? ` --subview=${opts.subView}` : ''}`];
