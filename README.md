@@ -11,7 +11,7 @@
 - Application: Sony A7 IV Full-Frame Mirrorless Camera + Technical Showcases (welcome WLK-435 CNC optical signboard, original real-world manufacturable showcase starting with #01 RIIMOS E1 9,700 JPY quadruped, mirai_2028 2028 Frontier showcase, sensor_fab semiconductor fabrication line) — 3D CAD WebGL2 Technical Anatomy + Play Ground 1.1 Studio (PLYA V2.1).
 <!-- @FLOW_AUTO:PROJECT_METRICS -->
 - Stack: TypeScript 5.8.2 + Three.js 0.174.0 + Vite 6.2.0 (dist/ -> docs/) + Capacitor 7.6.10 (android/).
-- Scale: 23 modes (21 individual + 2 composite), 2,937 unique individual parts (3,473 total entries incl. composites), 38 PBR buckets, PLYA V2.1 (24 browser solvers / 256 assertions).
+- Scale: 23 modes (21 individual + 2 composite), 2,957 unique individual parts (3,493 total entries incl. composites), 38 PBR buckets, PLYA V2.1 (24 browser solvers / 256 assertions).
 <!-- /@FLOW_AUTO:PROJECT_METRICS -->
 - Schematics & Rigs: 720x470 HD SVG schematics lazily dispatched via `src/ui/schematics/lazyDispatch.ts` (`schematicsRegistry.ts` + domain chunks), 60fps kinematic/physics overlays.
 - Protected Content Assets (excluded from 2-Book count): `reports/fh_mirai_2028/*.md` (`npm run mirai:content`), `blueprints/*`.
@@ -41,7 +41,7 @@
 | micro_v2 | indiv | 55 | Stage 1 | Pixel V2 Ultra-Microscopic Atomic & 2026 Quantum Dissection |
 | sensor_fab | indiv | 235 | EXCL | CMOS Image Sensor Semiconductor Fab Process Encyclopedia (Vol.0- |
 | mirai_2028 | indiv | 140 | EXCL | Future History MIRAI 2028 — 5 Watchmaker 3D Structures (FH01, FH |
-| original | indiv | 128 | Stage 1 | Original Showcase — #01 RIIMOS E1 (9,700 JPY Ultra-Frugal 0.135J |
+| original | indiv | 148 | Stage 1 | Original Showcase — #01 RIIMOS E1 (128p) & #02 KOBOT M20 (20-Par |
 | integrated | comp | 305 | Stage 2 | Sony Alpha 7 IV Complete Camera System (305 Macro Parts) |
 | camera_body | comp | 231 | Stage 2 | Sony Alpha 7 IV Camera Body Assembly (231 Macro Parts) |
 
@@ -60,7 +60,7 @@
 | lens | lensSection | 1..3 | 128 | s1:42p, s2:48p, s3:38p | `lens` (single cert) |
 | sensor_fab | fabVolume | 0..5 | 235 | v0[Vol.0]:32p, v1[Vol.1]:32p, v2[Vol.2]:36p, v3[Vol.3]:52p, v4[Vol.4]:45p, v5[Vol.5]:38p | `EXCL` (non-EXAM) |
 | mirai_2028 | miraiSubView | 1..8 (`beginner|expert`) | 140 | sv1[fh01]:16p, sv2[fh02]:16p, sv3[fh08]:18p, sv4[fh32]:18p, sv5[fh25]:18p, sv6[fh20]:18p, sv7[fh17]:18p, sv8[fh48]:18p | `EXCL` (non-EXAM) |
-| original | originalSubView | 1 | 128 | sv1[#01 RIIMOS E1]:128p | `sv1` -> `original`, `sv2+` -> `original_sv<N>` |
+| original | originalSubView | 1..2 | 148 | sv1[#01 RIIMOS E1]:128p, sv2[#02 KOBOT M20]:20p | `sv1` -> `original`, `sv2+` -> `original_sv<N>` |
 <!-- /@FLOW_AUTO:SUBVIEW_REGISTRY -->
 
 > Declarative Phase Manifests (consumed by `ZeroTextControls.ts`, `CadViewport.ts`, `doc_sync.mjs`, `flow forge`): `src/units/original_exhibits.ts` (`ORIGINAL_EXHIBITS`), `src/units/mirai_volumes.ts` (`MIRAI_VOLUMES`), `src/units/sensor_fab_volumes.ts` (`SENSOR_FAB_VOLUMES`).
@@ -88,7 +88,7 @@
 ### Live 21-Unit Spatial Health Summary (Auto-Synced SSOT)
 
 <!-- @FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
-- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=0/21 | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=0/21 (none) | 0-Clash/Explode=2/21 (welcome, original) | Pose=0 rows (0u).
+- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=1/22 | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=1/22 (original_sv2) | 0-Clash/Explode=3/22 (welcome, original, original_sv2) | Pose=0 rows (0u).
 - Spatial Totals (sp ultra + explode-8 + EX02 0.08mm BFS): clash=13816, ex02_gap08=381, sp_float4=0, smt=81, explode=5224 | Top clash: lcd:3102, shutter:2194, cfexpress:1563, integrated:1029, battery:813 | Instant read (<200ms): `node scripts/flow_os/flow.mjs status --raw`.
 <!-- /@FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
 

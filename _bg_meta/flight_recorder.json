@@ -1,14 +1,16 @@
 {
   "schema": "bg-flight/v1",
-  "sessionId": "main-mx1o31mp",
+  "sessionId": "feat-orig-e2-kobot-m20-mx20o3as",
   "branch": "main",
   "goal": "",
-  "completed": [],
+  "completed": [
+    "flow ship original sv2"
+  ],
   "verifiedGates": [],
   "knownPitfalls": [],
-  "nextStep": "PR #75 (99ce447) merged to main; ready for next task",
+  "nextStep": "PR #76 merged to main (Original Exhibit #02 KOBOT M20 1080/1080 CERTIFIED)",
   "artifactsMirrored": [],
-  "updatedAt": "2026-11-29T15:20:10.475Z",
+  "updatedAt": "2026-11-29T16:34:42.455Z",
   "vmHost": "devbox",
-  "baseSha": "99ce4473870726c807dffeb32dae8d4a80dc095a"
+  "baseSha": "3fb4786aa8590754ce5f2f8f30f145cc9c593ac5"
 }
