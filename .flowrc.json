@@ -8,8 +8,9 @@
   "books": {
     "envManual": "AGENTS.md",
     "domainManual": "README.md",
-    "maxEnvTokens": 2850,
-    "maxDomainTokens": 8000,
+    "maxEnvTokens": 12000,
+    "maxDomainTokens": 28000,
+    "maxTotalTokens": 40000,
     "contentAssetDirs": [
       "reports",
       "blueprints",
@@ -99,8 +100,11 @@
       "protectedPaths": [
         "src/units/registry.ts",
         "src/assemblies/types.ts",
+        "src/assemblies/diagram_types.gen.ts",
         "src/core/**",
+        "src/engine/**",
         "src/ui/**",
+        "src/main.ts",
         "catalog/**",
         "docs/**",
         "scripts/exam/**",

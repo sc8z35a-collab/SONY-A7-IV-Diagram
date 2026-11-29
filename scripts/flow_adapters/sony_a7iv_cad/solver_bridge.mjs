@@ -250,9 +250,11 @@ export function runCoupledHealLoop(tierScenes, unitId, cfg, opts = {}) {
  */
 export async function runFlowHeal(ctx, opts = {}) {
   const unitId = opts.unit || 'welcome';
+  const subView = opts.subView ?? null;
+  const svFlag = subView != null ? ` --subview=${subView}` : '';
   const tierScenes = {
-    ultra: await loadSpatialScene(unitId, { quality: 'ultra' }),
-    standard_lite: await loadSpatialScene(unitId, { quality: 'standard_lite' }),
+    ultra: await loadSpatialScene(unitId, { quality: 'ultra', subView }),
+    standard_lite: await loadSpatialScene(unitId, { quality: 'standard_lite', subView }),
   };
 
   const sol = runCoupledHealLoop(tierScenes, unitId, ctx.cfg, { maxIter: opts.maxIter || 20 });
@@ -273,7 +275,7 @@ export async function runFlowHeal(ctx, opts = {}) {
       return {
         exitCode: EXIT_SECURITY_BLOCKED,
         lines: [
-          formatFlowHeader({ cmd: 'heal', status: 'SEC08_BLOCKED', unit: unitId }),
+          formatFlowHeader({ cmd: 'heal', status: 'SEC08_BLOCKED', unit: unitId, ...(subView != null ? { sv: subView } : {}) }),
           ...wr.violations.map((v) => formatRecord('SEC_FAIL', v)),
         ],
       };
@@ -285,6 +287,7 @@ export async function runFlowHeal(ctx, opts = {}) {
     formatFlowHeader({
       cmd: 'heal',
       unit: unitId,
+      ...(subView != null ? { sv: subView } : {}),
       status: sol.final.total === 0 ? 'CONVERGED_0_DEFECT' : sol.tierB.length > 0 ? 'TIER_B_REMAINING' : 'IMPROVED',
       iter: sol.iterations,
       ms: sol.elapsedMs,
@@ -303,9 +306,9 @@ export async function runFlowHeal(ctx, opts = {}) {
     lines.push(...cap.lines);
   }
   if (sol.tierB.length > 4) {
-    lines.push(`TIER_B_MORE|count=${sol.tierB.length - 4}|inspect=npm run flow -- inspect <partId> --defect --unit=${unitId}`);
+    lines.push(`TIER_B_MORE|count=${sol.tierB.length - 4}|inspect=npm run flow -- inspect <partId> --defect --unit=${unitId}${svFlag}`);
   }
-  lines.push(`NEXT|npm run flow -- ship --unit=${unitId} --policy=integrator --full-exam`);
+  lines.push(`NEXT|npm run flow -- ship --unit=${unitId}${svFlag} --policy=integrator --full-exam`);
 
   return {
     exitCode: sol.final.clashes === 0 && sol.final.seats === 0 && sol.final.cones === 0 ? EXIT_OK : EXIT_BLOCKED,

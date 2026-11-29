@@ -311,6 +311,7 @@ controls = new ZeroTextControls(appRoot, {
   },
   onOriginalSubViewChange: (subView) => {
     viewport.setOriginalSubView(subView, false);
+    controls.syncOriginalSubView(viewport.getOriginalSubView());
     syncRail();
   },
   onOpenOriginalStudio: (tab) => {
@@ -795,6 +796,11 @@ const captureBridge = new ArtifactCaptureBridge({
     controls.syncMiraiSubView(sv);
     syncRail();
   },
+  setOriginalSubView: (sv, immediate) => {
+    viewport.setOriginalSubView(sv, immediate);
+    controls.syncOriginalSubView(viewport.getOriginalSubView());
+    syncRail();
+  },
   setMiraiEdition: (ed) => miraiStudioApi.setEdition(ed),
   openMiraiStudio: (tab) => miraiStudioApi.open({ tab }),
   closeMiraiStudio: () => miraiStudioApi.close(),
@@ -807,12 +813,14 @@ const captureBridge = new ArtifactCaptureBridge({
     await viewport.activateAtomic(mode, quality, opts);
     controls.syncMode(mode);
     controls.syncQuality(quality);
+    if (mode === 'original') controls.syncOriginalSubView(viewport.getOriginalSubView());
     syncRail();
   },
   hydrateMetaOnly: async (mode, quality, subView) => {
     await viewport.hydrateMetaOnly(mode, quality, subView);
     controls.syncMode(mode);
     if (quality) controls.syncQuality(quality);
+    if (mode === 'original') controls.syncOriginalSubView(viewport.getOriginalSubView());
     syncRail();
   },
   isMetaOnlyActive: () => viewport.isMetaOnlyActive(),
@@ -824,6 +832,7 @@ const captureBridge = new ArtifactCaptureBridge({
     if (mode === 'lens') controls.syncLensSection(viewport.getLensSection());
     if (mode === 'sensor_fab') controls.syncFabVolume(viewport.getSensorFabVolume());
     if (mode === 'mirai_2028') controls.syncMiraiSubView(viewport.getMiraiSubView());
+    if (mode === 'original') controls.syncOriginalSubView(viewport.getOriginalSubView());
     syncRail();
   },
   resetCameraUpAndFov: (fov) => viewport.resetCameraUpAndFov(fov),

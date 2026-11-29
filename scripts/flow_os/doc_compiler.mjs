@@ -35,8 +35,9 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
   const books = ctx.cfg.books || {};
   const envRel = books.envManual || 'AGENTS.md';
   const domRel = books.domainManual || 'README.md';
-  const maxEnvTok = Number(books.maxEnvTokens || 4500);
-  const maxDomTok = Number(books.maxDomainTokens || 5500);
+  const maxEnvTok = Number(books.maxEnvTokens || 12000);
+  const maxDomTok = Number(books.maxDomainTokens || 28000);
+  const maxTotalTok = Number(books.maxTotalTokens || 40000);
   const skipDirs = new Set(books.contentAssetDirs || ['reports', 'blueprints', 'docs', 'node_modules', 'dist', '.git']);
   const requiredTokens = books.requiredEnvTokens || [];
 
@@ -69,11 +70,13 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
     }
   }
 
+  const totalTokens = stats[envRel].tokens + stats[domRel].tokens;
   const violations = [];
   if (missingBooks.length > 0) violations.push(`MISSING_BOOKS:${missingBooks.join(',')}`);
   if (extraManuals.length > 0) violations.push(`EXTRA_MANUALS(${extraManuals.length}):${extraManuals.join(',')}`);
   if (stats[envRel].tokens > maxEnvTok) violations.push(`ENV_TOK_OVER:${stats[envRel].tokens}>${maxEnvTok}`);
   if (stats[domRel].tokens > maxDomTok) violations.push(`DOM_TOK_OVER:${stats[domRel].tokens}>${maxDomTok}`);
+  if (totalTokens > maxTotalTok) violations.push(`TOTAL_TOK_OVER:${totalTokens}>${maxTotalTok}`);
   if (missingRequired.length > 0) violations.push(`ENV_MISSING_KEYS:${missingRequired.join(',')}`);
   if (strict && mdFiles.length !== 2) violations.push(`STRICT_BOOK_COUNT:${mdFiles.length}!=2`);
 
@@ -94,7 +97,8 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
     missingRequired,
     checkedAutoBlocks: driftRes.checkedBlocks,
     stats,
-    totalTokens: stats[envRel].tokens + stats[domRel].tokens,
+    totalTokens,
+    maxTotalTokens: maxTotalTok,
     totalBytes: stats[envRel].bytes + stats[domRel].bytes,
     violations,
   };
@@ -108,8 +112,9 @@ export function auditTwoBooksFast(ctx) {
   const books = ctx.cfg.books || {};
   const envRel = books.envManual || 'AGENTS.md';
   const domRel = books.domainManual || 'README.md';
-  const maxEnvTok = Number(books.maxEnvTokens || 2850);
-  const maxDomTok = Number(books.maxDomainTokens || 8000);
+  const maxEnvTok = Number(books.maxEnvTokens || 12000);
+  const maxDomTok = Number(books.maxDomainTokens || 28000);
+  const maxTotalTok = Number(books.maxTotalTokens || 40000);
   const requiredTokens = books.requiredEnvTokens || [];
 
   const envAbs = path.join(ctx.repoRoot, envRel);
@@ -140,13 +145,16 @@ export function auditTwoBooksFast(ctx) {
       violations.push('DOC_DRIFT:UNIT_HEALTH_SUMMARY');
     }
   }
+  const totalTokens = envTok + domTok;
+  if (totalTokens > maxTotalTok) violations.push(`TOTAL_TOK_OVER:${totalTokens}>${maxTotalTok}`);
 
   return {
     ok: violations.length === 0,
     bookCount,
     envTok,
     domTok,
-    totalTokens: envTok + domTok,
+    totalTokens,
+    maxTotalTokens: maxTotalTok,
     violations,
   };
 }

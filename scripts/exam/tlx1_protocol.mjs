@@ -163,9 +163,10 @@ export function emitTlx1Report({
     : skipCount > 0 ? 'PARTIAL_PASS'
     : 'PASS';
 
+  const certKey = ir.certKey || (ir.subView != null && ir.subView > 1 ? `${ir.unitId}_sv${ir.subView}` : ir.unitId);
   const receipt = computeReceipt({
     irSha: ir.irSha,
-    unitId: ir.unitId,
+    unitId: certKey,
     passCount,
     totalCount: TEST_REGISTRY.length,
     expandedCount,
@@ -178,7 +179,7 @@ export function emitTlx1Report({
   });
 
   // Compute diff vs last saved unit fail-set (enables zero-waste delta reporting!)
-  const prevStateFile = path.join(path.dirname(runDir), `last_state_${ir.unitId}.json`);
+  const prevStateFile = path.join(path.dirname(runDir), `last_state_${certKey}.json`);
   const curFailIds = normalized.filter((t) => t.status !== 'PASS').map((t) => t.id);
   let diffLine = null;
   try {
@@ -227,29 +228,30 @@ export function emitTlx1Report({
       attestation = engRes.attestation || 'LOCAL_UNATTESTED';
     }
   } else if (ir.sourceKind !== 'selftest') {
-    const existingCertPath = path.join(CERT_DIR, `${ir.unitId}.v1_1.cert.json`);
+    const existingCertPath = path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
     if (fs.existsSync(existingCertPath)) {
       try {
         const cur = JSON.parse(fs.readFileSync(existingCertPath, 'utf8'));
         const chk = verifyV11CertificateAgainstScene(cur, ir);
         if (!chk.valid || verdict === 'FAIL' || verdict === 'INVARIANT_FAIL') {
-          revokeUnitCertificate(ir.unitId, chk.valid ? `EXAM_V11_${verdict}` : chk.reason);
+          revokeUnitCertificate(certKey, chk.valid ? `EXAM_V11_${verdict}` : chk.reason);
           certStatus = 'REVOKED';
         }
       } catch {
-        revokeUnitCertificate(ir.unitId, 'CORRUPT_CERT');
+        revokeUnitCertificate(certKey, 'CORRUPT_CERT');
         certStatus = 'REVOKED';
       }
     }
   }
 
   const verificationMode = ir.verificationMode || (ir.sourceKind === 'real_project' ? 'REAL_ARTIFACT' : 'CAD_PROXY');
+  const svTag = ir.subView != null ? `|sv=${ir.subView}` : '';
   const lines = [];
   // 1. Header line (compact AI-native wire protocol — FAIL/WARN/DIFF-only by default -> -95% tokens on PASS!)
   lines.push(
-    `TLX1|u=${cleanField(ir.unitId)}|v=1.1|mode=${verificationMode}|verdict=${verdict}|pass=${passCount}|fail=${failCount}|warn=${warnCount}|err=${errCount}|skip=${skipCount}|total=${totalExpected}|exp=${expandedCount}|zdp=${zdp.toFixed(4)}|dur_s=${durationSec.toFixed(2)}|ir=${ir.irSha}|sv=${solversReady}/${solversTotal}|rcpt=${receipt}|v11_cert=${certId}`
+    `TLX1|u=${cleanField(ir.unitId)}${svTag}|v=1.1|mode=${verificationMode}|verdict=${verdict}|pass=${passCount}|fail=${failCount}|warn=${warnCount}|err=${errCount}|skip=${skipCount}|total=${totalExpected}|exp=${expandedCount}|zdp=${zdp.toFixed(4)}|dur_s=${durationSec.toFixed(2)}|ir=${ir.irSha}|sv=${solversReady}/${solversTotal}|rcpt=${receipt}|v11_cert=${certId}`
   );
-  lines.push(`V11_SEAL|unit=${cleanField(ir.unitId)}|status=${certStatus}|attest=${attestation}|mode=${verificationMode}|cert=${certId}`);
+  lines.push(`V11_SEAL|unit=${cleanField(certKey)}${svTag}|status=${certStatus}|attest=${attestation}|mode=${verificationMode}|cert=${certId}`);
   if (diffLine) lines.push(diffLine);
 
   // 2. Pillar rollup lines (ONLY non-PASS pillars by default, or all 12 on --verbose)
@@ -326,9 +328,10 @@ export function emitTlx1Report({
     .slice(0, 4)
     .map(([k, v]) => `${k}:${v}`)
     .join(',') || 'NONE';
+  const svFlag = ir.subView != null ? ` --subview=${ir.subView}` : '';
   const nextCmd =
     failEngines.size > 0
-      ? `node scripts/exam.mjs --unit=${ir.unitId} --only=${[...failEngines].slice(0, 8).join(',')}`
+      ? `node scripts/exam.mjs --unit=${ir.unitId}${svFlag} --only=${[...failEngines].slice(0, 8).join(',')}`
       : 'DONE';
   lines.push(`S|run=${runId}|top_src=${topSrc}|next=${nextCmd}|db=${dbPath}`);
 

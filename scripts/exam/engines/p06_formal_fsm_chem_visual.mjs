@@ -307,10 +307,15 @@ export async function runEX22(ctx) {
   };
 
   if (isRegisteredUnit) {
-    const rOrtho = await runExternal('node', [
+    const ppArgs = [
       path.join(REPO_ROOT, 'scripts/pp.mjs'),
       '--mode=cad', `--unit=${ir.unitId}`, '--quality=high', '--ortho-pack', `--out=${ppDir}`,
-    ], { timeoutSec: 180, allowNetwork: true });
+    ];
+    if (ir.subView != null) {
+      if (ir.unitId === 'original') ppArgs.push(`--original-subview=${ir.subView}`);
+      else if (ir.unitId === 'mirai_2028') ppArgs.push(`--mirai-subview=${ir.subView}`);
+    }
+    const rOrtho = await runExternal('node', ppArgs, { timeoutSec: 180, allowNetwork: true });
     ppOk = rOrtho.ok;
     // Analyze rendered PNGs with Python OpenCV + scikit-image
     const cvScript = `

@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { computeFullExamKernelClosure } from './kernel_closure.mjs';
 import { signWithExternalEd25519 } from '../flow_os/crypto_attestation.mjs';
+import { resolveCertKey } from '../spatial_engine/scene_extractor.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -184,13 +185,16 @@ export function engraveV11Certificate({
     : 'MISSING';
   const verificationMode = ir.verificationMode || (ir.sourceKind === 'real_project' ? 'REAL_ARTIFACT' : 'CAD_PROXY');
 
+  const certKey = ir.certKey || resolveCertKey(ir.unitId, ir.subView);
   const payload = {
     schema: 'v1.1-cert/1.1',
     sealTitleJa: 'THE LAST EXAM V1.1 設計事前検証保証証明 (Verification)',
     sealBadge: 'V1.1証明',
     verificationMode,
     boundaryNoteJa: 'ソフトウェア48産業ソルバー事前検証(Verification)の100%合格保証。実機量産出荷には別途実機計測・法規認証(Validation)が必要。',
-    unitId: ir.unitId,
+    unitId: certKey,
+    baseUnitId: ir.unitId,
+    subView: ir.subView ?? null,
     sourceKind: ir.sourceKind || 'unit',
     partCount: ir.parts.length,
     issuedAt: new Date().toISOString(),
@@ -215,7 +219,7 @@ export function engraveV11Certificate({
   const cert = { ...payload, signature, certId, ...attest, status: 'CERTIFIED' };
 
   if (writeToDisk) {
-    const outPath = certOutPath || path.join(CERT_DIR, `${ir.unitId}.v1_1.cert.json`);
+    const outPath = certOutPath || path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, JSON.stringify(cert, null, 2) + '\n');
     if (!certOutPath && ir.sourceKind !== 'selftest' && ir.sourceKind !== 'playground') {
@@ -223,7 +227,7 @@ export function engraveV11Certificate({
     }
   }
 
-  return { issued: true, status: 'CERTIFIED', certId, attestation: attest.attestation, cert };
+  return { issued: true, status: 'CERTIFIED', certId, certKey, attestation: attest.attestation, cert };
 }
 
 /**
@@ -273,8 +277,8 @@ export function verifyV11CertificateAgainstScene(cert, liveSceneOrIr, opts = {})
 /**
  * Revoke a unit's「V1.1証明」on disk immediately when drift is detected and rebuild TS registry.
  */
-export function revokeUnitCertificate(unitId, reason = 'GEOMETRY_DRIFT', repoRoot = REPO_ROOT) {
-  const certPath = path.join(repoRoot, 'verification/certificates', `${unitId}.v1_1.cert.json`);
+export function revokeUnitCertificate(unitIdOrCertKey, reason = 'GEOMETRY_DRIFT', repoRoot = REPO_ROOT) {
+  const certPath = path.join(repoRoot, 'verification/certificates', `${unitIdOrCertKey}.v1_1.cert.json`);
   if (!fs.existsSync(certPath)) return { revoked: false };
   try {
     const cur = JSON.parse(fs.readFileSync(certPath, 'utf8'));
@@ -286,7 +290,7 @@ export function revokeUnitCertificate(unitId, reason = 'GEOMETRY_DRIFT', repoRoo
     fs.rmSync(certPath, { force: true });
   }
   regenerateCertificatesTs(repoRoot);
-  return { revoked: true, unitId, reason };
+  return { revoked: true, unitId: unitIdOrCertKey, reason };
 }
 
 /**
@@ -309,6 +313,8 @@ export function regenerateCertificatesTs(repoRoot = REPO_ROOT) {
           active[c.unitId] = {
             certId: c.certId,
             unitId: c.unitId,
+            ...(c.baseUnitId ? { baseUnitId: c.baseUnitId } : {}),
+            ...(c.subView != null ? { subView: c.subView } : {}),
             partCount: c.partCount,
             issuedAt: c.issuedAt,
             primarySha256: c.primarySha256,
@@ -338,6 +344,8 @@ export function regenerateCertificatesTs(repoRoot = REPO_ROOT) {
 export interface V11CertificateRecord {
   readonly certId: string;
   readonly unitId: string;
+  readonly baseUnitId?: string;
+  readonly subView?: number | null;
   readonly partCount: number;
   readonly issuedAt: string;
   readonly primarySha256: string;
@@ -367,10 +375,11 @@ export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = 
 /**
  * Deterministic Self-Proof Oracle for「V1.1証明」:
  * Proves: (1) 100% pass engraves seal, (2) 0.001mm shift INSTANTLY revokes seal,
- * (3) 99.9% (1079/1080) refuses issuance, (4) forged signature is rejected!
+ * (3) 99.9% (1079/1080) refuses issuance, (4) forged signature is rejected,
+ * (5) multi-exhibit subView keys (`original` vs `original_sv2`) isolate independently!
  */
 export function runV11CertificateSelftest() {
-  const mkBox = (cx, cy, cz, sx, sy, sz) => {
+  const mkBox = (cx, cy, cz, sx, sy, sz, id = 'st-chassis') => {
     const x0 = cx - sx / 2, x1 = cx + sx / 2;
     const y0 = cy - sy / 2, y1 = cy + sy / 2;
     const z0 = cz - sz / 2, z1 = cz + sz / 2;
@@ -379,8 +388,8 @@ export function runV11CertificateSelftest() {
       x0, y0, z0, x1, y1, z0, x0, y1, z0,
     ]);
     return {
-      parts: [{ id: 'st-chassis', matKey: 'al6061', assembledPos: [cx, cy, cz], explodeVec: [0, 10, 0], box: [x0, y0, z0, x1, y1, z1], volumeMm3: sx * sy * sz, massG: 20, meshStart: 0, meshCount: 1 }],
-      meshes: [{ partIdx: 0, partId: 'st-chassis', tris }],
+      parts: [{ id, matKey: 'al6061', assembledPos: [cx, cy, cz], explodeVec: [0, 10, 0], box: [x0, y0, z0, x1, y1, z1], volumeMm3: sx * sy * sz, massG: 20, meshStart: 0, meshCount: 1 }],
+      meshes: [{ partIdx: 0, partId: id, tris }],
     };
   };
 
@@ -415,8 +424,39 @@ export function runV11CertificateSelftest() {
   const forged = { ...r100.cert, primarySha256: computeCanonical3dSha256(scMutated) };
   const vForged = verifyV11CertificateAgainstScene(forged, irMutated);
 
-  const ok = !r99.issued && r100.issued && vIntact.valid && !vDrift.valid && vDrift.status === 'REVOKED_GEOMETRY_DRIFT' && !vForged.valid && vForged.status === 'REVOKED_FORGED_SIGNATURE';
-  return { ok, r99: r99.status, r100: r100.certId, vIntact: vIntact.status, vDrift: vDrift.status, vForged: vForged.status };
+  // 6. Multi-exhibit subView independence: original (sv1) vs original_sv2 (sv2)
+  const scSv1 = mkBox(0, 5, 0, 50, 10, 30, 'orig-e1-frame');
+  const scSv2 = mkBox(0, 5, 0, 40, 12, 24, 'orig-e2-frame');
+  const scSv2Mut = mkBox(0.0001, 5, 0, 40, 12, 24, 'orig-e2-frame');
+  const irSv1 = { unitId: 'original', subView: 1, certKey: 'original', sourceKind: 'selftest', parts: scSv1.parts, primaryScene: scSv1, tierScenes: { standard_lite: scSv1, standard: scSv1, high: scSv1, ultra: scSv1 } };
+  const irSv2 = { unitId: 'original', subView: 2, certKey: 'original_sv2', sourceKind: 'selftest', parts: scSv2.parts, primaryScene: scSv2, tierScenes: { standard_lite: scSv2, standard: scSv2, high: scSv2, ultra: scSv2 } };
+  const irSv2Mut = { ...irSv2, parts: scSv2Mut.parts, primaryScene: scSv2Mut, tierScenes: { standard_lite: scSv2Mut, standard: scSv2Mut, high: scSv2Mut, ultra: scSv2Mut } };
+  const rSv1 = engraveV11Certificate({
+    ir: irSv1, enginesPassed: 48, enginesTotal: 48, testsPassed: 1080, testsTotal: 1080,
+    locksPassed: 28, locksTotal: 28, solversReady: 48, solversTotal: 48,
+    fullRun: true, failCount: 0, warnCount: 0, errCount: 0, skipCount: 0,
+    tlxReceipt: 'TLX11-RECEIPT:sv100000:original:1080/1080:2500:sv11111111', writeToDisk: false,
+  });
+  const rSv2 = engraveV11Certificate({
+    ir: irSv2, enginesPassed: 48, enginesTotal: 48, testsPassed: 1080, testsTotal: 1080,
+    locksPassed: 28, locksTotal: 28, solversReady: 48, solversTotal: 48,
+    fullRun: true, failCount: 0, warnCount: 0, errCount: 0, skipCount: 0,
+    tlxReceipt: 'TLX11-RECEIPT:sv200000:original_sv2:1080/1080:2500:sv22222222', writeToDisk: false,
+  });
+  const vSv1StillOk = verifyV11CertificateAgainstScene(rSv1.cert, irSv1);
+  const vSv2MutRevoked = verifyV11CertificateAgainstScene(rSv2.cert, irSv2Mut);
+  const subViewIsolated =
+    rSv1.issued &&
+    rSv2.issued &&
+    rSv1.cert.unitId === 'original' &&
+    rSv2.cert.unitId === 'original_sv2' &&
+    rSv2.cert.subView === 2 &&
+    vSv1StillOk.valid &&
+    !vSv2MutRevoked.valid &&
+    vSv2MutRevoked.status === 'REVOKED_GEOMETRY_DRIFT';
+
+  const ok = !r99.issued && r100.issued && vIntact.valid && !vDrift.valid && vDrift.status === 'REVOKED_GEOMETRY_DRIFT' && !vForged.valid && vForged.status === 'REVOKED_FORGED_SIGNATURE' && subViewIsolated;
+  return { ok, r99: r99.status, r100: r100.certId, vIntact: vIntact.status, vDrift: vDrift.status, vForged: vForged.status, subViewIsolated };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

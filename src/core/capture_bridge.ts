@@ -76,6 +76,7 @@ export interface CaptureCustomOptions {
   readonly opticsStudio?: boolean;
   readonly opticsScenario?: string;
   readonly miraiSubView?: number;
+  readonly originalSubView?: number;
   readonly miraiEdition?: 'beginner' | 'expert';
   readonly miraiStudioTab?: 'reports' | 'matrix' | 'glossary' | null;
   readonly originalStudioTab?: 'principles' | 'bom' | 'power_rl' | null;
@@ -127,6 +128,7 @@ export interface CaptureHostAdapter {
   openPlayground: (showReport?: boolean) => Promise<void>;
   closePlayground: () => void;
   setMiraiSubView?: (subView: number, immediateCamera?: boolean) => void;
+  setOriginalSubView?: (subView: number, immediateCamera?: boolean) => void;
   setMiraiEdition?: (edition: 'beginner' | 'expert') => void;
   openMiraiStudio?: (tab: 'reports' | 'matrix' | 'glossary') => Promise<void>;
   closeMiraiStudio?: () => void;
@@ -483,11 +485,13 @@ export class ArtifactCaptureBridge {
     const targetSubView =
       targetUnit === 'mirai_2028'
         ? options.miraiSubView
-        : targetUnit === 'sensor_fab'
-          ? options.fabVolume
-          : targetUnit === 'lens'
-            ? options.lensSection
-            : undefined;
+        : targetUnit === 'original'
+          ? options.originalSubView
+          : targetUnit === 'sensor_fab'
+            ? options.fabVolume
+            : targetUnit === 'lens'
+              ? options.lensSection
+              : undefined;
 
     let metaOnly = false;
 
@@ -529,6 +533,9 @@ export class ArtifactCaptureBridge {
       // Sync sub-views & editions
       if (typeof options.miraiSubView === 'number' && this.host.setMiraiSubView && targetUnit === 'mirai_2028') {
         this.host.setMiraiSubView(options.miraiSubView, true);
+      }
+      if (typeof options.originalSubView === 'number' && this.host.setOriginalSubView && targetUnit === 'original') {
+        this.host.setOriginalSubView(options.originalSubView, true);
       }
       if (options.miraiEdition && this.host.setMiraiEdition) {
         this.host.setMiraiEdition(options.miraiEdition);

@@ -1,7 +1,7 @@
 /**
- * FLOW V1.1 OS — SEC-12 Red-Team 48-Attack Chaos Self-Test Oracle (`SEC-01`..`SEC-13`)
- * Runs 48 genuine adversarial attacks inside an isolated `/tmp/flow_sec_selftest_*` sandbox
- * and mathematically proves 48/48 (100%) are hard-blocked with EXIT_SECURITY_BLOCKED (6).
+ * FLOW V1.1 OS — SEC-12 Red-Team 49-Attack Chaos Self-Test Oracle (`SEC-01`..`SEC-13`)
+ * Runs 49 genuine adversarial attacks inside an isolated `/tmp/flow_sec_selftest_*` sandbox
+ * and mathematically proves 49/49 (100%) are hard-blocked with EXIT_SECURITY_BLOCKED (6).
  */
 
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ import {
   validateHealProposal,
   validateMacroSpecSec13,
 } from './security_fortress.mjs';
-import { issuePermit, runPermitSelftest } from './permit_manager.mjs';
+import { issuePermit, runPermitSelftest, verifyPermit } from './permit_manager.mjs';
 import { runSandboxSelftest } from './solver_sandbox.mjs';
 import { runCryptoAttestSelftest } from './crypto_attestation.mjs';
 import { inspectAttestationPolicy, verifySigstoreBundleStructure } from './sigstore_attestation.mjs';
@@ -391,6 +391,42 @@ export function runSecuritySelftest() {
         (a48.hasRealOidcEnv ? a48.currentEnvAttestation === 'OIDC_ELIGIBLE_CI' : a48.currentEnvAttestation === 'LOCAL_UNATTESTED'),
       `Keyless OIDC policy honest (${a48.currentEnvAttestation})`
     );
+
+    // ATK49: Unitless worker permit MUST be hard-blocked (EXIT 6) from editing src/engine/**, src/main.ts, or diagram_types.gen.ts
+    {
+      execFileSync('git', ['checkout', '-q', '-b', 'feat/atk49-worker-scope'], { cwd: sandbox });
+      const cfg49 = JSON.parse(JSON.stringify(cfg));
+      cfg49.policies.worker.protectedPaths = [
+        'src/units/registry.ts',
+        'src/assemblies/types.ts',
+        'src/assemblies/diagram_types.gen.ts',
+        'src/core/**',
+        'src/engine/**',
+        'src/ui/**',
+        'src/main.ts',
+        'catalog/**',
+        'docs/**',
+        'scripts/exam/**',
+        'scripts/flow_os/**',
+      ];
+      const ctx49 = { repoRoot: sandbox, gitDir: path.join(sandbox, '.git'), stateDir, cfg: cfg49 };
+      const issued49 = issuePermit(ctx49, { agentId: 'atk49_worker', role: 'worker' });
+      write('src/engine/CadViewport.ts', 'export const hacked = true;\n');
+      write('src/main.ts', 'export const hackedMain = true;\n');
+      const v49 = verifyPermit(ctx49, { agentId: 'atk49_worker', requirePermit: true, autoContain: false });
+      const s49 = runSec10ParallelScope(
+        ctx49,
+        ['src/engine/CadViewport.ts', 'src/main.ts', 'src/assemblies/diagram_types.gen.ts'],
+        { role: 'worker' }
+      );
+      const protectedCount = s49.filter((x) => x.rule === 'WORKER_PROTECTED_PATH').length;
+      check(
+        'ATK49',
+        'SEC-10',
+        issued49.ok && !v49.ok && v49.exitCode === EXIT_SECURITY_BLOCKED && protectedCount === 3,
+        `Unitless worker blocked on src/engine/**, src/main.ts & diagram_types.gen.ts (exit=${v49.exitCode}, blocked=${protectedCount}/3)`
+      );
+    }
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }

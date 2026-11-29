@@ -175,21 +175,30 @@ export function verifyV11SignatureBrowser(cert: Partial<V11CertificateRecord> & 
   );
 }
 
+export function resolveV11CertKey(unitId: string, subView?: number | null): string {
+  if (typeof subView === 'number' && Number.isFinite(subView) && Math.trunc(subView) > 1) {
+    return `${unitId}_sv${Math.trunc(subView)}`;
+  }
+  return unitId;
+}
+
 /**
  * Verify a unit's「V1.1証明」against its compiled certificate record (and optional live 3D parts).
  */
 export function verifyRegisteredUnitV11Seal(
   unitId: string,
-  liveParts?: readonly CanonicalPartInput[]
+  liveParts?: readonly CanonicalPartInput[],
+  subView?: number | null
 ): V11SealVerification {
-  const cert = V11_CERTIFICATES[unitId] ?? null;
+  const certKey = resolveV11CertKey(unitId, subView);
+  const cert = V11_CERTIFICATES[certKey] ?? null;
   const liveSha = liveParts && liveParts.length > 0 ? computeCanonical3dSha256Browser(liveParts) : '';
 
   if (!cert) {
     return {
       status: 'UNVERIFIED',
       valid: false,
-      unitId,
+      unitId: certKey,
       badgeLabel: 'V1.1 未刻印',
       reason: 'THE LAST EXAM V1.1 全1,080項目 100%合格で刻印可能',
       livePrimarySha256: liveSha,
@@ -200,7 +209,7 @@ export function verifyRegisteredUnitV11Seal(
     return {
       status: 'REVOKED_FORGED_SIGNATURE',
       valid: false,
-      unitId,
+      unitId: certKey,
       badgeLabel: 'V1.1証明 失効(署名不正)',
       reason: '証明書の暗号署名または100%合格要件が破損しています',
       livePrimarySha256: liveSha,
@@ -211,7 +220,7 @@ export function verifyRegisteredUnitV11Seal(
     return {
       status: 'REVOKED_KERNEL_CHANGED',
       valid: false,
-      unitId,
+      unitId: certKey,
       badgeLabel: 'V1.1証明 失効(基準更新)',
       reason: 'EXAM V1.1 検査カーネル更新のため再検査が必要です',
       livePrimarySha256: liveSha,
@@ -222,7 +231,7 @@ export function verifyRegisteredUnitV11Seal(
     return {
       status: 'REVOKED_GEOMETRY_DRIFT',
       valid: false,
-      unitId,
+      unitId: certKey,
       badgeLabel: 'V1.1証明 失効(3D変更検知)',
       reason: `3Dデータの状態変更を検知しました (cert=${cert.primarySha256.slice(0, 12)} ≠ live=${liveSha.slice(0, 12)})。再度100%合格するまで再刻印できません。`,
       livePrimarySha256: liveSha,
@@ -232,7 +241,7 @@ export function verifyRegisteredUnitV11Seal(
   return {
     status: 'CERTIFIED',
     valid: true,
-    unitId,
+    unitId: certKey,
     badgeLabel: 'V1.1証明 刻印済',
     reason: `THE LAST EXAM V1.1 全${cert.enginesTotal}エンジン・${cert.testsPassed}/${cert.testsTotal}項目・${cert.solversReady}外部ソルバー・${cert.locksTotal}クロスロック 100%合格保証`,
     livePrimarySha256: liveSha || cert.primarySha256,

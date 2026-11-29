@@ -17,8 +17,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   discoverRegisteredUnits,
+  discoverUnitSubViews,
+  isPartMatchingSubView,
   loadSpatialScene,
+  normalizeSubView,
   RAY_PRESETS,
+  resolveCertKey,
 } from '../spatial_engine/scene_extractor.mjs';
 import { resolveMaterialPhysics } from './shared/material_physics_db.mjs';
 
@@ -224,6 +228,13 @@ export async function compileUnitIr(unitId, opts = {}) {
     throw new Error(`Unknown unit '${unitId}'. Registered: ${units.map((u) => u.unitId).join(', ')}`);
   }
 
+  let subView = normalizeSubView(opts.subView, unitId);
+  if (subView === null && unitId === 'original') {
+    const discovered = discoverUnitSubViews(ROOT, 'original');
+    if (discovered.length > 1) subView = 1;
+  }
+  const certKey = resolveCertKey(unitId, subView);
+
   const rawJson = fs.existsSync(unitInfo.jsonPath)
     ? JSON.parse(fs.readFileSync(unitInfo.jsonPath, 'utf8'))
     : { unitId, declaredPartCount: unitInfo.declaredPartCount, parts: [] };
@@ -237,7 +248,7 @@ export async function compileUnitIr(unitId, opts = {}) {
 
   const tierScenes = {};
   for (const q of tiersToLoad) {
-    tierScenes[q] = await loadSpatialScene(unitId, { quality: q, noCache: Boolean(opts.noCache) });
+    tierScenes[q] = await loadSpatialScene(unitId, { quality: q, noCache: Boolean(opts.noCache), subView });
   }
   const primaryTier = tierScenes.ultra ? 'ultra' : tiersToLoad[tiersToLoad.length - 1];
   const scene = tierScenes[primaryTier];
@@ -308,16 +319,23 @@ export async function compileUnitIr(unitId, opts = {}) {
 
   // Deterministic content hash
   const hash = crypto.createHash('sha256');
-  hash.update(`TLX1-IR|${unitId}|${primaryTier}|${parts.length}|${scene.meshes.length}|`);
+  const svSeed = subView !== null ? `|sv=${subView}` : '';
+  hash.update(`TLX1-IR|${unitId}${svSeed}|${primaryTier}|${parts.length}|${scene.meshes.length}|`);
   for (const p of parts) {
     hash.update(`${p.id}:${p.box.map((v) => v.toFixed(3)).join(',')}:${p.massG.toFixed(3)}|`);
   }
   const irSha = hash.digest('hex').slice(0, 12);
 
-  // Applicable ray sightline presets
+  // Applicable ray sightline presets (filtered by subView so sv1 presets do not fire on sv2+)
+  const activeSv = subView ?? 1;
   const rayPresets = Object.entries(RAY_PRESETS)
-    .filter(([, cfg]) => cfg.unitId === unitId)
+    .filter(([, cfg]) => cfg.unitId === unitId && (cfg.subView == null || cfg.subView === activeSv))
     .map(([key, cfg]) => ({ key, ...cfg }));
+
+  // Per-subView declaredPartCount so EX23 JSON == 3D parity passes cleanly per exhibit
+  const declaredPartCount = subView !== null && Array.isArray(rawJson.parts) && rawJson.parts.length > 0
+    ? rawJson.parts.filter((p) => isPartMatchingSubView(unitId, p, p, subView)).length
+    : (rawJson.declaredPartCount ?? unitInfo.declaredPartCount);
 
   // Nominal electrical bus voltage per unit domain
   const busVoltageV =
@@ -331,11 +349,13 @@ export async function compileUnitIr(unitId, opts = {}) {
 
   const ir = {
     unitId,
+    subView,
+    certKey,
     sourceKind: 'unit',
     irSha,
     runDir,
     primaryTier,
-    declaredPartCount: rawJson.declaredPartCount ?? unitInfo.declaredPartCount,
+    declaredPartCount,
     maxDrawCallsBudget: rawJson.maxDrawCallsBudget ?? 48,
     unitJson: rawJson,
     unitInfo,
@@ -361,6 +381,8 @@ export async function compileUnitIr(unitId, opts = {}) {
   const metaJsonPath = path.join(runDir, 'ir_meta.json');
   const metaPayload = {
     unitId,
+    subView,
+    certKey,
     irSha,
     primaryTier,
     declaredPartCount: ir.declaredPartCount,

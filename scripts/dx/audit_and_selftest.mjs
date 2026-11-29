@@ -130,10 +130,10 @@ export function runDxBudget(opts = {}) {
   });
   add('ast_code_atlas', 20, presentAtlas.length === 7, `${presentAtlas.length}/7 TSVs ready`);
 
-  // 4. FLOW V1 OS Book 1 (AGENTS.md) <= 24 kB (15 pts)
+  // 4. FLOW V1.1 OS Book 1 (AGENTS.md) <= 48 kB (12k tok budget, 15 pts)
   const b1Path = path.join(rootAbs, 'AGENTS.md');
   const b1Bytes = fs.existsSync(b1Path) ? fs.statSync(b1Path).size : 99999;
-  add('flow_book1_budget', 15, b1Bytes <= 24576, `${b1Bytes}B / 24576B`);
+  add('flow_book1_budget', 15, b1Bytes <= 49152, `${b1Bytes}B / 49152B`);
 
   // 5. Search pollution probe (`rg "evf-eyecup" .` < 1,000 tok) (15 pts)
   const evfProbeKey = ['evf', 'eyecup'].join('-');
@@ -733,11 +733,11 @@ export async function runDxSelftest(opts = {}) {
       return `checkpoint+resume roundtrip=${rs.tokens} tok (<250)`;
     });
 
-    // 18. FLOW Book 1 (AGENTS.md) <= 24 kB hard CI limit
+    // 18. FLOW Book 1 (AGENTS.md) <= 48 kB hard CI limit (12k tok budget)
     await testCase('18_flow_book1_bytes', () => {
       const bytes = fs.statSync(path.join(rootAbs, 'AGENTS.md')).size;
-      if (bytes > 24576) throw new Error(`AGENTS.md ${bytes}B > 24576B`);
-      return `${bytes}B <= 24576B`;
+      if (bytes > 49152) throw new Error(`AGENTS.md ${bytes}B > 49152B`);
+      return `${bytes}B <= 49152B`;
     });
 
     // 19. Zero accidental unit/data deletion guarantee

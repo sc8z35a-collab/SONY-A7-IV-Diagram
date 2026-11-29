@@ -234,6 +234,7 @@ export class ZeroTextControls {
   private currentMode: ScaleMode = 'welcome';
   private currentFabVol: SensorFabVolume = 0;
   private currentMiraiSubView: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 = 1;
+  private currentOriginalSubView = 1;
   private paletteOpen = false;
   private scrollRafId = 0;
   private selectorWrapEl!: HTMLElement;
@@ -267,6 +268,7 @@ export class ZeroTextControls {
   private miraiSubBar: HTMLElement;
   private miraiSubBtns: Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, HTMLButtonElement>;
   private originalSubBar: HTMLElement;
+  private originalExhibitBtns = new Map<number, HTMLButtonElement>();
   private originalDemoBtn: HTMLButtonElement;
   private originalPhysicsActive = false;
 
@@ -597,6 +599,7 @@ export class ZeroTextControls {
     origExhibitBtn.addEventListener('click', () => {
       handlers.onOriginalSubViewChange?.(1);
     });
+    this.originalExhibitBtns.set(1, origExhibitBtn);
     const origSep = document.createElement('span');
     origSep.className = 'mirai-subbar-sep';
     const makeOrigStudioBtn = (tab: 'principles' | 'bom' | 'power_rl', label: string) => {
@@ -901,6 +904,17 @@ export class ZeroTextControls {
     });
   }
 
+  public syncOriginalSubView(subView: number): void {
+    const active = Math.max(1, Math.round(subView || 1));
+    this.currentOriginalSubView = active;
+    for (const [sv, btn] of this.originalExhibitBtns.entries()) {
+      btn.classList.toggle('is-active', sv === active);
+    }
+    if (this.currentMode === 'original') {
+      this.syncV11Seal(verifyRegisteredUnitV11Seal('original', undefined, active));
+    }
+  }
+
   public syncQuality(quality: GraphicsQuality): void {
     (['standard_lite', 'standard', 'high', 'ultra'] as const).forEach((q) => {
       this.qualityBtns[q]?.classList.toggle('is-active', q === quality);
@@ -954,7 +968,14 @@ export class ZeroTextControls {
     }
     this.originalSubBar.classList.toggle('is-hidden', mode !== 'original');
     this.originalCtaBtn.classList.toggle('is-active', mode === 'original');
-    this.syncV11Seal(verifyRegisteredUnitV11Seal(mode));
+    if (mode === 'original') {
+      for (const [sv, btn] of this.originalExhibitBtns.entries()) {
+        btn.classList.toggle('is-active', sv === this.currentOriginalSubView);
+      }
+      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode, undefined, this.currentOriginalSubView));
+    } else {
+      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode));
+    }
   }
 
   public syncV11Seal(seal: V11SealVerification): void {
@@ -978,7 +999,8 @@ export class ZeroTextControls {
       this.v11CertModalEl.remove();
       this.v11CertModalEl = null;
     }
-    const s = this.currentV11Seal ?? verifyRegisteredUnitV11Seal(this.currentMode);
+    const activeSv = this.currentMode === 'original' ? this.currentOriginalSubView : undefined;
+    const s = this.currentV11Seal ?? verifyRegisteredUnitV11Seal(this.currentMode, undefined, activeSv);
     const cert = s.cert;
     const backdrop = document.createElement('div');
     backdrop.className = 'v11-cert-backdrop';
