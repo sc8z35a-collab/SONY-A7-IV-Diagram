@@ -44,6 +44,12 @@ const legacyLoader: LazyLoader = (t, w) =>
   import('./legacyInlineSchematics').then((m) => m.renderLegacyInlineSchematicSvg(t, w));
 
 const LAZY_SCHEMATIC_ROUTES: readonly LazySchematicRoute[] = [
+  {
+    test: (t) => t.startsWith('orig_e2_'),
+    loaders: [
+      (t) => import('./kobot_m20Schematics').then((m) => m.renderKobotM20SchematicSvg(t)),
+    ],
+  },
   // @FLOW_FORGE:LAZY_SCHEMATIC_ROUTES
   {
     test: (t) => t.startsWith('orig_'),

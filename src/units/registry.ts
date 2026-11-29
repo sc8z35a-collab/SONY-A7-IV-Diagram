@@ -178,7 +178,7 @@ const REGISTRY: Readonly<Record<string, RegisteredUnitEntry>> = Object.freeze({
   // --- Original Manufacturable Showcase (#01 RIIMOS E1 — 9,700 JPY Ultra-Frugal Quadruped = 128p) ---
   original: {
     unitId: 'original',
-    declaredPartCount: 128,
+    declaredPartCount: 148,
     loadMeta: makeLazyJsonMetaLoader('original', () => import('../data/original.json')),
     load: async () => (await import('./original')).createOriginalUnit(),
   },

@@ -465,6 +465,7 @@ function buildJsonPartEntries(specs, subsystem, baseOrder = 1) {
     title: p.label,
     subtitle: `${p.id} — V2/V3 3D CAD パーツ（@FLOW_SLOT:PARTS_JSON にて詳細化）`,
     category: subsystem,
+    plainAnalogy: `${p.label}の役割と構造をわかりやすく示すスターターモデルです。`,
     summary: `${p.label}のスターター構造（寸法 ${p.w}x${p.h}x${p.d}mm、着地済 0.03mm クリアランス）。`,
     opticsAndPhysics: [
       `機械配置: 基準面 Y=${(p.y - p.h * 0.5).toFixed(2)}mm 〜 ${(p.y + p.h * 0.5).toFixed(2)}mm に0干渉・0浮遊で着地。`,
@@ -1497,6 +1498,13 @@ export async function runForgeSelftest(ctx, agent) {
         fs.copyFileSync(src, dst);
       }
 
+      const origBefore = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/original.json'), 'utf8'));
+      const miraiBefore = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/mirai_2028.json'), 'utf8'));
+      const fabBefore = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/sensor_fab.json'), 'utf8'));
+      const origNextSv = origBefore.parts.reduce((m, p) => Math.max(m, Number(p.originalSubView || 1)), 1) + 1;
+      const miraiNextSv = miraiBefore.parts.reduce((m, p) => Math.max(m, Number(p.miraiSubView || 1)), 1) + 1;
+      const fabNextVol = fabBefore.parts.reduce((m, p) => Math.max(m, Number(p.fabVolume ?? 0)), 0) + 1;
+
       const r1 = await createPhaseScaffold(ctx, agent, {
         phase: 'original', slug: 'hotaru_test', title: 'Ranper Hotaru 1', repoRootOverride: tmpRoot, skipVerify: true,
       });
@@ -1504,13 +1512,16 @@ export async function runForgeSelftest(ctx, agent) {
       const slot1 = r1.lines.find((l) => l.startsWith('FORGE_SLOT|1|3D_CAD|')) || '';
       if (!/:\d+-\d+\|/.test(slot1)) throw new Error(`FORGE_SLOT missing :start-end range: ${slot1}`);
       const origJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/original.json'), 'utf8'));
-      const sv2Parts = origJ.parts.filter((p) => p.originalSubView === 2);
-      if (sv2Parts.length !== 3) throw new Error(`Expected 3 sv2 parts, got ${sv2Parts.length}`);
-      if (origJ.examConfigBySubView?.['2']?.domainProfile !== 'mechatronics' || origJ.examConfigBySubView?.['2']?.busVoltageV !== 18.5) {
-        throw new Error('original sv2 examConfigBySubView missing or invalid');
+      const origNewParts = origJ.parts.filter((p) => p.originalSubView === origNextSv);
+      if (origNewParts.length !== 3) throw new Error(`Expected 3 sv${origNextSv} parts, got ${origNewParts.length}`);
+      if (
+        origJ.examConfigBySubView?.[String(origNextSv)]?.domainProfile !== 'mechatronics' ||
+        origJ.examConfigBySubView?.[String(origNextSv)]?.busVoltageV !== 18.5
+      ) {
+        throw new Error(`original sv${origNextSv} examConfigBySubView missing or invalid`);
       }
       if (!fs.existsSync(path.join(tmpRoot, 'src/ui/originalStudios/hotaruTestStudio.ts'))) {
-        throw new Error('original sv2 studio module not created');
+        throw new Error(`original sv${origNextSv} studio module not created`);
       }
 
       const r2 = await createPhaseScaffold(ctx, agent, {
@@ -1544,16 +1555,16 @@ export async function runForgeSelftest(ctx, agent) {
       if (!regStudioSrc.includes('hotaruTestStudio')) {
         throw new Error('originalStudios/registry.ts not wired by forge');
       }
-      if (!vpSrc.includes("this.mode === 'gimbal_test'") || !vpSrc.includes('this.originalSubView === 2')) {
+      if (!vpSrc.includes("this.mode === 'gimbal_test'") || !vpSrc.includes(`this.originalSubView === ${origNextSv}`)) {
         throw new Error('CadViewport.ts camera presets not wired by forge');
       }
 
       const miraiJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/mirai_2028.json'), 'utf8'));
       const fabJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/sensor_fab.json'), 'utf8'));
       forgedDiagTypes = [
-        ...sv2Parts.map((p) => p.diagramType),
-        ...miraiJ.parts.filter((p) => p.miraiSubView === 9).map((p) => p.diagramType),
-        ...fabJ.parts.filter((p) => p.fabVolume === 6).map((p) => p.diagramType),
+        ...origNewParts.map((p) => p.diagramType),
+        ...miraiJ.parts.filter((p) => p.miraiSubView === miraiNextSv).map((p) => p.diagramType),
+        ...fabJ.parts.filter((p) => p.fabVolume === fabNextVol).map((p) => p.diagramType),
         ...saJ.parts.map((p) => p.diagramType),
       ];
       forgedTsRelPaths = [
@@ -1576,7 +1587,7 @@ export async function runForgeSelftest(ctx, agent) {
         'src/engine/CadViewport.ts',
       ].filter((p) => p.endsWith('.ts'));
 
-      return 'original(sv2+studio+examCfg)+mirai(sv9)+fab(vol6)+standalone(passive+cam+lazy) wired cleanly';
+      return `original(sv${origNextSv}+studio+examCfg)+mirai(sv${miraiNextSv})+fab(vol${fabNextVol})+standalone(passive+cam+lazy) wired cleanly`;
     });
 
     await check('4_algebraic_zero_clash_and_seated_contact', () => {

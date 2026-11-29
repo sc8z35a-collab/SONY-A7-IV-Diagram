@@ -1,7 +1,7 @@
 # @FLOW_BOOK 1: ENV_OS (FLOW OS 1.1 | FLOW-SPEC/v1.1 | adapter=sony_a7iv_cad)
 
 <!-- @FLOW_AUTO:ENV_HEADER -->
-FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12pil/48eng/1080test/48solv/28lock | PLYA=24solv | AUTO=6dag | FORGE=5phase | SEC=13layer/53atk
+FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080test/48solv/28lock | PLYA=24solv | AUTO=6dag | FORGE=5phase | SEC=13layer/53atk
 <!-- /@FLOW_AUTO:ENV_HEADER -->
 
 > **AI Agents ONLY** | **2-Book SSOT**: `AGENTS.md` (`<=20,000 B`, `<=16k` tok) + `README.md` (`<=39k` tok), combined `<=55k` tok (`EXTRA_MANUALS=0`).
