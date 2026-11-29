@@ -58,6 +58,7 @@
     "scripts/flow_os/doc_sync.mjs",
     "scripts/flow_os/test_cache.mjs",
     "scripts/flow_os/core_immutable_manifest.json",
-    "scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs"
+    "scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs",
+    "scripts/flow_adapters/sony_a7iv_cad/cad_exporter.mjs"
   ]
 }

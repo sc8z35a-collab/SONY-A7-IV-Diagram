@@ -13,7 +13,6 @@ import {
   SensorFabVolume,
 } from '../assemblies/types';
 import { GPU_PROFILE } from './GpuOptimizer';
-import { sharedLensOpticalSim } from '../assemblies/lens/lensOpticalSim';
 import { UnitV2Runtime } from '../core/unit_v2_runtime';
 import { V11SealVerification, verifyRegisteredUnitV11Seal } from '../core/v11_seal_verifier';
 import { hasRegisteredUnit, listRegisteredUnits, loadRegisteredUnitMeta } from '../units/registry';
@@ -83,6 +82,7 @@ export class CadViewport {
   private targetExplode = 0;
   private currentExplode = 0;
   private physicsActive = false;
+  private opticsStudioOpen = false;
 
   private selectedPartId: string | null = null;
   private hoveredPartId: string | null = null;
@@ -543,8 +543,12 @@ export class CadViewport {
     return this.v2Runtime;
   }
 
+  public setOpticsStudioOpen(open: boolean): void {
+    this.opticsStudioOpen = open;
+  }
+
   private getActiveSubViewForMode(mode: ScaleMode): number {
-    if (mode === 'lens') return sharedLensOpticalSim.studioOpen ? -1 : this.lensSection;
+    if (mode === 'lens') return this.opticsStudioOpen ? -1 : this.lensSection;
     if (mode === 'sensor_fab') return this.sensorFabVolume;
     if (mode === 'mirai_2028') return this.miraiSubView;
     if (mode === 'original') return this.originalSubView;
@@ -994,24 +998,34 @@ export class CadViewport {
     this.selectPart(list[nextIdx].id, false);
   }
 
+  public async exportActiveScene(format: 'stl' | 'glb' = 'stl'): Promise<void> {
+    const root = this.v2Runtime.getActiveRootGroup();
+    if (!root) return;
+    const { downloadActiveSceneCad } = await import('../core/cad_browser_exporter');
+    const sv = this.mode === 'original' ? `_sv${this.originalSubView}` : '';
+    downloadActiveSceneCad(root, `${this.mode}${sv}`, format);
+  }
+
   private updateTightMaxDistance(heroDistOverride?: number): void {
     if (typeof heroDistOverride === 'number' && heroDistOverride > 0) {
       this.baseHeroDist = heroDistOverride;
     }
     const e = Math.max(this.targetExplode, this.currentExplode);
-    // Tighter max zoom-out envelope: ~1.88x of current unit hero distance (assembled ~165-540mm, exploded <= 1450mm)
     const explodeBoost = 1 + e * (this.mode === 'integrated' || this.mode === 'lens' ? 1.8 : 0.95);
     const estDist =
       typeof heroDistOverride === 'number' ? heroDistOverride : this.baseHeroDist * explodeBoost;
-    this.controls.maxDistance = THREE.MathUtils.clamp(estDist * 1.88, 165, 1450);
+    const activeRadius = this.v2Runtime.getActiveUnitRadius() || Math.max(0.5, this.baseHeroDist * 0.25);
+    this.controls.minDistance = Math.max(0.05, activeRadius * 0.004);
+    this.controls.maxDistance = Math.max(120, estDist * 3.2, activeRadius * 12);
     this.updateDynamicClipPlanes();
   }
 
   private updateDynamicClipPlanes(): void {
     const dist = Math.max(this.controls.minDistance, this.camera.position.distanceTo(this.controls.target));
-    const targetNear = THREE.MathUtils.clamp(dist * 0.015, 0.025, 2.0);
-    const targetFar = Math.max(dist * 14.0, this.controls.maxDistance * 2.8, 1200);
-    const nearRel = Math.abs(targetNear - this.camera.near) / Math.max(0.01, this.camera.near);
+    const activeRadius = this.v2Runtime.getActiveUnitRadius() || Math.max(0.5, this.baseHeroDist * 0.25);
+    const targetNear = Math.max(0.005, Math.min(dist * 0.015, Math.max(0.025, activeRadius * 0.012)));
+    const targetFar = Math.max(dist * 16.0, this.controls.maxDistance * 3.0, activeRadius * 24.0, 1200);
+    const nearRel = Math.abs(targetNear - this.camera.near) / Math.max(0.002, this.camera.near);
     const farRel = Math.abs(targetFar - this.camera.far) / Math.max(1, this.camera.far);
     if (nearRel > 0.03 || farRel > 0.05) {
       this.camera.near = targetNear;
@@ -1029,7 +1043,7 @@ export class CadViewport {
       d = 228 + e * 142;
       target = new THREE.Vector3(0, 1.5, 0);
     } else if (this.mode === 'lens') {
-      if (sharedLensOpticalSim.studioOpen) {
+      if (this.opticsStudioOpen) {
         d = 266 + e * 1080;
         target = new THREE.Vector3(0 + e * 124.0, -2.0 * (1 - e), 80.0 + e * 160.0);
       } else if (this.lensSection === 1) {
@@ -1111,9 +1125,16 @@ export class CadViewport {
         target = new THREE.Vector3(e * 3.0 + (1 - e) * 3.5, 0.2 + e * 2.5, e * 1.5);
       }
     } else if (this.mode === 'original') {
-      // Original #01 RIIMOS E1: W216xH265xD130mm chassis + 390mm X-radial 4-leg stance (accounts for 0.70..0.86 hero lerp)
-      d = 880 + e * 480;
-      target = new THREE.Vector3(0, 128 + e * 10, 0);
+      if (this.originalSubView === 1) {
+        // Original #01 RIIMOS E1: W216xH265xD130mm chassis + 390mm X-radial 4-leg stance (accounts for 0.70..0.86 hero lerp)
+        d = 880 + e * 480;
+        target = new THREE.Vector3(0, 128 + e * 10, 0);
+      // @FLOW_FORGE:ORIGINAL_CAMERA_PRESETS
+      } else {
+        const r = Math.max(40, this.v2Runtime.getActiveUnitRadius());
+        d = r * 3.1 + e * r * 1.9;
+        target = new THREE.Vector3(0, r * 0.25, 0);
+      }
     } else if (this.mode === 'micro_v2') {
       d = 114 + e * 270;
       target = new THREE.Vector3(0, -1.0 - e * 2.0, 0);
@@ -1143,6 +1164,7 @@ export class CadViewport {
     } else if (this.mode === 'drybox') {
       d = 242 + e * 212;
       target = new THREE.Vector3(0, -3.5, -2.0 * e);
+    // @FLOW_FORGE:CAMERA_PRESETS
     } else {
       d = 96 + e * 235;
       target = new THREE.Vector3(20.0 * e, 1.5 * e, -3.0 - e * 16.0);

@@ -762,9 +762,23 @@ export class UnitV2Runtime {
     }
   }
 
+  public getActiveRootGroup(): THREE.Object3D | null {
+    return this.buildResult?.rootGroup ?? null;
+  }
+
+  public getActiveUnitRadius(): number {
+    const ri = this.buildResult?.raycastIndex;
+    if (!ri) return 0;
+    if (ri.boundsDirty && ri.syncBounds) ri.syncBounds();
+    const box = ri.unitWorldBox;
+    if (!box || box.isEmpty()) return 0;
+    box.getSize(_shadowSize);
+    return Math.max(0.5, Math.hypot(_shadowSize.x, _shadowSize.y, _shadowSize.z) * 0.56);
+  }
+
   /**
    * Tightly fit ULTRA's 2048x2048 PCFSoftShadowMap frustum & studio contact-shadow floor
-   * to the active unit's exact world bounding box (razor-sharp mechanical shadows + 0 wasted texels!).
+   * to the active unit's exact world bounding box (scale-adaptive from sub-mm micro to multi-meter macro!).
    */
   private fitUltraShadowRig(): void {
     if (this.quality !== 'ultra' || !this.ultraKeyLight) return;
@@ -776,7 +790,7 @@ export class UnitV2Runtime {
 
     box.getCenter(_shadowCenter);
     box.getSize(_shadowSize);
-    const radius = Math.max(12, Math.hypot(_shadowSize.x, _shadowSize.y, _shadowSize.z) * 0.56);
+    const radius = Math.max(0.5, Math.hypot(_shadowSize.x, _shadowSize.y, _shadowSize.z) * 0.56);
 
     const key = this.ultraKeyLight;
     key.target.position.copy(_shadowCenter);
@@ -794,13 +808,14 @@ export class UnitV2Runtime {
     sc.right = extent;
     sc.top = extent;
     sc.bottom = -extent;
-    sc.near = Math.max(1, radius * 0.25);
-    sc.far = radius * 5.2;
+    sc.near = Math.max(0.05, radius * 0.25);
+    sc.far = Math.max(2.0, radius * 5.2);
     sc.updateProjectionMatrix();
 
     if (this.ultraShadowCatcher) {
-      const floorSize = Math.max(60, radius * 4.8);
-      this.ultraShadowCatcher.position.set(_shadowCenter.x, box.min.y - 0.18, _shadowCenter.z);
+      const floorSize = Math.max(2.0, radius * 4.8);
+      const floorGap = Math.min(0.18, Math.max(0.005, radius * 0.003));
+      this.ultraShadowCatcher.position.set(_shadowCenter.x, box.min.y - floorGap, _shadowCenter.z);
       this.ultraShadowCatcher.scale.set(floorSize, 1, floorSize);
       this.ultraShadowCatcher.visible = this.renderMode === 'solid';
       this.ultraShadowCatcher.updateMatrix();

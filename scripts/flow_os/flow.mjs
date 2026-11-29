@@ -885,6 +885,35 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
+  // EXPORT: Pure Node.js SEC-05-confined binary STL / GLB / STEP CAD Exporter
+  // -------------------------------------------------------------------------
+  if (cmd === 'export') {
+    if (!adapter?.onExport) {
+      process.stdout.write('FLOW1|cmd=export|status=ERR|msg=no domain export adapter configured\n');
+      process.exit(EXIT_ERROR);
+    }
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
+    const res = await adapter.onExport({
+      unit: flags.unit || pos[0] || 'welcome',
+      subView,
+      quality: flags.quality || 'ultra',
+      format: flags.format || 'stl',
+      out: flags.out || '',
+      agent,
+    });
+    return finalizeOutput({
+      ctx,
+      agent,
+      cmd: 'export',
+      args: rawArgv,
+      lines: res.lines,
+      exitCode: res.exitCode,
+      flags,
+      legacyTokens: res.legacyTokens || 4000,
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // SHIP: catalog + atlas + tsc + validate + build + FULL EXAM V1.1 + pp + snap
   // -------------------------------------------------------------------------
   if (cmd === 'ship') {
@@ -1409,6 +1438,8 @@ async function main() {
         subtitle: flags.subtitle || '',
         unitId: flags.unit || null,
         partsSpec: flags['parts-spec'] || flags.partsSpec || null,
+        profile: flags.profile || null,
+        busV: flags['bus-v'] !== undefined ? Number(flags['bus-v']) : (flags.busV !== undefined ? Number(flags.busV) : null),
         dryRun: Boolean(flags['dry-run']),
       });
       return finalizeOutput({ ctx, agent, cmd: 'forge', args: rawArgv, lines: res.lines, exitCode: res.exitCode, budgetKey: 'forge', flags, legacyTokens: 25000 });

@@ -601,9 +601,18 @@ export function createAdapter(ctx) {
         totalPartEntries: uniqueParts + compositeParts,
         parityOk,
         subProjects: ['Play Ground 2.1', 'RIIMOS E1', 'FH MIRAI 2028', 'Sensor Fab 6巻', 'Android APK'],
-        toolSummary: `FLOW V1.1 OS (13層セキュリティ50攻撃 + Edit Permit Gate + 0トークン自動修復 flow heal) / THE LAST EXAM V1.1 (12柱・48エンジン・1,080固定テスト・28クロスロック・外部ソルバ ${solversStr}) / bg v1 / pp1.1 / sokutei / sp / dx`,
+        toolSummary: `FLOW V1.1 OS (13層セキュリティ53攻撃 + Edit Permit Gate + 0トークン自動修復 flow heal + CAD出力 flow export) / THE LAST EXAM V1.1 (12柱・48エンジン・1,080固定テスト・28クロスロック・外部ソルバ ${solversStr}) / bg v1 / pp1.1 / sokutei / sp / dx`,
         units: detailed,
       };
+    },
+
+    /**
+     * `flow export`: pure Node.js SEC-05-confined binary STL / GLB 2.0 / AP214 STEP manufacturing export
+     */
+    async onExport(opts) {
+      const expPath = path.join(root, 'scripts/flow_adapters/sony_a7iv_cad/cad_exporter.mjs');
+      const mod = await import(`file://${expPath}`);
+      return mod.exportCadUnit(ctx, opts);
     },
   };
 }

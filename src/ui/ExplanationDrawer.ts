@@ -1,6 +1,7 @@
 import { CadPart, PartExplanation, ScaleMode, SensorFabVolume } from '../assemblies/types';
 import { isLazyExplanationStub, resolvePartExplanation } from '../assemblies/lazyExplanations';
-import { OpticalScenarioId } from '../assemblies/lens/lensOpticalSim';
+import type { OpticalScenarioId } from '../assemblies/lens/lensOpticalSim';
+import { getCachedSchematicSvg, renderSchematicSvgLazy } from './schematics/lazyDispatch';
 
 export type DrawerViewTab = 'all' | 'diagram' | 'explanation';
 
@@ -91,26 +92,7 @@ const MIRAI_GLOSSARY_SHORT_LABELS: Readonly<Record<string, string>> = {
   '113': '再帰的自己改善',
 };
 
-type SchematicRendererFn = (type: PartExplanation['diagramType']) => string;
-
-let cachedSchematicRenderer: SchematicRendererFn | null = null;
-let schematicLoadPromise: Promise<SchematicRendererFn> | null = null;
-
-function loadSchematicRenderer(): Promise<SchematicRendererFn> {
-  if (cachedSchematicRenderer) return Promise.resolve(cachedSchematicRenderer);
-  if (!schematicLoadPromise) {
-    schematicLoadPromise = import('./schematicsRegistry')
-      .then((mod) => {
-        cachedSchematicRenderer = mod.renderSchematicSvg;
-        return cachedSchematicRenderer;
-      })
-      .catch((err) => {
-        schematicLoadPromise = null;
-        throw err;
-      });
-  }
-  return schematicLoadPromise;
-}
+// Per-unit lazy schematic SVGs are dispatched on demand via `./schematics/lazyDispatch` (D4).
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -683,8 +665,24 @@ export class ExplanationDrawer {
                       : null
         : null;
 
-    const v2SwitchBtnHtml = v2SwitchConfig
-      ? `
+    const declarativeRelatedHtml =
+      this.handlers.onSwitchMode && Array.isArray(exp.relatedModes) && exp.relatedModes.length > 0
+        ? exp.relatedModes
+            .map(
+              (rm) => `
+        <button type="button" class="exp-optics-cta exp-v2-cta exp-block-text${rm.isV2Target ? ' is-v2-target' : ''}" data-switch-mode="${rm.mode}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"/><line x1="4" y1="12" x2="15" y2="12"/>
+          </svg>
+          <span>${rm.label}</span>
+        </button>`
+            )
+            .join('')
+        : '';
+
+    const v2SwitchBtnHtml =
+      (v2SwitchConfig
+        ? `
         <button type="button" class="exp-optics-cta exp-v2-cta exp-block-text${v2SwitchConfig.isV2Target ? ' is-v2-target' : ''}" data-switch-mode="${v2SwitchConfig.target}">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             ${
@@ -695,7 +693,7 @@ export class ExplanationDrawer {
           </svg>
           <span>${v2SwitchConfig.label}</span>
         </button>`
-      : '';
+        : '') + declarativeRelatedHtml;
 
     const fabVolSwitchConfig: { targetVol: SensorFabVolume; label: string } | null =
       this.handlers.onSwitchFabVolume && part.subsystem === 'sensor_fab'
@@ -741,7 +739,7 @@ export class ExplanationDrawer {
         </button>`
       : '';
 
-    const syncSvg = cachedSchematicRenderer ? cachedSchematicRenderer(exp.diagramType) : '';
+    const syncSvg = getCachedSchematicSvg(exp.diagramType) ?? '';
     const isHdDiagram = (svg: string) =>
       svg.includes('data-original-hd="1"') ||
       svg.includes('data-mirai-hd="1"') ||
@@ -990,13 +988,13 @@ export class ExplanationDrawer {
     const contentEl = this.bodyEl.querySelector<HTMLElement>('[data-schematic-content]');
     const stripHost = this.bodyEl.querySelector<HTMLElement>('[data-stack-strip-host]');
 
-    if (!cachedSchematicRenderer && box && contentEl) {
-      void loadSchematicRenderer().then((renderFn) => {
+    if (!syncSvg && box && contentEl) {
+      void renderSchematicSvgLazy(exp.diagramType).then((svg) => {
         if (seq !== this.renderSeq || !box.isConnected) return;
-        this.latestSvg = renderFn(exp.diagramType);
-        contentEl.innerHTML = this.latestSvg;
-        box.classList.toggle('is-hd-schematic', isHdDiagram(this.latestSvg));
-        if (stripHost) stripHost.innerHTML = buildBionzStackStrip(this.latestSvg);
+        this.latestSvg = svg;
+        contentEl.innerHTML = svg;
+        box.classList.toggle('is-hd-schematic', isHdDiagram(svg));
+        if (stripHost) stripHost.innerHTML = buildBionzStackStrip(svg);
       });
     }
 
@@ -1054,10 +1052,12 @@ export class ExplanationDrawer {
       });
     }
 
-    const v2Btn = this.bodyEl.querySelector<HTMLButtonElement>('[data-switch-mode]');
-    if (v2Btn && v2SwitchConfig && this.handlers.onSwitchMode) {
-      v2Btn.addEventListener('click', () => {
-        this.handlers.onSwitchMode?.(v2SwitchConfig.target);
+    if (this.handlers.onSwitchMode) {
+      this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-switch-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetMode = btn.dataset.switchMode as ScaleMode | undefined;
+          if (targetMode) this.handlers.onSwitchMode?.(targetMode);
+        });
       });
     }
 
@@ -1103,7 +1103,8 @@ export class ExplanationDrawer {
       return;
     }
 
-    void Promise.all([resolvePartExplanation(part), loadSchematicRenderer()]).then(([exp]) => {
+    void resolvePartExplanation(part).then(async (exp) => {
+      await renderSchematicSvgLazy(exp.diagramType);
       if (seq !== this.renderSeq || !this.drawerEl.classList.contains('is-open')) return;
       this.renderPopulatedPart(part, exp, seq);
     });
