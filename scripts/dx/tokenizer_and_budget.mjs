@@ -205,7 +205,7 @@ export function enforceTokenBudget(text, opts = {}) {
   const raw = String(text ?? '');
   const budget = opts.budget === undefined ? 1200 : Number(opts.budget);
   const tag = String(opts.tag || 'dx').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 24);
-  const outDir = opts.outDir || DEFAULT_SPILL_DIR;
+  const outDir = opts.outDir || process.env.FLOW_AGENT_WS || DEFAULT_SPILL_DIR;
   const preservePatterns = opts.preservePatterns || [
     /^\[(?:FAIL|ERROR|PASS|WARN|DX|BG|OK|BLOCKED)/i,
     /^(?:VERDICT|SUMMARY|RECEIPT|VISION_NEEDED|TOTAL|SCORE)\b/i,
@@ -225,12 +225,12 @@ export function enforceTokenBudget(text, opts = {}) {
 
   fs.mkdirSync(outDir, { recursive: true });
   const hash8 = crypto.createHash('sha256').update(raw).digest('hex').slice(0, 8);
-  const spillPath = path.join(outDir, `${tag}_${hash8}.txt`);
+  const spillPath = path.join(outDir, `spill_${tag}_${hash8}.txt`);
   fs.writeFileSync(spillPath, raw, 'utf8');
 
   const lines = raw.split('\n');
   const footerTemplate = (keptTok) =>
-    `\n[DX_BUDGET_FIREWALL truncated ${origTokens}->${keptTok} tok (budget=${budget}, lines=${lines.length}) | full=${spillPath} | zoom: node scripts/dx.mjs slice ${spillPath} 1-120]`;
+    `\nSPILL|tok=${origTokens}->${keptTok}/${budget}|lines=${lines.length}|read=flow slice ${spillPath} 1-120`;
   const footerReserve = estimateTokensBpe(footerTemplate(budget)) + 6;
   const contentBudget = Math.max(24, budget - footerReserve);
 

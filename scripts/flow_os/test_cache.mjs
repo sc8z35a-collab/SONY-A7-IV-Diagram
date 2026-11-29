@@ -21,16 +21,45 @@ const CACHE_FILE = 'test_cache.json';
 const CACHE_SCHEMA = 'flow-test-cache/v1.1';
 
 export const SUBSYSTEM_INPUT_PATHS = Object.freeze({
-  flow_selftest: ['scripts/flow_os', '.flowrc.json', 'AGENTS.md', 'README.md', 'catalog/UNIT_HEALTH.tsv'],
+  flow_selftest: [
+    'scripts/flow_os',
+    'scripts/flow_adapters',
+    'scripts/exam/source_tracer.mjs',
+    'scripts/exam/exam_prescription.mjs',
+    'scripts/exam/test_registry.mjs',
+    'scripts/exam/shared/material_physics_db.mjs',
+    '.flowrc.json',
+    'AGENTS.md',
+    'README.md',
+    'catalog/UNIT_HEALTH.tsv',
+  ],
   bg_selftest: ['scripts/bg.mjs', 'scripts/buchigire_guard'],
-  dx_selftest: ['scripts/dx.mjs', 'scripts/dx_engine'],
-  sp_selftest: ['scripts/sp.mjs', 'scripts/spatial_engine'],
-  exam_selftest: ['scripts/exam.mjs', 'scripts/exam', 'scripts/spatial_engine'],
+  dx_selftest: ['scripts/dx.mjs', 'scripts/dx', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs'],
+  sp_selftest: ['scripts/sp.mjs', 'scripts/spatial_engine', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs'],
+  exam_selftest: ['scripts/exam.mjs', 'scripts/exam', 'scripts/spatial_engine', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs'],
   tsc: ['tsconfig.json', 'src'],
-  catalog: ['scripts/generate_catalogs.mjs', 'src/units', 'src/data'],
-  validate_parts: ['scripts/validate_parts.mjs', 'src/units', 'src/data', 'src/assemblies'],
-  dx_atlas: ['scripts/dx.mjs', 'scripts/dx_engine', 'src'],
+  catalog: ['scripts/generate_catalogs.mjs', 'src/units', 'src/data', 'src/assemblies'],
+  validate_parts: ['scripts/validate_parts.mjs', 'src/units', 'src/data', 'src/assemblies', 'src/core', 'src/engine'],
+  dx_atlas: ['scripts/dx.mjs', 'scripts/dx', 'src'],
 });
+
+/**
+ * Verify that EVERY configured path in `SUBSYSTEM_INPUT_PATHS` exists on disk
+ * (prevents silent stale-PASS test cache bugs from typos or moved directories).
+ */
+export function validateSubsystemInputPaths(repoRoot) {
+  const missing = [];
+  let checked = 0;
+  for (const [sub, paths] of Object.entries(SUBSYSTEM_INPUT_PATHS)) {
+    for (const rel of paths) {
+      checked++;
+      if (!fs.existsSync(path.resolve(repoRoot, rel))) {
+        missing.push(`${sub}:${rel}`);
+      }
+    }
+  }
+  return { ok: missing.length === 0, checked, missing };
+}
 
 function walkFilesSorted(absPath, rootAbs, out = []) {
   if (!fs.existsSync(absPath)) return out;

@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { buildCodeAtlas } from './atlas_builder.mjs';
 import { enforceTokenBudget } from './tokenizer_and_budget.mjs';
+import { unitToDataFileName } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const GENERATED_DIFF_PREFIXES = [
   'docs/',
@@ -104,6 +105,8 @@ export function runDxSlice(filePath, rangeSpec, opts = {}) {
 
 /**
  * `dx read <file>#<Symbol>` — AST exact symbol extraction.
+ * For >120L CAD builder functions (unless `--raw`), emits a compact internal `add('...', ...)`
+ * line-number outline so AI jumps straight to the target part with `flow slice`.
  */
 export function readAstSymbol(fileRef, opts = {}) {
   const rootAbs = path.resolve(opts.root || process.cwd());
@@ -178,8 +181,37 @@ export function readAstSymbol(fileRef, opts = {}) {
 
   // Prefer the first exact match (deduping Class.method vs method)
   const hit = exact[0];
+  const spanLen = hit.end - hit.start + 1;
   const header = `[dx read] ${filePart}#${hit.name} (${hit.kind} L${hit.start}-${hit.end} / ${lines.length}L)`;
-  const raw = `${header}\n${formatNumberedLines(lines, hit.start, hit.end)}`;
+
+  // T13: For >120L builder functions (unless `--raw`), emit compact internal `add('...', ...)` / `id:` outline
+  let raw;
+  if (spanLen > 120 && !opts.raw) {
+    const outline = [];
+    for (let ln = hit.start; ln <= hit.end; ln++) {
+      const l = lines[ln - 1] || '';
+      const mAdd = l.match(/\b(?:add|finalize[A-Za-z0-9_]*Part)\s*\(\s*['"`]([a-z0-9][a-z0-9_-]{2,})['"`]/i);
+      const mId = !mAdd && l.match(/\bid\s*:\s*['"`]([a-z0-9][a-z0-9_-]{2,})['"`]/);
+      const mFn = !mAdd && !mId && ln > hit.start && l.match(/^\s*(?:const|function)\s+(make[A-Za-z0-9_]+|build[A-Za-z0-9_]+)\b/);
+      if (mAdd) outline.push(`L${ln}: add('${mAdd[1]}')`);
+      else if (mId) outline.push(`L${ln}: id='${mId[1]}'`);
+      else if (mFn) outline.push(`L${ln}: helper ${mFn[1]}`);
+    }
+    if (outline.length >= 2) {
+      const sigEnd = Math.min(hit.end, hit.start + 6);
+      raw = [
+        `${header} [BUILDER_OUTLINE ${outline.length} items | --raw for full | slice: flow slice ${filePart} <s-e>]`,
+        formatNumberedLines(lines, hit.start, sigEnd),
+        '--- INTERNAL BUILDER OUTLINE ---',
+        ...outline.slice(0, 80),
+        ...(outline.length > 80 ? [`... (+${outline.length - 80} more items; use flow slice ${filePart} ${hit.start}-${hit.end})`] : []),
+      ].join('\n');
+    }
+  }
+  if (!raw) {
+    raw = `${header}\n${formatNumberedLines(lines, hit.start, hit.end)}`;
+  }
+
   const budgeted = enforceTokenBudget(raw, { budget, tag: 'dx_read_sym' });
   return {
     exitCode: 0,
@@ -408,17 +440,19 @@ function findPartLineSpan(jsonText, partId) {
 }
 
 /**
- * `dx read --part=<partId> [--unit=<mode>]`
+ * `dx read --part=<partId> [--unit=<mode>] [--prose]`
+ * Emits a compact structured summary (<=120 tok) by default so single-line multi-KB JSON
+ * part records are never dropped under tight budgets; full Japanese prose requires `--prose`.
  */
 export function readPartSurgical(partId, opts = {}) {
   const rootAbs = path.resolve(opts.root || process.cwd());
   const budget = opts.budget !== undefined ? Number(opts.budget) : 1200;
+  const prose = Boolean(opts.prose);
   const dataDir = path.join(rootAbs, 'src', 'data');
 
   let candidates = [];
   if (opts.unit) {
-    const fname = opts.unit === 'mishoe' ? 'mi_shoe.json' : `${opts.unit}.json`;
-    candidates = [fname];
+    candidates = [unitToDataFileName(opts.unit)];
   } else {
     // Prefer individual unit JSONs first, then composites
     const all = fs.readdirSync(dataDir).filter((f) => f.endsWith('.json')).sort();
@@ -437,7 +471,48 @@ export function readPartSurgical(partId, opts = {}) {
       const rel = `src/data/${fname}`;
       const lines = rawText.split('\n');
       const header = `[dx read --part] ${partId} @ ${rel}:${span.startLine}-${span.endLine} (file total ${lines.length}L)`;
-      const raw = `${header}\n${formatNumberedLines(lines, span.startLine, span.endLine)}`;
+      let raw = null;
+      if (!prose) {
+        try {
+          const obj = JSON.parse(span.slice);
+          const title = String(obj.title || '');
+          const codeMatch = title.match(/^([A-Z0-9#]{2,8})\b/);
+          const code = obj.code || (codeMatch ? codeMatch[1] : (obj.order != null ? `#${obj.order}` : '-'));
+          const svVal =
+            obj.originalSubView ??
+            obj.miraiSubView ??
+            obj.lensSection ??
+            obj.fabVolume ??
+            null;
+          const svTag = svVal !== null ? String(svVal) : '-';
+          const specs = Array.isArray(obj.specs) ? obj.specs : [];
+          const findSpec = (rx) => {
+            const hit = specs.find((s) => rx.test(String(s?.label || '')));
+            return hit ? String(hit.value || '').slice(0, 48) : null;
+          };
+          const matSpec = obj.material || findSpec(/材質|素材|material/i) || obj.swatchColor || '-';
+          const sizeSpec = findSpec(/寸法|サイズ|外形|size|dim/i) || '-';
+          const posStr = Array.isArray(obj.assembledPos)
+            ? `[${obj.assembledPos.map((n) => Number(n).toFixed(2).replace(/\.00$/, '')).join(',')}]`
+            : '-';
+          const expStr = Array.isArray(obj.explodeOffset)
+            ? `[${obj.explodeOffset.map((n) => Number(n).toFixed(1).replace(/\.0$/, '')).join(',')}]`
+            : '-';
+          const summaryLines = [
+            header,
+            `PART|id=${obj.id || partId}|code=${code}|subView=${svTag}|group=${obj.groupKey || '-'}|diagramType=${obj.diagramType || '-'}`,
+            `GEOM|pos=${posStr}|exp=${expStr}|size=${sizeSpec}|mat=${matSpec}`,
+            `META|title=${title.slice(0, 72)}|sub=${String(obj.subtitle || '-').slice(0, 64)}`,
+            `PROSE|omitted=1|hint=re-run with --prose for full JSON (${span.endLine - span.startLine + 1}L)`,
+          ];
+          raw = summaryLines.join('\n');
+        } catch {
+          raw = null;
+        }
+      }
+      if (!raw) {
+        raw = `${header}\n${formatNumberedLines(lines, span.startLine, span.endLine)}`;
+      }
       const budgeted = enforceTokenBudget(raw, { budget, tag: 'dx_part_read' });
       return {
         exitCode: 0,

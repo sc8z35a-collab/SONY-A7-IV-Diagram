@@ -10,6 +10,10 @@ import { runSemanticSearch } from './semantic_search.mjs';
 import { enforceTokenBudget, estimateTokensBpe } from './tokenizer_and_budget.mjs';
 import { getPorcelainStatus, getRepoContext } from '../buchigire_guard/git_plumbing.mjs';
 import { readFlightRecorder, writeFlightRecorder } from '../buchigire_guard/vault_engine.mjs';
+import {
+  unitToDataRel,
+  unitToPrimaryAsmDirName,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const DX_CAPSULE_FILE = 'dx_capsule.json';
 
@@ -37,19 +41,22 @@ function ensureAtlas(rootAbs) {
   }
 }
 
-function loadBgrcPolicy(rootAbs, policyName) {
-  const p = path.join(rootAbs, '.bgrc.json');
-  if (!fs.existsSync(p)) return { protectedPaths: [], checks: [] };
-  try {
-    const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return cfg.policies?.[policyName] || { protectedPaths: [], checks: [] };
-  } catch {
-    return { protectedPaths: [], checks: [] };
+function loadPolicyConfig(rootAbs, policyName) {
+  for (const rel of ['.flowrc.json', '.bgrc.json']) {
+    const p = path.join(rootAbs, rel);
+    if (!fs.existsSync(p)) continue;
+    try {
+      const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (cfg.policies?.[policyName]) return { ...cfg.policies[policyName], source: rel };
+    } catch {
+      // try fallback
+    }
   }
+  return { protectedPaths: [], checks: [], source: 'default' };
 }
 
 /**
- * Compile an ultra-compact <=1.5-2.5 KB zero-explore task capsule (`dx brief`).
+ * Compile an ultra-compact <=280 tok (<=2.5 KB) zero-explore task capsule (`dx brief`).
  */
 export function compileBrief(opts = {}) {
   const rootAbs = path.resolve(opts.root || process.cwd());
@@ -57,12 +64,12 @@ export function compileBrief(opts = {}) {
 
   const policyName = opts.policy || 'worker';
   const budget = opts.budget !== undefined ? Number(opts.budget) : 780;
-  const policy = loadBgrcPolicy(rootAbs, policyName);
+  const policy = loadPolicyConfig(rootAbs, policyName);
   const outLines = [];
 
-  outLines.push(`# DX BRIEF CAPSULE (policy=${policyName})`);
+  outLines.push(`# DX BRIEF (policy=${policyName}|src=${policy.source})`);
 
-  // 1. Unit-focused capsule
+  // 1. Unit-focused capsule (natively compact <=280 tok)
   if (opts.unit) {
     const mode = String(opts.unit).trim();
     const indexRows = readTsv(path.join(rootAbs, 'catalog', 'INDEX.tsv'));
@@ -75,14 +82,12 @@ export function compileBrief(opts = {}) {
     }
 
     outLines.push(
-      `## Unit: ${mode} (${idx.kind} | ${idx.parts}p | slug=${idx.slug_prefix}* | codes=${idx.code_min}..${idx.code_max} | next=${idx.next_code})`
+      `UNIT|${mode}|${idx.kind}|${idx.parts}p|slug=${idx.slug_prefix}*|codes=${idx.code_min}..${idx.code_max}|entry=${idx.unit_file}|data=${idx.data_file}`
     );
-    outLines.push(`- Entry: ${idx.unit_file} | Data: ${idx.data_file}`);
-    outLines.push(`- Catalogs: L1=${idx.l1_file} | L2=${idx.l2_file}`);
 
-    // Find assembly & unit files + key symbols
+    // Compact assembly & unit files + key exported symbols (top 4 files, top 3 syms each)
     const symbols = readTsv(path.join(rootAbs, 'catalog', 'code', 'SYMBOLS.tsv'));
-    const unitHintDir = mode === 'mishoe' ? 'mishoe' : mode === 'sensor_fab' ? 'sensorFab' : mode === 'mirai_2028' ? 'mirai2028' : mode;
+    const unitHintDir = unitToPrimaryAsmDirName(mode);
     const relatedSyms = symbols.filter(
       (s) =>
         s.file === idx.unit_file ||
@@ -91,31 +96,26 @@ export function compileBrief(opts = {}) {
     const byFile = new Map();
     for (const s of relatedSyms) {
       if (!byFile.has(s.file)) byFile.set(s.file, []);
-      if (byFile.get(s.file).length < 6) {
+      if (byFile.get(s.file).length < 3) {
         byFile.get(s.file).push(`${s.symbol}:${s.start}-${s.end}`);
       }
     }
     if (byFile.size > 0) {
-      outLines.push('## Key Source Files & AST Symbols');
-      for (const [f, syms] of [...byFile.entries()].slice(0, 8)) {
-        outLines.push(`- ${f} -> ${syms.join(', ')}`);
+      for (const [f, syms] of [...byFile.entries()].slice(0, 4)) {
+        outLines.push(`SRC|${f} -> ${syms.join(', ')}`);
       }
+      if (byFile.size > 4) outLines.push(`SRC_MORE|+${byFile.size - 4} files in src/assemblies/${unitHintDir}/`);
     }
 
-    // L1 compact tail/group summary
+    // L1 compact group keys rollup (1 line)
     const l1Abs = path.join(rootAbs, idx.l1_file);
     if (fs.existsSync(l1Abs)) {
-      const l1Lines = fs.readFileSync(l1Abs, 'utf8').trim().split('\n');
-      outLines.push(`## L1 Roster Summary (${l1Lines.length - 1} groups)`);
-      for (const l of l1Lines.slice(1, 7)) {
-        outLines.push(`- ${l.slice(0, 110)}${l.length > 110 ? '…' : ''}`);
-      }
-      if (l1Lines.length > 7) {
-        outLines.push(`- ... (${l1Lines.length - 7} more groups in ${idx.l1_file})`);
-      }
+      const l1Lines = fs.readFileSync(l1Abs, 'utf8').trim().split('\n').slice(1);
+      const grpNames = l1Lines.slice(0, 6).map((l) => l.split('\t')[0]).filter(Boolean);
+      outLines.push(`GROUPS(${l1Lines.length})|${grpNames.join(', ')}${l1Lines.length > 6 ? ` (+${l1Lines.length - 6})` : ''}|l1=${idx.l1_file}`);
     }
 
-    // Spatial bounds overview from L2
+    // Spatial/Material compact top buckets (1 line)
     const l2Rows = readTsv(path.join(rootAbs, idx.l2_file));
     if (l2Rows.length > 0) {
       const mats = new Map();
@@ -124,17 +124,13 @@ export function compileBrief(opts = {}) {
       }
       const topMats = [...mats.entries()]
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 6)
+        .slice(0, 4)
         .map(([k, v]) => `${k}(${v})`)
-        .join(', ');
-      outLines.push(`## Spatial/Material Snapshot: ${l2Rows.length} rows | topBuckets: ${topMats || '-'}`);
+        .join(',');
+      outLines.push(`MATS(${l2Rows.length}p)|${topMats || '-'}|l2=${idx.l2_file}`);
     }
 
-    outLines.push('## Zero-Token Action Commands');
-    outLines.push(`- Read symbol: node scripts/dx.mjs read ${idx.unit_file}#<Symbol>`);
-    outLines.push(`- Scaffold/Upsert part: node scripts/dx.mjs part scaffold --unit=${mode} --count=1`);
-    outLines.push(`- Pre-flight (<250ms): node scripts/dx.mjs preflight --unit=${mode} --ai`);
-    outLines.push(`- Targeted gate: node scripts/dx.mjs check --unit=${mode} --ai`);
+    outLines.push(`CMD|read: flow inspect ${idx.unit_file}#<Sym> | heal: flow heal --unit=${mode} --apply`);
   }
 
   // 2. Part-focused capsule
@@ -158,7 +154,7 @@ export function compileBrief(opts = {}) {
       outLines.push(`## Part: ${partId} (not found in individual spatial catalogs; try dx find "${partId}")`);
     } else {
       const { mode, row } = found;
-      const dataFile = `src/data/${mode === 'mishoe' ? 'mi_shoe' : mode}.json`;
+      const dataFile = unitToDataRel(mode);
       let diagramType = '-';
       try {
         const j = JSON.parse(fs.readFileSync(path.join(rootAbs, dataFile), 'utf8'));
@@ -241,9 +237,11 @@ export function compileBrief(opts = {}) {
     outLines.push('Use --unit=<mode> | --part=<id> | --area=<core|engine|ui|playground|scripts> | --query="<q>" | --files=<a,b>');
   }
 
-  // Scope Guard summary from .bgrc.json
+  // Scope Guard summary from .flowrc.json (fallback .bgrc.json)
+  const prot = policy.protectedPaths || [];
+  const protStr = prot.length > 0 ? `${prot.length}globs(${prot.slice(0, 4).join(',')}...)` : 'none';
   outLines.push(
-    `## Scope Policy (${policyName}): protected=[${(policy.protectedPaths || []).join(', ') || 'none'}] | checks=[${(policy.checks || []).join(' && ')}]`
+    `POLICY|${policyName}|protected=${protStr}|checks=${(policy.checks || []).join(' && ') || 'none'}`
   );
 
   const raw = outLines.join('\n') + '\n';

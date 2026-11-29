@@ -12,6 +12,10 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import * as THREE from 'three';
 import { buildFlatBvh, computeMeshSignedVolumeAndCentroid, createEmptyBox } from './exact_geometry.mjs';
+import {
+  SUBVIEW_SPECS as SUBVIEW_FIELD_BY_UNIT,
+  unitToDataFileName,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = process.cwd();
@@ -171,17 +175,10 @@ export function isPartMatchingSubView(unitId, jm = {}, rp = {}, subView = null, 
   return true;
 }
 
-const SUBVIEW_FIELD_BY_UNIT = Object.freeze({
-  original: { field: 'originalSubView', defaultVal: 1 },
-  mirai_2028: { field: 'miraiSubView', defaultVal: 1 },
-  lens: { field: 'lensSection', defaultVal: 1 },
-  sensor_fab: { field: 'fabVolume', defaultVal: 0 },
-});
-
 export function discoverUnitSubViews(repoRoot = ROOT, unitId = 'original') {
   const spec = SUBVIEW_FIELD_BY_UNIT[unitId];
   if (!spec) return [];
-  const dataFile = unitId === 'mishoe' ? 'mi_shoe.json' : `${unitId}.json`;
+  const dataFile = unitToDataFileName(unitId);
   const jsonPath = path.join(repoRoot, 'src/data', dataFile);
   if (!fs.existsSync(jsonPath)) return [];
   try {

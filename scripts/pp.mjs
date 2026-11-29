@@ -19,6 +19,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { unitToDataFileName } from './flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = process.cwd();
@@ -128,8 +129,7 @@ function listUnitsCli(jsonMode) {
 
 function listPartsCli(unitId, jsonMode) {
   const dataDir = path.join(ROOT, 'src', 'data');
-  const fileMap = { mishoe: 'mi_shoe.json' };
-  const filePath = path.join(dataDir, fileMap[unitId] || `${unitId}.json`);
+  const filePath = path.join(dataDir, unitToDataFileName(unitId));
   if (!fs.existsSync(filePath)) {
     throw new Error(`Unit metadata JSON not found for '${unitId}' (${filePath})`);
   }
@@ -781,7 +781,9 @@ function isJobNeeds3d(job) {
 function getJobAffinityKey(job) {
   if (job.options?.playground) return 'pg:studio';
   if (!isJobNeeds3d(job)) return 'meta:zero_gl';
-  return `3d:${job.options?.unit || 'welcome'}:${job.options?.quality || 'high'}`;
+  const o = job.options || {};
+  const sv = o.originalSubView ?? o.miraiSubView ?? o.lensSection ?? o.fabVolume ?? 'default';
+  return `3d:${o.unit || 'welcome'}:sv${sv}:${o.quality || 'high'}`;
 }
 
 function startCachedStaticServer(staticDir, allowPmremCache = true) {

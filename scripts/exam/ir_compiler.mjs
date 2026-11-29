@@ -26,6 +26,7 @@ import {
 } from '../spatial_engine/scene_extractor.mjs';
 import { resolveMaterialPhysics } from './shared/material_physics_db.mjs';
 import { buildUnitSourceIndex, resolvePartSourceFromIndex } from './source_tracer.mjs';
+import { unitToAsmDirNames } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const ROOT = process.cwd();
 
@@ -108,16 +109,7 @@ function inferPartPowerW(part, flags, unitId) {
  */
 function buildSourceLineMap(unitId) {
   const map = new Map();
-  const dirMap = {
-    mishoe: ['mishoe'],
-    sensor_fab: ['sensorFab'],
-    mirai_2028: ['mirai2028'],
-    micro: ['sensor'],
-    micro_v2: ['sensor'],
-    camera_body: ['mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-    integrated: ['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-  };
-  const asmDirs = dirMap[unitId] || [unitId];
+  const asmDirs = unitToAsmDirNames(unitId);
   const searchDirs = [
     path.join(ROOT, 'src/units'),
     ...asmDirs.map((d) => path.join(ROOT, 'src/assemblies', d)),

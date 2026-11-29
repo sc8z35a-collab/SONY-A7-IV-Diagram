@@ -306,14 +306,15 @@ export async function runFlowHeal(ctx, opts = {}) {
     lines.push(...cap.lines);
   }
   if (sol.tierB.length > 4) {
-    lines.push(`TIER_B_MORE|count=${sol.tierB.length - 4}|inspect=npm run flow -- inspect <partId> --defect --unit=${unitId}${svFlag}`);
+    lines.push(`TIER_B_MORE|count=${sol.tierB.length - 4}|inspect=node scripts/flow_os/flow.mjs inspect <partId> --defect --unit=${unitId}${svFlag}`);
   }
-  lines.push(`NEXT|npm run flow -- ship --unit=${unitId}${svFlag} --policy=integrator --full-exam`);
+  lines.push(`NEXT|node scripts/flow_os/flow.mjs ship --unit=${unitId}${svFlag} --policy=integrator --full-exam`);
 
+  const estBaseline = Math.min(45000, Math.max(4000, solvedCount * 450));
   return {
     exitCode: sol.final.clashes === 0 && sol.final.seats === 0 && sol.final.cones === 0 ? EXIT_OK : EXIT_BLOCKED,
     lines,
-    legacyTokens: Math.max(25000, solvedCount * 18000),
+    legacyTokens: estBaseline,
     healStats: { healAutoSolvedParts: solvedCount, healTierBParts: sol.tierB.length },
   };
 }
@@ -482,7 +483,7 @@ export async function runHealSelftest(ctx) {
   return {
     exitCode: ok ? EXIT_OK : EXIT_BLOCKED,
     lines,
-    legacyTokens: 1_500_000,
+    legacyTokens: 12000,
     healStats: { healAutoSolvedParts: sol.initial.clashes + sol.initial.seats + sol.initial.cones, healTierBParts: 2 },
   };
 }

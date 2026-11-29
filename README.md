@@ -92,7 +92,7 @@
 
 <!-- @FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
 - Live Health Baseline (SSOT `catalog/UNIT_HEALTH.tsv` + `verification/certificates/` + `src/units/*.pose.tsv`): **Certified=`0/21`** | **Full-Clean (0 clash & 0 EX02 >0.08mm gap)=`0/21`** (`none`) | **0-Clash/Explode=`2/21`** (`welcome, original`) | **Pose=`0` rows (0u)**.
-- Spatial Totals (`sp ultra` + `explode-8` + `EX02 0.08mm BFS`): `clash=13816`, `ex02_gap08=381`, `sp_float4=0`, `smt=81`, `explode=5224` | Top clash: `lcd:3102, shutter:2194, cfexpress:1563, integrated:1029, battery:813` | Instant read (<200ms): `npm run flow -- status --raw`.
+- Spatial Totals (`sp ultra` + `explode-8` + `EX02 0.08mm BFS`): `clash=13816`, `ex02_gap08=381`, `sp_float4=0`, `smt=81`, `explode=5224` | Top clash: `lcd:3102, shutter:2194, cfexpress:1563, integrated:1029, battery:813` | Instant read (<200ms): `node scripts/flow_os/flow.mjs status --raw`.
 <!-- /@FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
 
 > **Cold-Start Notes**: Fresh VM reports `sv=0/48` until `flow exec exam setup` (~3–5m cold, `<5s` warm). Rank next highest-ROI certification target via **`npm run flow -- help priority --top=5`**.
@@ -198,56 +198,22 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
 ### Complete 48-Engine (`EX01..EX48`) Registry (Auto-Synced SSOT)
 
 <!-- @FLOW_AUTO:EXAM_ENGINES_TABLE -->
-| Eng | Pil | Engine Name (SSOT `test_registry.mjs`) | Fixed Tests | Real Solvers |
+| Pil | Pillar Domain (`test_registry.mjs`) | Engines | Tests | Real Solvers |
 |---|---|---|---|---|
-| `EX01` | P01 | 4-Tier 0.001mm Clash/Containment/SMT | `26t (T001..T018,T531..T538)` | `FCL+SP_F64+CGAL` |
-| `EX02` | P01 | Anti-Levitation Grounded Contact Graph | `24t (T019..T034,T539..T546)` | `FCL+NX+SP_F64` |
-| `EX03` | P01 | 6-Pose Gravity Static Equilibrium & Support Convex Hull | `22t (T035..T048,T547..T554)` | `QHULL+SCIPY_LP+OCCT` |
-| `EX04` | P01 | 6-View Silhouette Seam Continuity & Protrusion | `20t (T049..T060,T555..T562)` | `CGAL+OPENCV` |
-| `EX05` | P01 | Exact Rational Manifold, Self-Intersection & Volume | `20t (T061..T072,T563..T570)` | `CGAL+GMSH` |
-| `EX06` | P02 | 3D Tetra Mesh Static Structural FEA (CalculiX) | `26t (T073..T090,T571..T578)` | `GMSH+TETGEN+CCX` |
-| `EX07` | P02 | 3D Eigenvalue Modal Vibration & Harmonic Q (10-4000Hz) | `22t (T091..T104,T579..T586)` | `CCX` |
-| `EX08` | P02 | Thermo-Mechanical CTE Mismatch Nonlinear Stress FEA | `22t (T105..T118,T587..T594)` | `CCX` |
-| `EX09` | P02 | GD&T Worst-Case, RSS 3σ Cpk, 10k MC & MILP/Z3 Stack | `22t (T119..T132,T595..T602)` | `CBC+Z3+NUMPY` |
-| `EX10` | P02 | 30G/11ms Shock, 1m Drop, Tipping & Linear Buckling | `22t (T133..T146,T603..T610)` | `CCX+BULLET` |
-| `EX25` | P03 | Dual 3D Rigid-Body Multibody Settling/Tilt/Vib/Drop | `23t (T147..T162,T611..T617)` | `BULLET+ODE` |
-| `EX26` | P03 | Fatigue S-N, Coffin-Manson Solder, PSD Miner & Wear | `21t (T163..T176,T618..T624)` | `CCX+SCIPY` |
-| `EX11` | P04 | FCL Continuous Collision Detection & Z3 Assembly DAG | `24t (T177..T192,T625..T632)` | `FCL_CCD+Z3` |
-| `EX12` | P04 | Fastener/Dowel/Dovetail Engagement & Tool Access | `22t (T193..T206,T633..T640)` | `FCL+CGAL+OCCT` |
-| `EX13` | P04 | CNC 3/5-Axis, Sheet, Cast & Glass DFM (SDF Wall/Draft) | `24t (T207..T222,T641..T648)` | `CGAL+OCCT+GMSH` |
-| `EX14` | P04 | IP54/IP65/IP67 Continuous Closed-Loop Gasket Seal | `20t (T223..T234,T649..T656)` | `CGAL+NX` |
-| `EX27` | P04 | VDI 2230 Bolted Joint Preload, Strip, Thermal Loosen | `23t (T235..T250,T657..T663)` | `CCX+VDI2230` |
-| `EX28` | P04 | DFR/DFS/DFT Repairability, Probe Access & Labeling | `23t (T251..T266,T664..T670)` | `FCL+NX+Z3` |
-| `EX29` | P05 | 3D OpenFOAM CFD Natural Convection, Plume & Louver dP | `25t (T267..T284,T671..T677)` | `OPENFOAM` |
-| `EX15` | P05 | CalculiX 3D Heat Transfer FEA + Air-Gap Thermal Matrix | `24t (T285..T300,T678..T685)` | `CCX+SCIPY` |
-| `EX16` | P06 | Dual SPICE PDN, IR Drop, AC Z(f), UPS & 100x MC | `26t (T301..T318,T686..T693)` | `NGSPICE+GNUCAP` |
-| `EX17` | P06 | KiCad 7.0 ERC/DRC/Gerber & IEC 62368-1 3D Creepage | `22t (T319..T332,T694..T701)` | `KICAD+CGAL` |
-| `EX30` | P06 | 3D Obstacle-Avoiding Harness Routing, Bend-R & SI/XTALK | `25t (T333..T350,T702..T708)` | `FCL_ASTAR+KICAD+FREEFEM` |
-| `EX31` | P06 | Fault Injection FMEA/FTA, OVP/Short/Reverse & I2t Coord | `23t (T351..T366,T709..T715)` | `NGSPICE+NX` |
-| `EX18` | P07 | FreeFEM++ Quasi-Static EMC Shielding, Slot λ/20 & RF | `22t (T367..T380,T716..T723)` | `FREEFEM+NX` |
-| `EX19` | P07 | 100,000-Ray 3D Monte-Carlo Optics, TIR, Stray & MTF | `26t (T381..T398,T724..T731)` | `NUMPY_MC+SCIPY` |
-| `EX20` | P07 | ToF/Lux/Camera/RF 3D Sightline Cone 0% Occlusion | `20t (T399..T410,T732..T739)` | `FCL+SP_RAY` |
-| `EX21` | P07 | FreeFEM++ Helmholtz Cavity Acoustics & Louver Backpressure | `22t (T411..T424,T740..T747)` | `FREEFEM+OPENFOAM` |
-| `EX32` | P08 | Z3 SMT Mathematical Proof of Zero Contradiction/Deadlock | `23t (T425..T440,T748..T754)` | `Z3` |
-| `EX33` | P08 | Yosys Formal BMC & Verilator Power/Bus/Failsafe FSM | `21t (T441..T454,T755..T761)` | `YOSYS+VERILATOR+IVERILOG` |
-| `EX34` | P09 | Galvanic ΔE°, Dewpoint Condensation, Outgas & RoHS/UV | `21t (T455..T468,T762..T768)` | `CHEM_CG+SCIPY` |
-| `EX35` | P09 | MIL-HDBK-217F MTBF & Arrhenius 5-Yr Accelerated Life | `19t (T469..T480,T769..T775)` | `SCIPY_REL` |
-| `EX22` | P10 | 6-View Ortho + Chrome pp1.1 OpenCV Island/SSIM Vision | `22t (T481..T494,T776..T783)` | `PP11+OPENCV+SKIMAGE` |
-| `EX23` | P10 | BOM, Metadata, Units, Citations & Numeric Spec Consistency | `21t (T495..T508,T784..T790)` | `Z3+VALIDATE` |
-| `EX24` | P10 | 4-Tier WebGL2 Budget Monotonicity, Leak-0 & tsc/vite | `19t (T509..T520,T791..T797)` | `PP11+TSC+VITE` |
-| `EX36` | P10 | Domain-Specialized (Optics/Robotics ZMP/KLayout+Magic LVS) | `17t (T521..T530,T798..T804)` | `KLAYOUT+MAGIC+NETGEN_LVS` |
-| `EX37` | P11 | Cold-Boot Power-On Sequencing, Inrush & Brownout Survival | `24t (T805..T828)` | `NGSPICE+GNUCAP` |
-| `EX38` | P11 | Closed-Loop Power & Actuator Bode/Nyquist/Routh Stability | `22t (T829..T850)` | `OCTAVE+MAXIMA+SYMPY` |
-| `EX39` | P11 | Triple-HDL Boot Sequencer (Verilator/Icarus/GHDL) & nextpnr STA | `24t (T851..T874)` | `YOSYS+NEXTPNR+VERILATOR+IVERILOG+GHDL` |
-| `EX40` | P11 | Quad-Formal Bit-Exact Bus/Pinout/Register/FTA Proof | `24t (T875..T898)` | `Z3+CVC5+BOOLECTOR+MINISAT` |
-| `EX41` | P11 | GetDP FEM High-Speed SI Differential Impedance & PDN Z(f) | `22t (T899..T920)` | `GETDP+FREEFEM+NGSPICE` |
-| `EX42` | P11 | IEC 61000-4-2 ESD ±8kV/±15kV, Surge & Touch-Current Safety | `22t (T921..T942)` | `NGSPICE+GETDP+KICAD` |
-| `EX43` | P12 | DART 6.13 Articulated Kinematics, Actuator Torque & CVXOPT Closure | `24t (T943..T966)` | `DART+CVXOPT+BULLET+ODE` |
-| `EX44` | P12 | Transient Thermal Shock (-20C..+60C), Burst Ramp & EN 563 Safety | `22t (T967..T988)` | `OPENFOAM+CCX+SCIPY` |
-| `EX45` | P12 | FFTW3 MIL-STD-810H Random Vibration PSD & ISTA-3A Shipping Survival | `22t (T989..T1010)` | `FFTW3+GTS+CCX` |
-| `EX46` | P12 | ADMesh 3rd Watertight Kernel, R-Tree & Six-Sigma Cpk Yield | `24t (T1011..T1034)` | `ADMESH+RTREE+STATSMODELS` |
-| `EX47` | P12 | NLopt Hertz Contact Tribology, 10k-Cycle Wear & Pint Unit Proof | `22t (T1035..T1056)` | `NLOPT+PINT+MAXIMA+MPMATH` |
-| `EX48` | P12 | Poka-Yoke Assembly Keying, igraph/VTK, Factory EOL & V1.1証明 Gate | `24t (T1057..T1080)` | `IGRAPH+NX+VTK+V11_CERT` |
+| `P01` | GEOM_CONTACT: Exact Geometry, 0.001mm Clash & Zero-Float | `EX01,EX02,EX03,EX04,EX05` | `112t (T001..T072,T531..T570)` | `FCL+SP_F64+CGAL+NX+QHULL+SCIPY_LP+OCCT+OPENCV+GMSH` |
+| `P02` | STRUCT_FEA: 3D Nonlinear FEA, Modal, CTE, Tolerance & Shock | `EX06,EX07,EX08,EX09,EX10` | `114t (T073..T146,T571..T610)` | `GMSH+TETGEN+CCX+CBC+Z3+NUMPY+BULLET` |
+| `P03` | MULTIBODY_FATIGUE: Dual 3D Rigid-Body Multibody & Fatigue/Wear | `EX25,EX26` | `44t (T147..T176,T611..T624)` | `BULLET+ODE+CCX+SCIPY` |
+| `P04` | DFM_DFA_FASTEN: CCD Assembly, Fasteners, CNC DFM, IP65 & Serviceability | `EX11,EX12,EX13,EX14,EX27,EX28` | `136t (T177..T266,T625..T670)` | `FCL_CCD+Z3+FCL+CGAL+OCCT+GMSH+NX+CCX+VDI2230` |
+| `P05` | THERMAL_CFD: 3D OpenFOAM CFD Thermal-Fluid & Coupled Conduction FEA | `EX29,EX15` | `49t (T267..T300,T671..T685)` | `OPENFOAM+CCX+SCIPY` |
+| `P06` | POWER_EDA_WIRE: Dual SPICE PDN, KiCad ERC/DRC, 3D Wiring & FMEA Fault Injection | `EX16,EX17,EX30,EX31` | `96t (T301..T366,T686..T715)` | `NGSPICE+GNUCAP+KICAD+CGAL+FCL_ASTAR+FREEFEM+NX` |
+| `P07` | EMC_OPTICS_ACOUST: FreeFEM++ EMC/Acoustics, 100k MC Optics & Sightline Cones | `EX18,EX19,EX20,EX21` | `90t (T367..T424,T716..T747)` | `FREEFEM+NX+NUMPY_MC+SCIPY+FCL+SP_RAY+OPENFOAM` |
+| `P08` | FORMAL_LOGIC: Z3 SMT Mathematical Proofs & Yosys/Verilator Control FSM | `EX32,EX33` | `44t (T425..T454,T748..T761)` | `Z3+YOSYS+VERILATOR+IVERILOG` |
+| `P09` | CHEM_RELIABILITY: Galvanic Corrosion, Dewpoint, Outgassing & Arrhenius MTBF | `EX34,EX35` | `40t (T455..T480,T762..T775)` | `CHEM_CG+SCIPY+SCIPY_REL` |
+| `P10` | VISUAL_BOM_DOMAIN: Chrome WebGL2 4-Tier, OpenCV Vision, BOM & Domain Specialized | `EX22,EX23,EX24,EX36` | `79t (T481..T530,T776..T804)` | `PP11+OPENCV+SKIMAGE+Z3+VALIDATE+TSC+VITE+KLAYOUT+MAGIC+NETGEN_LVS` |
+| `P11` | POWER_BOOT_CTRL: Cold-Boot Sequencing, Control Stability, Triple-HDL/STA, Quad-Formal, GetDP SI & ESD | `EX37,EX38,EX39,EX40,EX41,EX42` | `138t (T805..T942)` | `NGSPICE+GNUCAP+OCTAVE+MAXIMA+SYMPY+YOSYS+NEXTPNR+VERILATOR+IVERILOG+GHDL+Z3+CVC5+BOOLECTOR+MINISAT+GETDP+FREEFEM+KICAD` |
+| `P12` | MFG_REAL_CERT: DART Kinematics, Transient Thermal, FFTW3 PSD, Six-Sigma Yield, Tribology & V1.1証明 Gate | `EX43,EX44,EX45,EX46,EX47,EX48` | `138t (T943..T1080)` | `DART+CVXOPT+BULLET+ODE+OPENFOAM+CCX+SCIPY+FFTW3+GTS+ADMESH+RTREE+STATSMODELS+NLOPT+PINT+MAXIMA+MPMATH+IGRAPH+NX+VTK+V11_CERT` |
+
+> Per-engine decoder (`EX01..EX48`): `node scripts/flow_os/flow.mjs help error <EXxx>` (<50ms) or `flow exec exam list`.
 <!-- /@FLOW_AUTO:EXAM_ENGINES_TABLE -->
 
 ### Complete 28 Cross-Solver Conservation Locks (`X01..X28`) (Auto-Synced SSOT)
@@ -323,40 +289,18 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
 
 <!-- @FLOW_AUTO:EXAM_IR_AND_MATERIAL_DB -->
 - **`PART_FLAGS` Bitmasks** (SSOT `ir_compiler.mjs`): `GROUNDED=0x1` (1<<0), `CHASSIS=0x2` (1<<1), `FASTENER=0x4` (1<<2), `PCB=0x8` (1<<3), `HEAT_SOURCE=0x10` (1<<4), `ELASTOMER=0x20` (1<<5), `OPTICAL=0x40` (1<<6), `CONDUCTOR=0x80` (1<<7), `MOVABLE=0x100` (1<<8), `SMT=0x200` (1<<9).
+- **Material Physics DB** (SSOT `material_physics_db.mjs`, **31 presets**): instant lookup for ANY preset or PBR catalog key via `node scripts/flow_os/flow.mjs help mat <key|all>` (<100ms, <=150 tok). Key structural/galvanic reference:
 
-| Preset Key (`material_physics_db.mjs`) | `rho` g/cm³ | `E` GPa | `sy` MPa | `k` W/mK | `cte` ppm/K | `eGalv` | `tMax` °C | `mfgClass` |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| `a6061_t6` | 2.7 | 68.9 | 276 | 167 | 23.6 | -0.90V | 150 | `cnc_metal` |
-| `a7075_t6` | 2.81 | 71.7 | 503 | 130 | 23.4 | -0.95V | 120 | `cnc_metal` |
-| `az91d_mg` | 1.81 | 45 | 160 | 72 | 26 | -1.60V | 125 | `cast_metal` |
-| `ti6al4v` | 4.43 | 113.8 | 880 | 6.7 | 8.6 | -0.15V | 400 | `cnc_metal` |
-| `sus304` | 7.9 | 193 | 215 | 16.2 | 17.3 | -0.50V | 450 | `cnc_metal` |
-| `steel_hrc60` | 7.85 | 210 | 1200 | 36 | 11.8 | -0.65V | 300 | `cnc_metal` |
-| `invar36` | 8.1 | 141 | 275 | 13.8 | 1.2 | -0.45V | 250 | `cnc_metal` |
-| `copper_c1100` | 8.96 | 117 | 220 | 398 | 16.5 | -0.35V | 200 | `cnc_metal` |
-| `brass_c3604` | 8.5 | 97 | 310 | 115 | 20.5 | -0.40V | 200 | `cnc_metal` |
-| `becu_c17200` | 8.25 | 131 | 1030 | 105 | 17.8 | -0.35V | 220 | `sheet_metal` |
-| `w80cu20` | 15.6 | 260 | 550 | 210 | 8.3 | -0.35V | 400 | `cnc_metal` |
-| `gold_au` | 19.3 | 79 | 205 | 318 | 14.2 | 0.00V | 300 | `sheet_metal` |
-| `nickel_silver_emi` | 8.7 | 135 | 380 | 33 | 16.4 | -0.30V | 250 | `sheet_metal` |
-| `ndfeb_n52` | 7.5 | 160 | 80 | 9 | 5.2 | -0.55V | 80 | `ceramic` |
-| `sac305_solder` | 7.4 | 51 | 42 | 58 | 21.5 | -0.65V | 125 | `sheet_metal` |
-| `fused_silica` | 2.2 | 72.7 | 50 | 1.38 | 0.55 | insul | 900 | `optical_glass` |
-| `bk7_ed_glass` | 2.52 | 82 | 45 | 1.11 | 7.1 | insul | 350 | `optical_glass` |
-| `sapphire_al2o3` | 3.98 | 345 | 300 | 35 | 5.3 | insul | 1000 | `optical_glass` |
-| `pmma_lgp` | 1.19 | 3.2 | 65 | 0.19 | 70 | insul | 85 | `polymer` |
-| `silicon_die` | 2.33 | 165 | 170 | 148 | 2.6 | insul | 125 | `silicon` |
-| `fr4_hdi_pcb` | 1.9 | 22 | 240 | 18 | 14.5 | insul | 130 | `pcb` |
-| `polyimide_fpc` | 1.42 | 3.2 | 110 | 2.5 | 20 | insul | 200 | `pcb` |
-| `ic_emc_epoxy` | 1.85 | 18 | 95 | 1.2 | 12 | insul | 125 | `polymer` |
-| `alumina_ceramic` | 3.9 | 300 | 260 | 25 | 7.2 | insul | 1000 | `ceramic` |
-| `epdm_gasket` | 1.25 | 0 | 14 | 0.25 | 160 | insul | 120 | `elastomer` |
-| `ptfe_washer` | 2.2 | 0.5 | 23 | 0.25 | 120 | insul | 260 | `polymer` |
-| `tim_silicone_pad` | 2.6 | 0 | 3 | 6 | 140 | insul | 150 | `elastomer` |
-| `pyro_graphite` | 2.1 | 25 | 45 | 450 | 2 | 0.20V | 400 | `composite` |
-| `cfrp_blade` | 1.6 | 140 | 650 | 12 | 1.5 | 0.15V | 160 | `composite` |
-| `pa66_gf30` | 1.36 | 8.5 | 140 | 0.32 | 30 | insul | 140 | `polymer` |
-| `lifepo4_cell` | 2.35 | 15 | 60 | 4.5 | 20 | -0.80V | 60 | `composite` |
+| Preset Key | `rho` | `E` GPa | `sy` MPa | `k` W/mK | `eGalv` | `tMax` °C | `mfgClass` |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `a6061_t6` | 2.7 | 68.9 | 276 | 167 | -0.90V | 150 | `cnc_metal` |
+| `az91d_mg` | 1.81 | 45 | 160 | 72 | -1.60V | 125 | `cast_metal` |
+| `ti6al4v` | 4.43 | 113.8 | 880 | 6.7 | -0.15V | 400 | `cnc_metal` |
+| `sus304` | 7.9 | 193 | 215 | 16.2 | -0.50V | 450 | `cnc_metal` |
+| `copper_c1100` | 8.96 | 117 | 220 | 398 | -0.35V | 200 | `cnc_metal` |
+| `brass_c3604` | 8.5 | 97 | 310 | 115 | -0.40V | 200 | `cnc_metal` |
+| `epdm_gasket` | 1.25 | 0 | 14 | 0.25 | insul | 120 | `elastomer` |
+| `pa66_gf30` | 1.36 | 8.5 | 140 | 0.32 | insul | 140 | `polymer` |
 <!-- /@FLOW_AUTO:EXAM_IR_AND_MATERIAL_DB -->
 
 ### 2. Classification Regexes, `inferPartPowerW` & Galvanic Rules (`ir_compiler.mjs` / `EX34`)
