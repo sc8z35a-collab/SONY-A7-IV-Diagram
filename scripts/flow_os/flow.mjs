@@ -153,23 +153,23 @@ function printHelp() {
   process.stdout.write(
     [
       `FLOW1_HELP|os=FLOW-V1.1-OS-${FLOW_OS_VERSION}|exit=0:OK,1:ERR,2:BLOCK,3:WARN,4:XFAIL,5:NO_SOLVER,6:SEC_BLOCK`,
-      `CMD|status [--unit=U] [--refresh-health] [--raw]  # <300ms 1-shot env+VM+sec+DAG+21u health`,
+      `CMD|status [--unit=U] [--subview=N] [--refresh-health] [--raw]  # <250ms 1-shot env+VM+sec+DAG+21u health`,
       `CMD|auto <bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--target=T] [--dry-run]`,
       `CMD|macro <register|run|list|inspect|verify|suggest|remove|selftest> [name] [--spec=F] [--dry-run]`,
       `CMD|permit <issue|status|verify|revoke|install-hooks|selftest> [--unit=U] [--elevate-integrator --reason=R]`,
-      `CMD|cert <status|verify|selftest> [--unit=U]`,
+      `CMD|cert <status|verify|selftest|regen> [--unit=U] [--subview=N]`,
       `CMD|wake [slug] [--unit=U] [--role=worker|integrator] [--brief] [--goal=G]`,
-      `CMD|inspect <unit|part|symbol|query> [--defect] [--slice] [--budget=N]`,
-      `CMD|heal [--unit=U] [--apply] [--max-iter=25] [--bake] | heal selftest`,
+      `CMD|inspect <unit|part|symbol|query> [--defect] [--unit=U] [--subview=N] [--slice] [--budget=N]`,
+      `CMD|heal [--unit=U] [--subview=N] [--apply] [--max-iter=25] [--bake] | heal selftest`,
       `CMD|verify [--parallel] [--cached|--no-cache] [--suite=build|selftest|all]`,
       `CMD|cache <status|clear>`,
-      `CMD|ship [--unit=U] [--policy=worker|integrator] [--full-exam] [--visual]`,
+      `CMD|ship [--unit=U] [--subview=N] [--policy=worker|integrator] [--full-exam] [--visual]`,
       `CMD|park [--next=N] [--artifacts=DIR]`,
       `CMD|finish [--policy=worker|integrator] [--pr] [--merge] [--title=T]`,
       `CMD|swarm <plan|status|selftest> [--units=active|all|u1,u2] [--workers=N]`,
       `CMD|exec <exam|bg|pp|sokutei|sp|dx> [args...]`,
       `CMD|human-report [--out=PATH] [--artifacts=DIR]  # HUMAN_REQUEST_ONLY`,
-      `CMD|security <audit [--full]|selftest|recover|sandbox-selftest>  # 13 layers, 48 attacks`,
+      `CMD|security <audit [--full]|selftest|recover|sandbox-selftest|attest-status|verify-oidc>  # 13 layers, 49 attacks`,
       `CMD|doc <audit [--strict]|sync|tool <name>|section <1|2> <TAG|toc>>`,
       `CMD|slice <path> <start>-<end>`,
       `CMD|init [--project-name=N] [--force] | export-template --out=DIR | selftest`,
@@ -699,10 +699,11 @@ async function main() {
   if (cmd === 'status') {
     const t0 = performance.now();
     const targetUnit = flags.unit || pos[0] || null;
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const refreshHealth = Boolean(flags['refresh-health']);
 
     const adapterStatus = adapter?.onStatus
-      ? await adapter.onStatus({ unit: targetUnit, refreshHealth, agent })
+      ? await adapter.onStatus({ unit: targetUnit, subView, refreshHealth, agent })
       : { ok: true, exitCode: EXIT_OK, chrome: 'n/a', solvers: 'n/a', prebuildCache: 'n/a', lines: [] };
 
     const git = getGitMeta(ctx.repoRoot);
@@ -841,12 +842,13 @@ async function main() {
   // -------------------------------------------------------------------------
   if (cmd === 'inspect') {
     const target = pos.join(' ') || flags.unit || flags.part || flags.query || '';
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     if (!target) {
       process.stdout.write('FLOW1|cmd=inspect|status=ERR|msg=specify unit, partId, symbol, or query\n');
       process.exit(EXIT_ERROR);
     }
     const res = adapter?.onInspect
-      ? await adapter.onInspect({ target, defect: Boolean(flags.defect), unit: flags.unit, runId: flags.run, slice: Boolean(flags.slice), agent })
+      ? await adapter.onInspect({ target, defect: Boolean(flags.defect), unit: flags.unit, subView, runId: flags.run, slice: Boolean(flags.slice), agent })
       : { exitCode: EXIT_OK, lines: [`INSPECT|target=${target}|adapter=none`], legacyTokens: 3000 };
     return finalizeOutput({ ctx, agent, cmd: 'inspect', args: rawArgv, lines: res.lines, exitCode: res.exitCode, flags, legacyTokens: res.legacyTokens || 8000 });
   }
@@ -860,10 +862,12 @@ async function main() {
       process.exit(EXIT_ERROR);
     }
     const sub = pos[0];
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const res = await adapter.onHeal({
       selftest: sub === 'selftest',
       bake: Boolean(flags.bake),
       unit: flags.unit || (sub && sub !== 'selftest' ? sub : 'welcome'),
+      subView,
       apply: Boolean(flags.apply),
       maxIter: Number(flags['max-iter'] || 25),
       verify: Boolean(flags.verify),
@@ -889,9 +893,12 @@ async function main() {
   // -------------------------------------------------------------------------
   if (cmd === 'ship') {
     const unit = flags.unit || 'welcome';
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
+    const certKey = subView !== null && subView > 1 ? `${unit}_sv${subView}` : unit;
     const res = adapter?.onShip
       ? await adapter.onShip({
           unit,
+          subView,
           policy: role,
           fullExam: true,
           visual: Boolean(flags.visual),
@@ -904,7 +911,7 @@ async function main() {
       const treeSha = computeTreeFingerprint(ctx.repoRoot);
       const seal = computeKernelSeal(ctx.repoRoot, ctx.cfg.security?.kernelSealPaths || ['scripts/flow_os']);
       recordDomainReceipt(ctx, {
-        target: unit,
+        target: certKey,
         receipt: res.domainReceipt,
         treeSha,
         kernelSha: seal.sha,
@@ -990,19 +997,22 @@ async function main() {
     const store = readReceiptStore(ctx.stateDir);
     let domainReceipt = 'NONE';
     let domainFresh = true;
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
+    const domKey = unit ? (subView !== null && subView > 1 ? `${unit}_sv${subView}` : unit) : null;
     const domEntries = Object.values(store.domain || {});
-    const matchedDom = unit ? store.domain?.[unit] : domEntries.sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)))[0];
+    const matchedDom = domKey ? store.domain?.[domKey] : domEntries.sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)))[0];
     if (matchedDom) {
       domainReceipt = matchedDom.receipt;
       domainFresh = matchedDom.treeSha === treeSha && matchedDom.kernelSha === fort.kernelSha;
     }
     if (flags['require-exam'] && (!matchedDom || !domainFresh)) {
+      const svFlag = subView !== null ? ` --subview=${subView}` : '';
       const lines = [
         formatFlowHeader({
           cmd: 'finish',
           status: 'BLOCKED',
           reason: matchedDom ? 'STALE_TLX11_RECEIPT_AFTER_EDIT' : 'MISSING_TLX11_RECEIPT',
-          fix: `npm run flow -- ship --unit=${unit || 'welcome'} --policy=${policy} --full-exam`,
+          fix: `npm run flow -- ship --unit=${unit || 'welcome'}${svFlag} --policy=${policy} --full-exam`,
         }),
       ];
       return finalizeOutput({ ctx, agent, cmd: 'finish', args: rawArgv, lines, exitCode: EXIT_BLOCKED, flags, legacyTokens: 4000 });
@@ -1283,6 +1293,7 @@ async function main() {
   if (cmd === 'cert') {
     const sub = pos[0] || 'status';
     const certScript = path.join(ctx.repoRoot, 'scripts/exam/v11_certificate.mjs');
+    const examScript = path.join(ctx.repoRoot, 'scripts/exam.mjs');
     if (!fs.existsSync(certScript)) {
       return finalizeOutput({
         ctx, agent, cmd: 'cert', args: rawArgv,
@@ -1290,9 +1301,18 @@ async function main() {
         exitCode: EXIT_OK, flags, legacyTokens: 500,
       });
     }
-    const cArgs = [certScript, sub];
-    if (flags.unit) cArgs.push(`--unit=${flags.unit}`);
-    if (pos[1]) cArgs.push(pos[1]);
+    let cArgs;
+    if ((sub === 'status' || sub === 'verify') && fs.existsSync(examScript)) {
+      cArgs = [examScript, sub === 'status' ? 'cert-status' : 'cert-verify'];
+      if (flags.unit) cArgs.push(`--unit=${flags.unit}`);
+      if (flags.subview !== undefined) cArgs.push(`--subview=${flags.subview}`);
+      if (pos[1]) cArgs.push(pos[1]);
+    } else {
+      cArgs = [certScript, sub];
+      if (flags.unit) cArgs.push(`--unit=${flags.unit}`);
+      if (flags.subview !== undefined) cArgs.push(`--subview=${flags.subview}`);
+      if (pos[1]) cArgs.push(pos[1]);
+    }
     const r = safeSpawnSync('node', cArgs, {
       cwd: ctx.repoRoot,
       env: { ...process.env, ...agent.envOverlay },

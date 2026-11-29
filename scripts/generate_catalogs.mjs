@@ -10,9 +10,10 @@
  *   - Play Ground: `src/playground/playground_index.json` & `src/playground/playground_templates.json`
  *
  * Flags:
- *   --sync-registry   Synchronize `declaredPartCount` in `src/units/registry.ts` from `src/data/*.json`
- *   --full / --no-cache  Bypass transitive SHA-256 spatial/template cache and rebuild all 22 units from scratch
- *   --out-dir=<dir>   Redirect output root (useful for repo-clean `sokutei` benchmarking)
+ *   --sync-registry       Synchronize `declaredPartCount` in `src/units/registry.ts` AND auto-sync `diagram_types.gen.ts`
+ *   --sync-diagram-types  Scan `src/data/*.json` and deterministically append any missing `DiagramType` literals to `src/assemblies/diagram_types.gen.ts`
+ *   --full / --no-cache   Bypass transitive SHA-256 spatial/template cache and rebuild all 23 units from scratch
+ *   --out-dir=<dir>       Redirect output root (useful for repo-clean `sokutei` benchmarking)
  */
 
 import fs from 'node:fs';
@@ -31,8 +32,10 @@ import { buildCodeAtlas } from './dx/atlas_builder.mjs';
 
 const ROOT = process.cwd();
 const REGISTRY_REL = 'src/units/registry.ts';
+const DIAGRAM_TYPES_REL = 'src/assemblies/diagram_types.gen.ts';
 const COMPOSITE_MODES = new Set(['integrated', 'camera_body']);
 const SYNC_REGISTRY = process.argv.includes('--sync-registry');
+const SYNC_DIAGRAM_TYPES = process.argv.includes('--sync-diagram-types') || SYNC_REGISTRY;
 const FORCE_FULL = process.argv.includes('--full') || process.argv.includes('--no-cache');
 const OUT_DIR_ARG = process.argv.find((a) => a.startsWith('--out-dir='))?.slice(10) || null;
 const AI_MODE = process.argv.includes('--ai');
@@ -269,6 +272,62 @@ function syncRegistryPartCounts(entries) {
   }
 }
 
+function syncOrCheckDiagramTypes(entries, jsonByMode, { write = false } = {}) {
+  const abs = path.join(ROOT, DIAGRAM_TYPES_REL);
+  if (!fs.existsSync(abs)) return { missing: [], total: 0, updated: false };
+  const src = fs.readFileSync(abs, 'utf8');
+  const declIdx = src.indexOf('export type DiagramType');
+  if (declIdx < 0) return { missing: [], total: 0, updated: false };
+
+  const declared = new Set();
+  const body = src.slice(declIdx);
+  for (const m of body.matchAll(/\|\s*'([a-zA-Z0-9_-]+)'/g)) {
+    declared.add(m[1]);
+  }
+
+  const needed = new Set();
+  for (const e of entries) {
+    const loaded = jsonByMode.get(e.mode);
+    for (const p of loaded?.jsonData?.parts || []) {
+      const dt = String(p?.diagramType || '').trim();
+      if (dt) needed.add(dt);
+    }
+  }
+
+  const missing = [...needed].filter((dt) => !declared.has(dt)).sort();
+  if (missing.length === 0) {
+    if (write && !AI_MODE) {
+      console.log(`[SYNC] ${DIAGRAM_TYPES_REL} already in sync (${declared.size} members).`);
+    }
+    return { missing: [], total: declared.size, updated: false };
+  }
+
+  if (!write) {
+    const preview = missing.slice(0, 6).join(', ') + (missing.length > 6 ? `, +${missing.length - 6} more` : '');
+    console.warn(
+      `[WARN] ${DIAGRAM_TYPES_REL} missing ${missing.length} diagramType literal(s): ${preview}. Run: npm run catalog -- --sync-registry`
+    );
+    return { missing, total: declared.size, updated: false };
+  }
+
+  const semiIdx = src.lastIndexOf(';');
+  if (semiIdx < declIdx) {
+    throw new Error(`Could not locate terminating ';' in ${DIAGRAM_TYPES_REL}`);
+  }
+  const newTotal = declared.size + missing.length;
+  const insertBlock = `\n  // Auto-synced by scripts/generate_catalogs.mjs (--sync-diagram-types)\n${missing
+    .map((lit) => `  | '${lit}'`)
+    .join('\n')}`;
+  let nextSrc = src.slice(0, semiIdx) + insertBlock + src.slice(semiIdx);
+  nextSrc = nextSrc.replace(
+    /^(\/\/@FLOW_MAP\|file=src\/assemblies\/diagram_types\.gen\.ts\|kind=AUTO_GENERATED_UNION\|members=)\d+/m,
+    `$1${newTotal}`
+  );
+  fs.writeFileSync(abs, nextSrc, 'utf8');
+  console.log(`[SYNC] ${DIAGRAM_TYPES_REL}: appended ${missing.length} diagramType literal(s) (members=${newTotal}).`);
+  return { missing, total: newTotal, updated: true };
+}
+
 function computeUnitDepHash(e, coreHash, allAssembliesHash) {
   const deps = [e.unitFile, e.dataFile];
   if (COMPOSITE_MODES.has(e.mode)) {
@@ -446,6 +505,7 @@ async function main() {
   ]);
   const spatialDataByMode = spatialRes.byMode;
   const jsonByMode = new Map(jsonLoaded.map((x) => [x.mode, x]));
+  syncOrCheckDiagramTypes(entries, jsonByMode, { write: SYNC_DIAGRAM_TYPES && !OUT_DIR_ARG });
 
   const indexRows = [
     'mode\tkind\tparts\tslug_prefix\tcode_min\tcode_max\tnext_code\tunit_file\tdata_file\tl1_file\tl2_file',

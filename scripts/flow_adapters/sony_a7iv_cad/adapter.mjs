@@ -135,10 +135,10 @@ export function createAdapter(ctx) {
     /**
      * `flow status`: <300ms toolchain + certification scorecard + dependency DAG + 21-unit health map
      */
-    async onStatus({ unit = null, refreshHealth = false } = {}) {
+    async onStatus({ unit = null, subView = null, refreshHealth = false } = {}) {
       let refreshMeta = null;
       if (refreshHealth) {
-        const ref = await refreshUnitHealthCatalog(ctx, { unit });
+        const ref = await refreshUnitHealthCatalog(ctx, { unit, subView });
         if (!ref.ok) {
           return {
             ok: false,
@@ -160,7 +160,7 @@ export function createAdapter(ctx) {
       if (refreshMeta) {
         lines.push(`REFRESH|units=${refreshMeta.refreshed}|ms=${refreshMeta.refreshMs}|file=catalog/UNIT_HEALTH.tsv`);
       }
-      lines.push(...formatCompactHealthLines(summary, { unit }));
+      lines.push(...formatCompactHealthLines(summary, { unit, subView }));
       return {
         ok: true,
         exitCode: EXIT_OK,
@@ -255,13 +255,13 @@ export function createAdapter(ctx) {
     /**
      * `flow inspect`: auto-routes to defect capsule, pose.tsv row, dx read, or semantic find
      */
-    async onInspect({ target, defect, unit, runId, agent }) {
+    async onInspect({ target, defect, unit, subView = null, runId, agent }) {
       // Defect capsule route (Phase 1 module if available)
       if (defect) {
         const capModPath = path.join(root, 'scripts/flow_adapters/sony_a7iv_cad/defect_capsule.mjs');
         if (fs.existsSync(capModPath)) {
           const { buildDefectCapsule } = await import(`file://${capModPath}`);
-          const cap = await buildDefectCapsule(ctx, { partId: target, unitId: unit, runId });
+          const cap = await buildDefectCapsule(ctx, { partId: target, unitId: unit, subView, runId });
           return { exitCode: cap.ok ? EXIT_OK : EXIT_BLOCKED, lines: cap.lines, legacyTokens: 15000 };
         }
       }
@@ -332,13 +332,13 @@ export function createAdapter(ctx) {
         const activePerm = opts.agent?.agentId ? readPermit(ctx.stateDir, opts.agent.agentId) : null;
         const canEditCatalog = opts.role === 'integrator' || (activePerm && !activePerm.corrupted && activePerm.role === 'integrator');
         if (canEditCatalog) {
-          const ref = await refreshUnitHealthCatalog(ctx, { unit: opts.unit });
+          const ref = await refreshUnitHealthCatalog(ctx, { unit: opts.unit, subView: opts.subView ?? null });
           if (ref.ok) {
             await syncTwoBooks(ctx);
-            res.lines = [...(res.lines || []), `HEALTH_SYNC|unit=${opts.unit}|ms=${ref.elapsedMs}|books=synced`];
+            res.lines = [...(res.lines || []), `HEALTH_SYNC|unit=${opts.unit}${opts.subView != null ? `|sv=${opts.subView}` : ''}|ms=${ref.elapsedMs}|books=synced`];
           }
         } else {
-          res.lines = [...(res.lines || []), `HEALTH_HINT|worker_isolated=1|integrator_sync=npm run flow -- status --refresh-health --unit=${opts.unit}`];
+          res.lines = [...(res.lines || []), `HEALTH_HINT|worker_isolated=1|integrator_sync=npm run flow -- status --refresh-health --unit=${opts.unit}${opts.subView != null ? ` --subview=${opts.subView}` : ''}`];
         }
       }
       return res;
@@ -348,7 +348,7 @@ export function createAdapter(ctx) {
      * `flow ship`: catalog + atlas + tsc + validate + build + FULL unskipped EXAM V1.1 + optional pp1.1 + bg snap
      * ALWAYS runs uncached (`FLOW_NO_CACHE=1`) and NEVER skips build or EXAM.
      */
-    async onShip({ unit, policy, fullExam, visual, artifacts, agent }) {
+    async onShip({ unit, subView = null, policy, fullExam, visual, artifacts, agent }) {
       const steps = [];
       const localTsc = path.join(root, 'node_modules/.bin/tsc');
       const runStep = (name, bin, args, timeoutMs = 600_000) => {
@@ -380,10 +380,12 @@ export function createAdapter(ctx) {
       let tlxHeader = '';
       let v11CertLine = '';
       if (fullExam) {
-        const ex = runStep('exam_full', 'node', ['scripts/exam.mjs', `--unit=${unit}`], 900_000);
+        const examArgs = ['scripts/exam.mjs', `--unit=${unit}`];
+        if (subView != null) examArgs.push(`--subview=${subView}`);
+        const ex = runStep('exam_full', 'node', examArgs, 900_000);
         const outLines = (ex.stdout || '').split('\n');
         tlxHeader = outLines.find((l) => l.startsWith('TLX11|') || l.startsWith('TLX1|')) || '';
-        v11CertLine = outLines.find((l) => l.startsWith('V11_CERT|')) || '';
+        v11CertLine = outLines.find((l) => l.startsWith('V11_CERT|') || l.startsWith('V11_SEAL|')) || '';
         const mRcpt = tlxHeader.match(/rcpt=(TLX11?-RECEIPT:[^\s|]+)/);
         if (mRcpt) domainReceipt = mRcpt[1];
         if (ex.status !== 0) {
@@ -392,7 +394,7 @@ export function createAdapter(ctx) {
             exitCode: ex.status,
             domainReceipt: 'NONE',
             lines: [
-              formatFlowHeader({ cmd: 'ship', status: `EXAM_EXIT_${ex.status}`, unit, policy }),
+              formatFlowHeader({ cmd: 'ship', status: `EXAM_EXIT_${ex.status}`, unit, ...(subView != null ? { sv: subView } : {}), policy }),
               tlxHeader,
               ...(v11CertLine ? [v11CertLine] : []),
               ...fails,
@@ -402,21 +404,26 @@ export function createAdapter(ctx) {
       }
 
       if (visual) {
-        const ppOut = path.join(agent.agentWs, `pp_ship_${unit}`);
-        runStep('pp_visual', 'node', ['scripts/pp.mjs', '--warm', '--mode=cad', `--unit=${unit}`, '--quality=high', '--ortho-pack', '--contact-sheet=3', `--out=${ppOut}`], 180_000);
+        const ppOut = path.join(agent.agentWs, `pp_ship_${unit}${subView != null ? `_sv${subView}` : ''}`);
+        const ppArgs = ['scripts/pp.mjs', '--warm', '--mode=cad', `--unit=${unit}`, '--quality=high', '--ortho-pack', '--contact-sheet=3', `--out=${ppOut}`];
+        if (subView != null) {
+          if (unit === 'original') ppArgs.push(`--original-subview=${subView}`);
+          else if (unit === 'mirai_2028') ppArgs.push(`--mirai-subview=${subView}`);
+        }
+        runStep('pp_visual', 'node', ppArgs, 180_000);
         runStep('pp_stop', 'node', ['scripts/pp.mjs', '--daemon=stop'], 30_000);
       }
 
       // Refresh single-unit health row + SSOT docs under integrator policy before snapshot
       if (policy === 'integrator' && fs.existsSync(path.join(root, 'catalog/UNIT_HEALTH.tsv'))) {
         const tH = performance.now();
-        const ref = await refreshUnitHealthCatalog(ctx, { unit });
+        const ref = await refreshUnitHealthCatalog(ctx, { unit, subView });
         if (ref.ok) await syncTwoBooks(ctx);
         steps.push({ name: 'health_sync', ok: ref.ok, exit: ref.ok ? 0 : 1, ms: Math.round(performance.now() - tH), out: '', err: '' });
       }
 
       // Off-VM snapshot via bg snap
-      const snapArgs = ['scripts/bg.mjs', 'snap', `--completed=flow ship ${unit}`, '--next=ready_for_finish', '--ai'];
+      const snapArgs = ['scripts/bg.mjs', 'snap', `--completed=flow ship ${unit}${subView != null ? ` sv${subView}` : ''}`, '--next=ready_for_finish', '--ai'];
       if (artifacts) snapArgs.push(`--artifacts=${artifacts}`);
       runStep('bg_snap', 'node', snapArgs, 60_000);
 
@@ -425,13 +432,14 @@ export function createAdapter(ctx) {
           cmd: 'ship',
           status: 'PASS',
           unit,
+          ...(subView != null ? { sv: subView } : {}),
           policy,
           tlx_rcpt: domainReceipt,
           steps: steps.map((s) => `${s.name}:${s.ms}ms`).join(','),
         }),
       ];
       if (tlxHeader) lines.push(tlxHeader);
-      return { exitCode: EXIT_OK, domainReceipt, lines, meta: { tlxHeader } };
+      return { exitCode: EXIT_OK, domainReceipt, lines, meta: { tlxHeader, subView } };
     },
 
     /**

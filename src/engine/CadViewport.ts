@@ -312,6 +312,8 @@ export class CadViewport {
         this.sensorFabVolume = Math.max(0, Math.min(5, Math.round(opts.subView))) as SensorFabVolume;
       } else if (nextMode === 'mirai_2028') {
         this.miraiSubView = Math.max(1, Math.min(8, Math.round(opts.subView)));
+      } else if (nextMode === 'original') {
+        this.originalSubView = Math.max(1, Math.round(opts.subView));
       }
     } else if (nextMode === 'lens' && this.mode !== 'lens') {
       this.lensSection = 1;
@@ -395,6 +397,8 @@ export class CadViewport {
         this.sensorFabVolume = Math.max(0, Math.min(5, Math.round(subView))) as SensorFabVolume;
       } else if (nextMode === 'mirai_2028') {
         this.miraiSubView = Math.max(1, Math.min(8, Math.round(subView)));
+      } else if (nextMode === 'original') {
+        this.originalSubView = Math.max(1, Math.round(subView));
       }
     }
     this.mode = nextMode;
@@ -448,6 +452,9 @@ export class CadViewport {
         if (nextMode === 'mirai_2028' && typeof pm.miraiSubView === 'number' && pm.miraiSubView !== activeSubView) {
           continue;
         }
+        if (nextMode === 'original' && (pm.originalSubView ?? 1) !== activeSubView) {
+          continue;
+        }
         const subsystem = (isComposite ? inferCompositeSubsystem(pm.id) : nextMode) as CadPart['subsystem'];
         const stub: CadPart = {
           id: pm.id,
@@ -463,6 +470,7 @@ export class CadViewport {
           lensSection: pm.lensSection,
           fabVolume: pm.fabVolume,
           miraiSubView: pm.miraiSubView,
+          originalSubView: pm.originalSubView,
           explanation: {
             title: pm.title,
             subtitle: pm.subtitle,
@@ -683,6 +691,10 @@ export class CadViewport {
     const changed = this.originalSubView !== clamped;
     this.originalSubView = clamped;
     if (this.mode !== 'original') return;
+    if (this.metaOnlyMode === 'original') {
+      void this.hydrateMetaOnly('original', this.quality, clamped);
+      return;
+    }
     if (!changed && !immediateCamera) {
       this.setCameraPreset('iso', false);
       return;

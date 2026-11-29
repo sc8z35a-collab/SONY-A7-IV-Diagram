@@ -22,6 +22,7 @@ import {
   RAY_PRESETS,
   discoverRegisteredUnits,
   loadSpatialScene,
+  normalizeSubView,
 } from './spatial_engine/scene_extractor.mjs';
 import {
   buildAutoMultiLayerMap,
@@ -40,11 +41,11 @@ sp — 0.001 mm Certified Automatic Spatial Map & Pre-Collision Simulation Engin
 Usage: npm run sp -- <mode> [options]
 
 Modes:
-  inspect      Unit/group summary & bounds (--unit=U [--group=G] [--list-units])
+  inspect      Unit/group summary & bounds (--unit=U [--subview=N] [--group=G] [--list-units])
   map          Auto multi-layer TRI-SAT or 0.001mm SDF zoom map (--zoom=x0..x1,y0..y1,z0..z1 --res=R [--sdf] [--html=PATH])
   pockets      0.001mm certified free-pocket search (--fit=W,H,D [--inside=ID] [--emit-ts])
   sim          Pre-collision candidate simulation (--candidates=JSON [--auto-fix] [--ray=PRESETS] [--inside=ID])
-  audit        Full exact triangle audit ([--all-tiers] [--group=G] [--explode-steps=8] [--check-floating])
+  audit        Full exact triangle audit ([--subview=N] [--all-tiers] [--group=G] [--explode-steps=8] [--check-floating])
   ray          Optical/RF sightline cone raycasting (--preset=welcome-tof,welcome-lux,welcome-rf)
   thermal-cog  Mass, volume, world CoG, tipping angles & heat-source clearances
   diff         Save snapshot (--save-snapshot=PATH) or compare (--from-snapshot=PATH)
@@ -118,14 +119,16 @@ async function main() {
     const unitId = flags.unit || 'welcome';
     const quality = flags.quality || 'ultra';
     const noCache = Boolean(flags['no-cache']);
+    const subView = flags.subview !== undefined ? normalizeSubView(flags.subview, unitId) : null;
+    const svSuffix = subView !== null ? ` sv=${subView}` : '';
 
     if (mode === 'bench') {
-      const sCold = await loadSpatialScene(unitId, { quality, noCache: true });
-      const sWarm = await loadSpatialScene(unitId, { quality, noCache: false });
+      const sCold = await loadSpatialScene(unitId, { quality, noCache: true, subView });
+      const sWarm = await loadSpatialScene(unitId, { quality, noCache: false, subView });
       const aRes = runUnitAudit(sWarm, { group: flags.group || null });
       const out = {
         verdict: 'PASS',
-        unitId, quality,
+        unitId, quality, subView,
         parts: sWarm.parts.length,
         meshes: sWarm.meshes.length,
         tris: sWarm.totalTris,
@@ -136,7 +139,7 @@ async function main() {
       if (flags.json) outJson(out);
       else {
         console.log(
-          `[sp bench] unit=${unitId} (${quality}) | parts=${out.parts} meshes=${out.meshes} tris=${out.tris.toLocaleString()} | cold=${out.coldMs}ms warm=${out.warmMs}ms audit=${out.auditMs}ms`
+          `[sp bench] unit=${unitId}${svSuffix} (${quality}) | parts=${out.parts} meshes=${out.meshes} tris=${out.tris.toLocaleString()} | cold=${out.coldMs}ms warm=${out.warmMs}ms audit=${out.auditMs}ms`
         );
       }
       process.exit(SP_EXIT_PASS);
@@ -146,7 +149,7 @@ async function main() {
       const tiers = ['standard_lite', 'standard', 'high', 'ultra'];
       const results = [];
       for (const q of tiers) {
-        const sc = await loadSpatialScene(unitId, { quality: q, noCache });
+        const sc = await loadSpatialScene(unitId, { quality: q, noCache, subView });
         results.push(
           runUnitAudit(sc, {
             group: flags.group || null,
@@ -157,12 +160,12 @@ async function main() {
       }
       const allPass = results.every((r) => r.exitCode === SP_EXIT_PASS);
       if (flags.json) {
-        outJson({ verdict: allPass ? 'PASS' : 'FAIL', unitId, tiers: results });
+        outJson({ verdict: allPass ? 'PASS' : 'FAIL', unitId, subView, tiers: results });
       } else {
-        console.log(`[sp audit --all-tiers] unit=${unitId} | VERDICT=${allPass ? 'PASS' : 'FAIL'}`);
+        console.log(`[sp audit --all-tiers] unit=${unitId}${svSuffix} | VERDICT=${allPass ? 'PASS' : 'FAIL'}`);
         for (const r of results) {
           console.log(
-            `[sp audit] VERDICT=${r.verdict} (exit=${r.exitCode}) | unit=${r.unitId} (${r.quality}) | parts=${r.partCount} tris=${r.triCount.toLocaleString()} | precision=${r.precisionMm}mm | collisions=${r.collisions.length} | smtSeat=${r.smtSeatingCount} | nearMiss=${r.nearMissTotal} | kiss=${r.kissingCount} | floating=${r.floating.length} | explodeHits=${r.explodeCollisions.length} | ${r.elapsedMs}ms`
+            `[sp audit] VERDICT=${r.verdict} (exit=${r.exitCode}) | unit=${r.unitId}${svSuffix} (${r.quality}) | parts=${r.partCount} tris=${r.triCount.toLocaleString()} | precision=${r.precisionMm}mm | collisions=${r.collisions.length} | smtSeat=${r.smtSeatingCount} | nearMiss=${r.nearMissTotal} | kiss=${r.kissingCount} | floating=${r.floating.length} | explodeHits=${r.explodeCollisions.length} | ${r.elapsedMs}ms`
           );
           if (!flags.ai) {
             for (const c of r.collisions.slice(0, 12)) console.log(`  COL: ${c.partA} <-> ${c.partB} pen=${c.penMm}mm at=${JSON.stringify(c.centroidLocal)}`);
@@ -173,7 +176,7 @@ async function main() {
       process.exit(allPass ? SP_EXIT_PASS : SP_EXIT_FAIL);
     }
 
-    const scene = await loadSpatialScene(unitId, { quality, noCache });
+    const scene = await loadSpatialScene(unitId, { quality, noCache, subView });
 
     if (mode === 'inspect') {
       const groups = {};
@@ -182,9 +185,9 @@ async function main() {
         groups[p.groupKey].count++;
       }
       if (flags.json) {
-        outJson({ unitId, quality, parts: scene.parts.length, meshes: scene.meshes.length, tris: scene.totalTris, groups, loadMs: scene.loadMs });
+        outJson({ unitId, quality, subView, parts: scene.parts.length, meshes: scene.meshes.length, tris: scene.totalTris, groups, loadMs: scene.loadMs });
       } else {
-        console.log(`[sp inspect] unit=${unitId} (${quality}) | parts=${scene.parts.length} meshes=${scene.meshes.length} tris=${scene.totalTris.toLocaleString()} | load=${scene.loadMs}ms (${scene.fromCache ? 'CACHE' : 'COLD'})`);
+        console.log(`[sp inspect] unit=${unitId}${svSuffix} (${quality}) | parts=${scene.parts.length} meshes=${scene.meshes.length} tris=${scene.totalTris.toLocaleString()} | load=${scene.loadMs}ms (${scene.fromCache ? 'CACHE' : 'COLD'})`);
         for (const [gk, g] of Object.entries(groups)) {
           console.log(`  group=${gk.padEnd(18)} parts=${g.count} origin=${JSON.stringify(g.origin)}`);
         }

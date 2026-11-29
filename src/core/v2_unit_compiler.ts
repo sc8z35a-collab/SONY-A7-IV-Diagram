@@ -2374,6 +2374,7 @@ export class CompiledV2Unit implements OptimizedUnit {
         lensSection: meta.lensSection,
         fabVolume: meta.fabVolume,
         miraiSubView: meta.miraiSubView,
+        originalSubView: meta.originalSubView,
         ibisMovable: rp.ibisMovable,
         ultrasonicElement: rp.ultrasonicElement,
       };

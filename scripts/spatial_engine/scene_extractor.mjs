@@ -107,6 +107,7 @@ export const RAY_PRESETS = Object.freeze({
   'riimos-cam-front': {
     name: 'RIIMOS E1 Front 120Hz OV7720/7725 75° Sightline Cone',
     unitId: 'original',
+    subView: 1,
     origin: [0, 167.0, 69.6],
     dir: [0, 0, 1],
     fovDeg: 75,
@@ -117,6 +118,7 @@ export const RAY_PRESETS = Object.freeze({
   'riimos-cam-rear': {
     name: 'RIIMOS E1 Rear 120Hz OV7720/7725 75° Sightline Cone',
     unitId: 'original',
+    subView: 1,
     origin: [0, 167.0, -69.6],
     dir: [0, 0, -1],
     fovDeg: 75,
@@ -127,6 +129,7 @@ export const RAY_PRESETS = Object.freeze({
   'riimos-cam-top360': {
     name: 'RIIMOS E1 Top 360° Fisheye Surveillance Dome 120° Zenith Cone',
     unitId: 'original',
+    subView: 1,
     origin: [-4.0, 260.2, 42.0],
     dir: [0, 1, 0],
     fovDeg: 120,
@@ -135,6 +138,71 @@ export const RAY_PRESETS = Object.freeze({
     ignoreSubstrings: ['cam-top'],
   },
 });
+
+export function normalizeSubView(subView, unitId = null) {
+  if (subView === undefined || subView === null || subView === '' || subView === false) return null;
+  const n = Number(subView);
+  if (!Number.isFinite(n)) return null;
+  const i = Math.trunc(n);
+  const minVal = unitId === 'sensor_fab' ? 0 : 1;
+  return i >= minVal ? i : null;
+}
+
+export function resolveCertKey(unitId, subView = null) {
+  const sv = normalizeSubView(subView, unitId);
+  if (sv !== null && sv > 1) return `${unitId}_sv${sv}`;
+  return unitId;
+}
+
+export function isPartMatchingSubView(unitId, jm = {}, rp = {}, subView = null, unitInstance = null) {
+  const sv = normalizeSubView(subView, unitId);
+  if (sv === null) return true;
+  if (unitInstance && typeof unitInstance.isPartInSubView === 'function') {
+    const merged = { ...(rp || {}) };
+    for (const [k, v] of Object.entries(jm || {})) {
+      if (v !== undefined) merged[k] = v;
+    }
+    return Boolean(unitInstance.isPartInSubView(merged, sv));
+  }
+  if (unitId === 'original') return Number(jm?.originalSubView ?? rp?.originalSubView ?? 1) === sv;
+  if (unitId === 'mirai_2028') return Number(jm?.miraiSubView ?? rp?.miraiSubView ?? 1) === sv;
+  if (unitId === 'lens') return Number(jm?.lensSection ?? rp?.lensSection ?? 1) === sv;
+  if (unitId === 'sensor_fab') return Number(jm?.fabVolume ?? rp?.fabVolume ?? 0) === sv;
+  return true;
+}
+
+const SUBVIEW_FIELD_BY_UNIT = Object.freeze({
+  original: { field: 'originalSubView', defaultVal: 1 },
+  mirai_2028: { field: 'miraiSubView', defaultVal: 1 },
+  lens: { field: 'lensSection', defaultVal: 1 },
+  sensor_fab: { field: 'fabVolume', defaultVal: 0 },
+});
+
+export function discoverUnitSubViews(repoRoot = ROOT, unitId = 'original') {
+  const spec = SUBVIEW_FIELD_BY_UNIT[unitId];
+  if (!spec) return [];
+  const dataFile = unitId === 'mishoe' ? 'mi_shoe.json' : `${unitId}.json`;
+  const jsonPath = path.join(repoRoot, 'src/data', dataFile);
+  if (!fs.existsSync(jsonPath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    const counts = new Map();
+    for (const p of parsed.parts || []) {
+      const sv = Number(p?.[spec.field] ?? spec.defaultVal);
+      if (!Number.isFinite(sv)) continue;
+      counts.set(sv, (counts.get(sv) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([subView, count]) => ({
+        subView,
+        count,
+        certKey: resolveCertKey(unitId, subView),
+      }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Parse src/units/registry.ts dynamically so every newly added unit (e.g. mirai_2028) is discovered automatically.
@@ -202,9 +270,9 @@ function createMaterialProxy() {
 /**
  * Compute recursive source hash of relevant files for SPB3 cache invalidation.
  */
-function computeUnitSourceHash(unitInfo, quality) {
+function computeUnitSourceHash(unitInfo, quality, subView = null) {
   const hash = crypto.createHash('sha256');
-  hash.update(`${CACHE_MAGIC}|${unitInfo.unitId}|${quality}|`);
+  hash.update(`${CACHE_MAGIC}|${unitInfo.unitId}|${quality}|sv=${subView ?? 'all'}|`);
   const candidates = [
     unitInfo.unitModulePath,
     unitInfo.jsonPath,
@@ -259,6 +327,7 @@ function writeSpb3Cache(cachePath, sceneData) {
   const headerObj = {
     unitId: sceneData.unitId,
     quality: sceneData.quality,
+    subView: sceneData.subView ?? null,
     groupOrigins: sceneData.groupOrigins,
     parts: metaParts,
     meshes: metaMeshes,
@@ -378,6 +447,7 @@ function loadPoseTsvMap(unitId) {
 export async function loadSpatialScene(unitId, opts = {}) {
   const quality = opts.quality || 'ultra';
   const useCache = opts.noCache ? false : true;
+  const subView = normalizeSubView(opts.subView, unitId);
   const t0 = performance.now();
 
   const units = discoverRegisteredUnits(ROOT);
@@ -387,11 +457,13 @@ export async function loadSpatialScene(unitId, opts = {}) {
   }
 
   const poseLoaded = loadPoseTsvMap(unitId);
-  const hash = `${computeUnitSourceHash(unitInfo, quality)}_${poseLoaded.hash}`;
-  const cachePath = path.join(CACHE_DIR, `${unitId}_${quality}_${hash}.spbin`);
+  const hash = `${computeUnitSourceHash(unitInfo, quality, subView)}_${poseLoaded.hash}`;
+  const svTag = subView !== null ? `sv${subView}` : 'svall';
+  const cachePath = path.join(CACHE_DIR, `${unitId}_${quality}_${svTag}_${hash}.spbin`);
   if (useCache) {
     const cached = readSpb3Cache(cachePath);
     if (cached) {
+      cached.subView = cached.subView ?? subView;
       cached.loadMs = Number((performance.now() - t0).toFixed(1));
       return cached;
     }
@@ -414,6 +486,9 @@ export async function loadSpatialScene(unitId, opts = {}) {
           export class CompiledV2Unit {
             constructor(cfg) { this.cfg = cfg; }
             __spBuildRaw(mats, quality, ctx) { return this.cfg.buildRaw(mats, quality, ctx); }
+            isPartInSubView(meta, sv) {
+              return typeof this.cfg.isPartInSubView === 'function' ? this.cfg.isPartInSubView(meta, sv) : true;
+            }
           }
         `,
         loader: 'js',
@@ -469,8 +544,10 @@ export async function loadSpatialScene(unitId, opts = {}) {
 
   setActiveBuildQuality(quality);
   let rawBuilt;
+  let unitInstance = null;
   try {
     const unit = createUnit();
+    unitInstance = unit;
     if (typeof unit.__spBuildRaw === 'function') {
       rawBuilt = await unit.__spBuildRaw(createMaterialProxy(), quality, {
         clippingPlanes: [],
@@ -556,7 +633,10 @@ export async function loadSpatialScene(unitId, opts = {}) {
     setActiveBuildQuality(null);
   }
 
-  const rawParts = rawBuilt.parts || [];
+  const allRawParts = rawBuilt.parts || [];
+  const rawParts = subView !== null
+    ? allRawParts.filter((rp) => isPartMatchingSubView(unitId, metaById.get(rp.id) || {}, rp, subView, unitInstance))
+    : allRawParts;
   const meshes = [];
   const parts = [];
   const groupOriginAcc = new Map();
@@ -691,6 +771,7 @@ export async function loadSpatialScene(unitId, opts = {}) {
   const sceneData = {
     unitId,
     quality,
+    subView,
     groupOrigins,
     parts,
     meshes,

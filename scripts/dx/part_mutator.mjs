@@ -102,6 +102,7 @@ export function compilePartDsl(dslText) {
       ...(cur.lensSection !== undefined ? { lensSection: cur.lensSection } : {}),
       ...(cur.fabVolume !== undefined ? { fabVolume: cur.fabVolume } : {}),
       ...(cur.miraiSubView !== undefined ? { miraiSubView: cur.miraiSubView } : {}),
+      ...(cur.originalSubView !== undefined ? { originalSubView: cur.originalSubView } : {}),
       title: cur.title || '',
       subtitle: cur.subtitle || '',
       category: cur.category || defaults.category || '',
@@ -194,6 +195,9 @@ export function compilePartDsl(dslText) {
         break;
       case 'miraisubview':
         target.miraiSubView = Number(val);
+        break;
+      case 'originalsubview':
+        target.originalSubView = Number(val);
         break;
       case 'diag':
       case 'diagram':

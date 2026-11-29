@@ -17,7 +17,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { discoverRegisteredUnits } from './spatial_engine/scene_extractor.mjs';
+import {
+  discoverRegisteredUnits,
+  discoverUnitSubViews,
+  normalizeSubView,
+  resolveCertKey,
+} from './spatial_engine/scene_extractor.mjs';
 import { CROSS_SOLVER_LOCKS, ENGINES, PILLARS, TEST_REGISTRY } from './exam/test_registry.mjs';
 import { compileUnitIr, compilePlaygroundIr } from './exam/ir_compiler.mjs';
 import { runEngineDag } from './exam/scheduler.mjs';
@@ -76,8 +81,8 @@ function parseArgs(argv) {
 function cmdHelp() {
   process.stdout.write(
     `TLX11_HELP|cmd=node scripts/exam.mjs|pillars=${PILLARS.length}|engines=${ENGINES.length}|tests=${TEST_REGISTRY.length}|locks=${CROSS_SOLVER_LOCKS.length}|solvers=48\n` +
-    `USAGE|node scripts/exam.mjs --unit=<id> [--only=EX01,EX37] [--pillar=P11] [--resume=<runId>] [--max-fails=120] [--progress]\n` +
-    `USAGE|node scripts/exam.mjs --all-units | --playground=<file.tlx11.json> | setup | selftest | cert-status | cert-verify --unit=<id> | query <runId> | list\n` +
+    `USAGE|node scripts/exam.mjs --unit=<id> [--subview=<N>] [--only=EX01,EX37] [--pillar=P11] [--resume=<runId>] [--max-fails=120] [--progress]\n` +
+    `USAGE|node scripts/exam.mjs --all-units | --playground=<file.tlx11.json> | setup | selftest | cert-status | cert-verify --unit=<id> [--subview=<N>] | query <runId> | list\n` +
     `EXIT|0=PASS_RECEIPT_V11CERT|1=ERR|2=FAIL|3=WARN|4=INVARIANT_MISMATCH|5=SOLVER_MISSING\n`
   );
 }
@@ -248,48 +253,61 @@ async function main() {
 
   if (sub === 'cert-status') {
     const units = discoverRegisteredUnits(REPO_ROOT);
+    const certTargets = [];
+    for (const u of units) {
+      if (u.unitId === 'original') {
+        const svs = discoverUnitSubViews(REPO_ROOT, 'original');
+        if (svs.length > 1) {
+          for (const sv of svs) certTargets.push({ unitId: u.unitId, subView: sv.subView, certKey: sv.certKey });
+          continue;
+        }
+      }
+      certTargets.push({ unitId: u.unitId, subView: null, certKey: u.unitId });
+    }
     let certCount = 0;
     const rows = [];
-    for (const u of units) {
-      const cp = path.join(CERT_DIR, `${u.unitId}.v1_1.cert.json`);
+    for (const t of certTargets) {
+      const cp = path.join(CERT_DIR, `${t.certKey}.v1_1.cert.json`);
       if (fs.existsSync(cp)) {
         try {
           const c = JSON.parse(fs.readFileSync(cp, 'utf8'));
           const chk = verifyV11CertificateAgainstScene(c, null, { checkKernel: true });
           if (chk.valid && c.status === 'CERTIFIED') {
             certCount++;
-            rows.push(`CERT|u=${u.unitId}|status=CERTIFIED|cert=${c.certId}|at=${c.issuedAt}`);
+            rows.push(`CERT|u=${t.certKey}|status=CERTIFIED|cert=${c.certId}|at=${c.issuedAt}`);
           } else {
-            rows.push(`CERT|u=${u.unitId}|status=${chk.status}|reason=${chk.reason}`);
+            rows.push(`CERT|u=${t.certKey}|status=${chk.status}|reason=${chk.reason}`);
           }
         } catch {
-          rows.push(`CERT|u=${u.unitId}|status=REVOKED_CORRUPT`);
+          rows.push(`CERT|u=${t.certKey}|status=REVOKED_CORRUPT`);
         }
       } else {
-        rows.push(`CERT|u=${u.unitId}|status=UNVERIFIED`);
+        rows.push(`CERT|u=${t.certKey}|status=UNVERIFIED`);
       }
     }
-    process.stdout.write(`TLX11_CERT_STATUS|certified=${certCount}/${units.length}\n${rows.join('\n')}\n`);
+    process.stdout.write(`TLX11_CERT_STATUS|certified=${certCount}/${certTargets.length}\n${rows.join('\n')}\n`);
     process.exit(EXIT_PASS);
   }
 
   if (sub === 'cert-verify') {
     const unitId = flags.unit || pos[1] || 'welcome';
-    const cp = path.join(CERT_DIR, `${unitId}.v1_1.cert.json`);
+    const subView = flags.subview !== undefined ? normalizeSubView(flags.subview, unitId) : null;
+    const certKey = resolveCertKey(unitId, subView);
+    const cp = path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
     if (!fs.existsSync(cp)) {
-      process.stdout.write(`V11_CERT_VERIFY|u=${unitId}|status=UNVERIFIED|valid=0\n`);
+      process.stdout.write(`V11_CERT_VERIFY|u=${certKey}|status=UNVERIFIED|valid=0\n`);
       process.exit(EXIT_PASS);
     }
     const cert = JSON.parse(fs.readFileSync(cp, 'utf8'));
-    const runDir = path.join(TLX_RUNS_BASE, `cert_verify_${unitId}_${Date.now()}`);
-    const ir = await compileUnitIr(unitId, { runDir, allTiers: true });
+    const runDir = path.join(TLX_RUNS_BASE, `cert_verify_${certKey}_${Date.now()}`);
+    const ir = await compileUnitIr(unitId, { runDir, allTiers: true, subView });
     const chk = verifyV11CertificateAgainstScene(cert, ir, { checkKernel: true });
     if (!chk.valid) {
-      revokeUnitCertificate(unitId, chk.reason);
-      process.stdout.write(`V11_CERT_VERIFY|u=${unitId}|status=${chk.status}|valid=0|revoked=1|reason=${chk.reason}\n`);
+      revokeUnitCertificate(certKey, chk.reason);
+      process.stdout.write(`V11_CERT_VERIFY|u=${certKey}|status=${chk.status}|valid=0|revoked=1|reason=${chk.reason}\n`);
       process.exit(2);
     }
-    process.stdout.write(`V11_CERT_VERIFY|u=${unitId}|status=CERTIFIED|valid=1|cert=${cert.certId}\n`);
+    process.stdout.write(`V11_CERT_VERIFY|u=${certKey}|status=CERTIFIED|valid=1|cert=${cert.certId}\n`);
     process.exit(EXIT_PASS);
   }
 
@@ -332,20 +350,27 @@ async function main() {
     const units = discoverRegisteredUnits(REPO_ROOT);
     let worstExit = 0;
     for (const u of units) {
-      const runId = `${u.unitId}_${Date.now()}`;
-      const runDir = path.join(TLX_RUNS_BASE, runId);
-      const ir = await compileUnitIr(u.unitId, { runDir, allTiers: true });
-      const rep = await runSingleTarget({ ir, flags, runId, runDir, envCheck });
-      if (rep.exitCode > worstExit) worstExit = rep.exitCode;
+      const svList = u.unitId === 'original' ? discoverUnitSubViews(REPO_ROOT, 'original') : [];
+      const subViews = svList.length > 1 ? svList.map((s) => s.subView) : [null];
+      for (const sv of subViews) {
+        const key = resolveCertKey(u.unitId, sv);
+        const runId = `${key}_${Date.now()}`;
+        const runDir = path.join(TLX_RUNS_BASE, runId);
+        const ir = await compileUnitIr(u.unitId, { runDir, allTiers: true, subView: sv });
+        const rep = await runSingleTarget({ ir, flags, runId, runDir, envCheck });
+        if (rep.exitCode > worstExit) worstExit = rep.exitCode;
+      }
     }
     regenerateCertificatesTs(REPO_ROOT);
     process.exit(worstExit);
   }
 
   const unitId = flags.unit || 'welcome';
-  const runId = flags.resume || `${unitId}_${Date.now()}`;
+  const subView = flags.subview !== undefined ? normalizeSubView(flags.subview, unitId) : null;
+  const certKey = resolveCertKey(unitId, subView);
+  const runId = flags.resume || `${certKey}_${Date.now()}`;
   const runDir = path.join(TLX_RUNS_BASE, runId);
-  const ir = await compileUnitIr(unitId, { runDir, allTiers: true, noCache: Boolean(flags['no-cache']) });
+  const ir = await compileUnitIr(unitId, { runDir, allTiers: true, noCache: Boolean(flags['no-cache']), subView });
   const rep = await runSingleTarget({ ir, flags, runId, runDir, envCheck });
   process.exit(rep.exitCode);
 }

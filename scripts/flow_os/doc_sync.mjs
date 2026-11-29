@@ -124,7 +124,8 @@ export async function collectLiveDocMetrics(repoRoot) {
         }
       }
       let livePoseRows = 0;
-      const poseAbs = path.join(repoRoot, 'src/units', `${unitId}.pose.tsv`);
+      const baseUnit = unitId.replace(/_sv\d+$/, '');
+      const poseAbs = path.join(repoRoot, 'src/units', `${baseUnit}.pose.tsv`);
       if (fs.existsSync(poseAbs)) {
         livePoseRows = fs.readFileSync(poseAbs, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#')).length;
       }
@@ -168,6 +169,68 @@ export async function collectLiveDocMetrics(repoRoot) {
     };
   }
 
+  // 6. Live sub-view ranges & part counts directly from src/data/*.json (prevents G5 miraiSubView=1..5 drift forever!)
+  const subViewSpecs = [
+    { mode: 'lens', dataRel: 'src/data/lens.json', field: 'lensSection', defaultVal: 1, prefix: 's', note: '', certRule: '`lens` (single cert)' },
+    { mode: 'sensor_fab', dataRel: 'src/data/sensor_fab.json', field: 'fabVolume', defaultVal: 0, prefix: 'v', note: '', certRule: '`EXCL` (non-EXAM)' },
+    { mode: 'mirai_2028', dataRel: 'src/data/mirai_2028.json', field: 'miraiSubView', defaultVal: 1, prefix: 'sv', note: ' (`beginner|expert`)', certRule: '`EXCL` (non-EXAM)' },
+    { mode: 'original', dataRel: 'src/data/original.json', field: 'originalSubView', defaultVal: 1, prefix: 'sv', note: '', certRule: '`sv1` -> `original`, `sv2+` -> `original_sv<N>`' },
+  ];
+  const subViews = [];
+  for (const sp of subViewSpecs) {
+    const abs = path.join(repoRoot, sp.dataRel);
+    if (!fs.existsSync(abs)) continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(abs, 'utf8'));
+      const counts = new Map();
+      for (const p of parsed.parts || []) {
+        const v = Number(p?.[sp.field] ?? sp.defaultVal);
+        if (!Number.isFinite(v)) continue;
+        counts.set(v, (counts.get(v) || 0) + 1);
+      }
+      const sorted = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+      if (sorted.length === 0) continue;
+      const total = sorted.reduce((s, [, c]) => s + c, 0);
+      const minId = sorted[0][0];
+      const maxId = sorted[sorted.length - 1][0];
+      subViews.push({
+        mode: sp.mode,
+        field: sp.field,
+        range: minId === maxId ? `${minId}` : `${minId}..${maxId}`,
+        total,
+        breakdown: sorted.map(([id, c]) => `${sp.prefix}${id}:${c}p`).join(', '),
+        note: sp.note,
+        certRule: sp.certRule,
+      });
+    } catch {
+      // ignore malformed json
+    }
+  }
+
+  // 7. Live security attack oracle count from security_selftest.mjs
+  let secAttackCount = 49;
+  const secStPath = path.join(repoRoot, 'scripts/flow_os/security_selftest.mjs');
+  if (fs.existsSync(secStPath)) {
+    const secSrc = fs.readFileSync(secStPath, 'utf8');
+    const atkIds = new Set([...secSrc.matchAll(/check\(\s*'(ATK\d+)'/g)].map((x) => x[1]));
+    if (atkIds.size > 0) secAttackCount = atkIds.size;
+  }
+
+  // 8. Live .flowrc.json policy snapshot (eliminates any need for agents to open .flowrc.json!)
+  const flowrc = {
+    maxEnvTokens: Number(rc.books?.maxEnvTokens ?? 12000),
+    maxDomainTokens: Number(rc.books?.maxDomainTokens ?? 28000),
+    maxTotalTokens: Number(rc.books?.maxTotalTokens ?? 40000),
+    workerProtectedPaths: rc.policies?.worker?.protectedPaths || [],
+    workerChecks: rc.policies?.worker?.checks || [],
+    integratorChecks: rc.policies?.integrator?.checks || [],
+    healLimits: rc.security?.healLimits || { maxShiftMm: 3.0, maxChassisShiftMm: 0.6, maxVolumeDeltaPct: 5.0, forbidPartDeletion: true },
+    leaseTtlSec: Number(rc.parallel?.leaseTtlSec ?? 1800),
+    wsBaseDir: rc.parallel?.wsBaseDir || '/tmp/flow_ws',
+    leaseNamespace: rc.parallel?.leaseNamespace || 'refs/bg-vault/leases',
+    forbidRootGlobs: rc.security?.forbidRootGlobs || [],
+  };
+
   return {
     osVersion: rc.osVersion || FLOW_OS_VERSION,
     pkgVersion: pkg.version || '1.0.0',
@@ -182,12 +245,38 @@ export async function collectLiveDocMetrics(repoRoot) {
     plyaSolvers,
     builtinAutoCount,
     unitHealth,
+    subViews,
+    secAttackCount,
+    flowrc,
   };
 }
 
 export function renderAutoBlocks(m) {
   const blocks = {};
-  blocks.ENV_HEADER = `FLOW-V1.1-OS ${m.osVersion} | modes=${m.units.modesTotal}(${m.units.indivCnt}+${m.units.compCnt}) | parts=${m.units.uniqueParts}/${m.units.totalEntries} | EXAM=${m.exam ? `${m.exam.pillarCount}p/${m.exam.engineCount}e/${m.exam.testCount}t/${m.exam.solverCount}sv/${m.exam.lockCount}x` : 'N/A'} | PLYA=${m.plyaSolvers}s | AUTO=${m.builtinAutoCount}`;
+  blocks.ENV_HEADER = `FLOW-V1.1-OS ${m.osVersion} | modes=${m.units.modesTotal}(${m.units.indivCnt}+${m.units.compCnt}) | parts=${m.units.uniqueParts}/${m.units.totalEntries} | EXAM=${m.exam ? `${m.exam.pillarCount}p/${m.exam.engineCount}e/${m.exam.testCount}t/${m.exam.solverCount}sv/${m.exam.lockCount}x` : 'N/A'} | PLYA=${m.plyaSolvers}s | AUTO=${m.builtinAutoCount} | SEC=13L/${m.secAttackCount}a`;
+
+  if (m.flowrc) {
+    const f = m.flowrc;
+    const hl = f.healLimits;
+    blocks.FLOWRC_POLICY_SNAPSHOT = [
+      `- **2-Book Token Budgets** (\`.flowrc.json\`): \`AGENTS.md <= ${f.maxEnvTokens.toLocaleString('en-US')}\` tok | \`README.md <= ${f.maxDomainTokens.toLocaleString('en-US')}\` tok | **Combined \`<= ${f.maxTotalTokens.toLocaleString('en-US')}\` tok** (\`EXTRA_MANUALS=0\`, strict SSOT \`@FLOW_AUTO\` drift gate \`EXIT 2\`).`,
+      `- **\`policies.worker.protectedPaths\`** (${f.workerProtectedPaths.length} globs): ${f.workerProtectedPaths.map((p) => `\`${p}\``).join(', ')}.`,
+      `- **Policy Gate Checks**: \`worker\`=[${f.workerChecks.map((c) => `\`${c}\``).join(', ')}] | \`integrator\`=[${f.integratorChecks.map((c) => `\`${c}\``).join(', ')}].`,
+      `- **\`SEC-08\` Heal & Anti-Cheat Limits**: \`maxShiftMm=${hl.maxShiftMm}mm\`, \`maxChassisShiftMm=${hl.maxChassisShiftMm}mm\`, \`maxVolumeDeltaPct=${hl.maxVolumeDeltaPct}%\`, \`forbidPartDeletion=${hl.forbidPartDeletion}\`.`,
+      `- **Parallel Leases & Root Hygiene**: \`leaseTtlSec=${f.leaseTtlSec}s\`, \`wsBaseDir=${f.wsBaseDir}\`, \`leaseNamespace=${f.leaseNamespace}\` | \`forbidRootGlobs\`: ${f.forbidRootGlobs.map((g) => `\`${g}\``).join(', ')}.`,
+    ].join('\n');
+  }
+
+  if (Array.isArray(m.subViews) && m.subViews.length > 0) {
+    const header = [
+      '| Mode | Sub-View Field | Live Range | Total Parts | Per-SubView Breakdown | EXAM `V1.1証明` Keying |',
+      '|---|---|---|---:|---|---|',
+    ];
+    const rows = m.subViews.map(
+      (sv) => `| \`${sv.mode}\` | \`${sv.field}\` | \`${sv.range}\`${sv.note} | ${sv.total} | \`${sv.breakdown}\` | ${sv.certRule} |`
+    );
+    blocks.SUBVIEW_REGISTRY = [...header, ...rows].join('\n');
+  }
 
   if (m.exam) {
     const pLine = m.exam.pillars.map((p) => `${p.id}:${p.tests}t(${p.engines}e)`).join(' ');
@@ -211,7 +300,7 @@ export function renderAutoBlocks(m) {
     const topStr = h.topClashes.length > 0 ? h.topClashes.join(', ') : 'none';
     blocks.UNIT_HEALTH_SUMMARY = [
       `- Live Health Baseline (SSOT \`catalog/UNIT_HEALTH.tsv\` + \`verification/certificates/\` + \`src/units/*.pose.tsv\`): **Certified=\`${h.certifiedCnt}/${h.examTotal}\`** | **Full-Clean (0 clash & 0 EX02 >0.08mm gap)=\`${h.cleanUnits.length}/${h.examTotal}\`** (\`${cleanStr}\`) | **0-Clash/Explode=\`${h.clashZeroUnits.length}/${h.examTotal}\`** (\`${clash0Str}\`) | **Pose=\`${h.poseRowsTotal}\` rows (${h.poseUnits}u)**.`,
-      `- Spatial Totals (\`sp ultra\` + \`explode-8\` + \`EX02 0.08mm BFS\`): \`clash=${h.totalClash}\`, \`ex02_gap08=${h.totalGap08}\`, \`sp_float4=${h.totalFloat}\`, \`smt=${h.totalSmt}\`, \`explode=${h.totalExplode}\` | Top clash: \`${topStr}\` | Instant read (<150ms): \`npm run flow -- status --raw\`.`,
+      `- Spatial Totals (\`sp ultra\` + \`explode-8\` + \`EX02 0.08mm BFS\`): \`clash=${h.totalClash}\`, \`ex02_gap08=${h.totalGap08}\`, \`sp_float4=${h.totalFloat}\`, \`smt=${h.totalSmt}\`, \`explode=${h.totalExplode}\` | Top clash: \`${topStr}\` | Instant read (<200ms): \`npm run flow -- status --raw\`.`,
     ].join('\n');
   }
 

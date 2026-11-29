@@ -242,13 +242,69 @@ function serializeHealthTsv(rows) {
   return [header, ...body, footer].join('\n') + '\n';
 }
 
+function parseCertKeyBase(unitKey) {
+  const m = String(unitKey || '').match(/^(.+)_sv(\d+)$/);
+  if (!m) return { baseUnit: String(unitKey || ''), subView: null };
+  return { baseUnit: m[1], subView: Number(m[2]) };
+}
+
+function resolveUnitCertKey(unitId, subView = null) {
+  const sv = subView !== undefined && subView !== null && Number.isFinite(Number(subView)) ? Math.trunc(Number(subView)) : null;
+  if (sv !== null && sv > 1) return `${unitId}_sv${sv}`;
+  return unitId;
+}
+
+const FAST_SUBVIEW_SPECS = Object.freeze({
+  original: { dataRel: 'src/data/original.json', field: 'originalSubView', defaultVal: 1 },
+  mirai_2028: { dataRel: 'src/data/mirai_2028.json', field: 'miraiSubView', defaultVal: 1 },
+  lens: { dataRel: 'src/data/lens.json', field: 'lensSection', defaultVal: 1 },
+  sensor_fab: { dataRel: 'src/data/sensor_fab.json', field: 'fabVolume', defaultVal: 0 },
+});
+
+/**
+ * Fast (<2ms, zero Three.js import) sub-view discovery directly from `src/data/<U>.json`.
+ */
+export function discoverSubViewsFast(repoRoot, unitId) {
+  const spec = FAST_SUBVIEW_SPECS[unitId];
+  if (!spec) return [];
+  const abs = path.join(repoRoot, spec.dataRel);
+  if (!fs.existsSync(abs)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(abs, 'utf8'));
+    const counts = new Map();
+    for (const p of parsed.parts || []) {
+      const sv = Number(p?.[spec.field] ?? spec.defaultVal);
+      if (!Number.isFinite(sv)) continue;
+      counts.set(sv, (counts.get(sv) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([subView, count]) => ({
+        subView,
+        count,
+        certKey: resolveUnitCertKey(unitId, subView),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function formatSubViewSummaryLine(repoRoot) {
+  const mirai = discoverSubViewsFast(repoRoot, 'mirai_2028');
+  const orig = discoverSubViewsFast(repoRoot, 'original');
+  const miraiTotal = mirai.reduce((s, x) => s + x.count, 0);
+  const miraiSpan = mirai.length > 0 ? `${mirai[0].subView}..${mirai[mirai.length - 1].subView}(${miraiTotal}p)` : 'none';
+  const origStr = orig.length > 0 ? orig.map((x) => `sv${x.subView}:${x.count}p`).join(',') : 'none';
+  return `SUBVIEWS|mirai=${miraiSpan}|orig=${origStr}`;
+}
+
 /**
  * Recompute spatial health metrics for either a single unit (`opts.unit`) or ALL 23 modes,
  * then atomically persist `catalog/UNIT_HEALTH.tsv`.
  * Note: Uses SPB3 cache (`noCache: false`, which already keys on transitive source + `pose.tsv` hash)
  * so single-unit updates finish in seconds and full refreshes stay fast.
  */
-export async function refreshUnitHealthCatalog(ctx, { unit = null, noCache = false } = {}) {
+export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = null, noCache = false } = {}) {
   const t0 = performance.now();
   const root = ctx.repoRoot;
   const { rows: idxRows, byUnit: idxMap } = loadIndexRows(root);
@@ -256,9 +312,18 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, noCache = fal
     return { ok: false, error: 'MISSING_CATALOG_INDEX', refreshed: 0, elapsedMs: 0 };
   }
 
-  const targetSet = unit ? new Set([unit]) : null;
-  if (unit && !idxMap.has(unit)) {
-    return { ok: false, error: `UNKNOWN_UNIT:${unit}`, refreshed: 0, elapsedMs: 0 };
+  let targetSet = null;
+  if (unit) {
+    const parsedTarget = parseCertKeyBase(unit);
+    if (!idxMap.has(parsedTarget.baseUnit)) {
+      return { ok: false, error: `UNKNOWN_UNIT:${unit}`, refreshed: 0, elapsedMs: 0 };
+    }
+    const effectiveSv = subView != null ? Number(subView) : parsedTarget.subView;
+    const key = resolveUnitCertKey(parsedTarget.baseUnit, effectiveSv);
+    targetSet = new Set([unit, key]);
+    if (effectiveSv == null && parsedTarget.baseUnit === 'original') {
+      for (const sv of discoverSubViewsFast(root, 'original')) targetSet.add(sv.certKey);
+    }
   }
 
   const existingMap = new Map();
@@ -279,14 +344,11 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, noCache = fal
     const depsList = COMPOSITE_DEPS[unitId] || [];
     const depsStr = depsList.length > 0 ? depsList.join(',') : '-';
     const poseRows = countLivePoseRows(root, unitId);
-    const certStatus = readLiveCertStatus(root, unitId);
     const srcSha = computeUnitSourceSha(root, unitId, idxMap, fileHashCache);
 
-    const prev = existingMap.get(unitId);
-    const prevHasGap08 = prev && prev.ex02_gap08 !== undefined && prev.ex02_gap08 !== '';
-    const shouldMeasure = !targetSet || targetSet.has(unitId) || !prev || !prevHasGap08;
-
     if (!examActive) {
+      const prev = existingMap.get(unitId);
+      const shouldMeasure = !targetSet || targetSet.has(unitId) || !prev;
       outRows.push({
         unit: unitId,
         kind: idx.kind === 'composite' ? 'comp' : 'indiv',
@@ -306,37 +368,50 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, noCache = fal
       continue;
     }
 
-    if (!shouldMeasure && prev) {
+    const origSubViews = unitId === 'original' ? discoverSubViewsFast(root, 'original') : [];
+    const subEntries = origSubViews.length > 1
+      ? origSubViews.map((sv) => ({ rowKey: sv.certKey, subView: sv.subView, parts: sv.count }))
+      : [{ rowKey: unitId, subView: null, parts: Number(idx.parts || 0) }];
+
+    for (const entry of subEntries) {
+      const rowKey = entry.rowKey;
+      const certStatus = readLiveCertStatus(root, rowKey);
+      const prev = existingMap.get(rowKey);
+      const prevHasGap08 = prev && prev.ex02_gap08 !== undefined && prev.ex02_gap08 !== '';
+      const shouldMeasure = !targetSet || targetSet.has(rowKey) || !prev || !prevHasGap08;
+
+      if (!shouldMeasure && prev) {
+        outRows.push({
+          ...prev,
+          parts: Number(entry.parts || prev.parts || 0),
+          pose_rows: poseRows,
+          cert: certStatus,
+          deps: depsStr,
+        });
+        continue;
+      }
+
+      const scene = await loadSpatialScene(unitId, { quality: 'ultra', noCache, subView: entry.subView });
+      const audit = runUnitAudit(scene, { explodeSteps: 8, checkFloating: true });
+      const ex02Gap08 = computeEx02UnseatedCount(scene, 0.08);
+
       outRows.push({
-        ...prev,
-        parts: Number(idx.parts || prev.parts || 0),
+        unit: rowKey,
+        kind: idx.kind === 'composite' ? 'comp' : 'indiv',
+        exam: 'YES',
+        parts: Number(entry.parts || scene.parts.length || 0),
         pose_rows: poseRows,
         cert: certStatus,
+        sp_clash: audit.collisions.length,
+        ex02_gap08: ex02Gap08,
+        sp_float: audit.floating.length,
+        sp_smt: audit.smtSeatingCount,
+        sp_explode: audit.explodeCollisions.length,
         deps: depsStr,
+        src_sha: srcSha,
       });
-      continue;
+      refreshedCount++;
     }
-
-    const scene = await loadSpatialScene(unitId, { quality: 'ultra', noCache });
-    const audit = runUnitAudit(scene, { explodeSteps: 8, checkFloating: true });
-    const ex02Gap08 = computeEx02UnseatedCount(scene, 0.08);
-
-    outRows.push({
-      unit: unitId,
-      kind: idx.kind === 'composite' ? 'comp' : 'indiv',
-      exam: 'YES',
-      parts: Number(idx.parts || scene.parts.length || 0),
-      pose_rows: poseRows,
-      cert: certStatus,
-      sp_clash: audit.collisions.length,
-      ex02_gap08: ex02Gap08,
-      sp_float: audit.floating.length,
-      sp_smt: audit.smtSeatingCount,
-      sp_explode: audit.explodeCollisions.length,
-      deps: depsStr,
-      src_sha: srcSha,
-    });
-    refreshedCount++;
   }
 
   atomicWriteSync(path.join(root, HEALTH_TSV_REL), serializeHealthTsv(outRows));
@@ -356,6 +431,7 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, noCache = fal
 export function readUnitHealthCatalog(ctx) {
   const root = ctx.repoRoot || ctx;
   const abs = path.join(root, HEALTH_TSV_REL);
+  const subViewLine = formatSubViewSummaryLine(root);
   if (!fs.existsSync(abs)) {
     return {
       exists: false,
@@ -370,6 +446,7 @@ export function readUnitHealthCatalog(ctx) {
       dirtyUnits: [],
       staleUnits: [],
       topClashes: [],
+      subViewLine,
       totals: { clash: 0, ex02Gap08: 0, float: 0, smt: 0, explode: 0, poseRows: 0, poseUnits: 0 },
     };
   }
@@ -379,10 +456,11 @@ export function readUnitHealthCatalog(ctx) {
   const fileHashCache = new Map();
   const rows = rawRows.map((r) => {
     const unitId = r.unit;
+    const { baseUnit } = parseCertKeyBase(unitId);
     const examActive = r.exam === 'YES';
     const liveCert = readLiveCertStatus(root, unitId);
-    const livePoseRows = countLivePoseRows(root, unitId);
-    const liveSha = idxMap.has(unitId) ? computeUnitSourceSha(root, unitId, idxMap, fileHashCache) : r.src_sha;
+    const livePoseRows = countLivePoseRows(root, baseUnit);
+    const liveSha = idxMap.has(baseUnit) ? computeUnitSourceSha(root, baseUnit, idxMap, fileHashCache) : r.src_sha;
     const stale = Boolean(r.src_sha && liveSha && r.src_sha !== liveSha);
     const clash = examActive ? Number(r.sp_clash || 0) : null;
     const ex02Gap08 = examActive ? Number(r.ex02_gap08 ?? 0) : null;
@@ -453,24 +531,27 @@ export function readUnitHealthCatalog(ctx) {
     dirtyUnits,
     staleUnits,
     topClashes,
+    subViewLine,
     totals,
   };
 }
 
 /**
  * Format ultra-compact, zero-spill wire lines for `flow status` (strictly <= 440 tok total).
- * Encodes ALL 21 EXAM units' exact `clash/ex02_gap08/smt/explode` counts without truncation.
+ * Encodes ALL 21+ EXAM units' exact `clash/ex02_gap08/smt/explode` counts + SUBVIEWS summary without truncation.
  */
-export function formatCompactHealthLines(summary, { unit = null } = {}) {
+export function formatCompactHealthLines(summary, { unit = null, subView = null } = {}) {
   if (!summary.exists) {
     return ['HEALTH|status=MISSING_CATALOG|fix=npm run flow -- status --refresh-health'];
   }
 
   if (unit) {
-    const r = summary.rows.find((x) => x.unit === unit);
-    if (!r) return [`UNIT_HEALTH|unit=${unit}|status=NOT_FOUND`];
+    const key = resolveUnitCertKey(unit, subView);
+    const r = summary.rows.find((x) => x.unit === key) || summary.rows.find((x) => x.unit === unit);
+    if (!r) return [`UNIT_HEALTH|unit=${key}|status=NOT_FOUND`];
+    const svField = subView != null ? `|sv=${subView}` : '';
     return [
-      `UNIT_HEALTH|unit=${r.unit}|kind=${r.kind}|exam=${r.exam ? 'YES' : 'NO'}|parts=${r.parts}|cert=${r.cert}|pose=${r.poseRows}|clash=${r.clash ?? '-'}|gap08=${r.ex02Gap08 ?? '-'}|float4=${r.float ?? '-'}|smt=${r.smt ?? '-'}|exp=${r.explode ?? '-'}|deps=${r.deps.join(',') || '-'}|stale=${r.stale ? 1 : 0}`,
+      `UNIT_HEALTH|unit=${r.unit}${svField}|kind=${r.kind}|exam=${r.exam ? 'YES' : 'NO'}|parts=${r.parts}|cert=${r.cert}|pose=${r.poseRows}|clash=${r.clash ?? '-'}|gap08=${r.ex02Gap08 ?? '-'}|float4=${r.float ?? '-'}|smt=${r.smt ?? '-'}|exp=${r.explode ?? '-'}|deps=${r.deps.join(',') || '-'}|stale=${r.stale ? 1 : 0}`,
     ];
   }
 
@@ -491,8 +572,10 @@ export function formatCompactHealthLines(summary, { unit = null } = {}) {
     const flags = `${r.poseRows > 0 ? `+p${r.poseRows}` : ''}${r.cert === 'CERTIFIED' ? '*C' : ''}${r.stale ? '!S' : ''}`;
     return `${r.unit}:${body}${flags}`;
   });
-  lines.push(`U(c/g08/s/e)|${cells.slice(0, 7).join(' ')}`);
-  lines.push(`U|${cells.slice(7, 14).join(' ')}`);
-  lines.push(`U|${cells.slice(14).join(' ')}`);
+  for (let i = 0; i < cells.length; i += 7) {
+    const prefix = i === 0 ? 'U(c/g08/s/e)|' : 'U|';
+    lines.push(`${prefix}${cells.slice(i, i + 7).join(' ')}`);
+  }
+  if (summary.subViewLine) lines.push(summary.subViewLine);
   return lines;
 }

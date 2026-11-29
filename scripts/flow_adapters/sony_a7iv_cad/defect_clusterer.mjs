@@ -368,7 +368,10 @@ export function extractAllDefectsAndClusters(tierScenes, unitId, opts = {}) {
 
   // 3. Sightline Cone Occlusions (`EX20`)
   const coneDefects = [];
-  const presets = opts.rayPresets || Object.entries(RAY_PRESETS).filter(([, p]) => p.unitId === unitId).map(([id, p]) => ({ id, ...p }));
+  const activeSv = primary.subView ?? 1;
+  const presets = opts.rayPresets || Object.entries(RAY_PRESETS)
+    .filter(([, p]) => p.unitId === unitId && (p.subView == null || p.subView === activeSv))
+    .map(([id, p]) => ({ id, ...p }));
   for (const preset of presets) {
     const res = runRayConeCheck(primary, preset);
     for (const occ of res.occluders || []) {

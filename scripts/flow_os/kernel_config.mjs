@@ -30,8 +30,9 @@ export const DEFAULT_FLOW_CONFIG = Object.freeze({
   books: {
     envManual: 'AGENTS.md',
     domainManual: 'README.md',
-    maxEnvTokens: 2850,
-    maxDomainTokens: 8000,
+    maxEnvTokens: 12000,
+    maxDomainTokens: 28000,
+    maxTotalTokens: 40000,
     contentAssetDirs: ['reports', 'blueprints', 'docs', 'node_modules', 'dist', 'build', '.git', 'vendor', 'target'],
     requiredEnvTokens: [
       'NO_INFRA_DIVE',

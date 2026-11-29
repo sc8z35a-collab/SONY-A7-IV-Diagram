@@ -126,11 +126,11 @@ export function formatTierBCapsuleFromScene(repoRoot, scene, unitId, defect) {
   };
 }
 
-export async function buildDefectCapsule(ctx, { partId, unitId = 'welcome' }) {
-  const scene = await loadSpatialScene(unitId, { quality: 'high' });
+export async function buildDefectCapsule(ctx, { partId, unitId = 'welcome', subView = null }) {
+  const scene = await loadSpatialScene(unitId, { quality: 'high', subView });
   const target = scene.parts.find((p) => p.id === partId);
   if (!target) {
-    return { ok: false, lines: [`FLOW_DEFECT|id=${partId}|status=NOT_FOUND|unit=${unitId}`] };
+    return { ok: false, lines: [`FLOW_DEFECT|id=${partId}|status=NOT_FOUND|unit=${unitId}${subView != null ? `|sv=${subView}` : ''}`] };
   }
   // Find closest neighbor for visual slice context
   let closest = null;

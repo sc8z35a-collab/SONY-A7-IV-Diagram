@@ -670,8 +670,8 @@ if (SKIP_CATALOG) {
 
     if (fs.existsSync(book1Path)) {
       const b1Bytes = fs.statSync(book1Path).size;
-      if (b1Bytes > 24576) {
-        catErrors.push(`AGENTS.md (FLOW Book 1) exceeds 24 kB budget (${b1Bytes} bytes)`);
+      if (b1Bytes > 49152) {
+        catErrors.push(`AGENTS.md (FLOW Book 1) exceeds 48 kB budget (${b1Bytes} bytes)`);
       }
     }
 

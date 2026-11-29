@@ -139,7 +139,7 @@ function listPartsCli(unitId, jsonMode) {
     title: p.title,
     category: p.category,
     groupKey: p.groupKey,
-    subView: p.miraiSubView ?? p.fabVolume ?? p.lensSection ?? null,
+    subView: p.miraiSubView ?? p.originalSubView ?? p.fabVolume ?? p.lensSection ?? null,
   }));
   if (jsonMode) {
     console.log(JSON.stringify({ engine: 'pp1.1', unitId, count: parts.length, parts }, null, 2));
@@ -206,7 +206,8 @@ Usage: npm run pp -- [options]
   --fab-stage=<stage>        Sensor Fab stage focus
   --optics-studio            Open Lens Optics Studio
   --optics-scenario=<id>     Lens Optics Studio scenario ID
-  --mirai-subview=1..5       FH MIRAI 2028 structure (1..5)
+  --mirai-subview=1..8       FH MIRAI 2028 structure (1..8)
+  --original-subview=<N>     Original showcase exhibit (1=RIIMOS E1, 2+=additional exhibits)
   --mirai-edition=<ed>       beginner | expert
   --mirai-studio=<tab>       reports | matrix | glossary
   --playground --report      Open Play Ground 1.1 (+ 1000-pt Chief Engineer report)
@@ -298,6 +299,7 @@ function parseArgs(argv) {
     opticsStudio: false,
     opticsScenario: undefined,
     miraiSubView: undefined,
+    originalSubView: undefined,
     miraiEdition: undefined,
     miraiStudioTab: undefined,
     physicsActive: undefined,
@@ -445,6 +447,8 @@ function parseArgs(argv) {
       opts.opticsScenario = arg.slice(18);
     } else if (arg.startsWith('--mirai-subview=')) {
       opts.miraiSubView = Number(arg.slice(16));
+    } else if (arg.startsWith('--original-subview=')) {
+      opts.originalSubView = Number(arg.slice(19));
     } else if (arg.startsWith('--mirai-edition=')) {
       opts.miraiEdition = arg.slice(16);
     } else if (arg.startsWith('--mirai-studio=')) {
@@ -616,6 +620,7 @@ function buildOptionsFromFlags(opts) {
   if (opts.opticsStudio) o.opticsStudio = true;
   if (opts.opticsScenario) o.opticsScenario = opts.opticsScenario;
   if (typeof opts.miraiSubView === 'number') o.miraiSubView = opts.miraiSubView;
+  if (typeof opts.originalSubView === 'number') o.originalSubView = opts.originalSubView;
   if (opts.miraiEdition) o.miraiEdition = opts.miraiEdition;
   if (opts.miraiStudioTab) o.miraiStudioTab = opts.miraiStudioTab;
   if (typeof opts.physicsActive === 'boolean') o.physicsActive = opts.physicsActive;
@@ -637,7 +642,7 @@ function buildJobsFromOpts(opts) {
         'camPos', 'camTarget', 'camUp', 'rollDeg', 'fov', 'panX', 'panY', 'fitParts', 'fitPadding',
         'sectionAxis', 'sectionValue', 'clipPlane', 'onlyParts', 'hideParts', 'isolatePart',
         'lensSection', 'fabVolume', 'fabStage', 'opticsStudio', 'opticsScenario',
-        'miraiSubView', 'miraiEdition', 'miraiStudioTab', 'physicsActive', 'physicsTime',
+        'miraiSubView', 'originalSubView', 'miraiEdition', 'miraiStudioTab', 'physicsActive', 'physicsTime',
         'bgColor', 'annotate', 'showCad', 'showUi', 'showDrawer', 'drawerTab', 'clipSelector',
       ];
       for (const k of passthrough) {
