@@ -34,7 +34,7 @@ export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = 
     "baseUnitId": "original",
     "subView": 2,
     "partCount": 20,
-    "issuedAt": "2026-11-29T16:11:30.336Z",
+    "issuedAt": "2026-11-29T16:26:52.568Z",
     "primarySha256": "9015775c70d1f02127367b9cafdc31919df121d67e2dcf3b2a6c21e06d195269",
     "allTiersSha256": "655616023c0338879fc9e276d29106b4e2230cfe3294bab1721ea9d3beef054f",
     "perTierSha256": {
