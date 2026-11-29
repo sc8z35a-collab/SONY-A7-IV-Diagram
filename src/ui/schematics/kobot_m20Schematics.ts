@@ -40,8 +40,8 @@ export function renderKobotM20SchematicSvg(
       <text x="119" y="311" text-anchor="middle" fill="#94a3b8" font-size="9.5">minY = 0.000 mm</text>
 
       <rect x="218" y="128" width="284" height="184" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
-      <text x="360" y="156" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">chassis-base (124x10x124 mm)</text>
-      <text x="360" y="176" text-anchor="middle" fill="#94a3b8" font-size="10">CNC A6061-T6 · sy=276 MPa · f1 &gt;&gt; 120 Hz</text>
+      <text x="360" y="156" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">chassis-base (124x4.0x124 mm)</text>
+      <text x="360" y="176" text-anchor="middle" fill="#94a3b8" font-size="10">CNC A6061-T6 · f1=1066.6 Hz · f0=1384.1 Hz</text>
       <rect x="242" y="194" width="236" height="44" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4"/>
       <text x="360" y="220" text-anchor="middle" fill="#fcd34d" font-size="10.5">ip65-seal (EPDM Perimeter Gasket, gap 0.015mm)</text>
       <rect x="242" y="250" width="110" height="44" rx="6" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.3"/>
@@ -61,8 +61,8 @@ export function renderKobotM20SchematicSvg(
       <line x1="194" y1="215" x2="218" y2="215" stroke="#38bdf8" stroke-width="2"/>
       <line x1="502" y1="215" x2="526" y2="215" stroke="#38bdf8" stroke-width="2"/>
       <rect x="44" y="366" width="632" height="68" rx="8" fill="#0f172a" stroke="#334155"/>
-      <text x="62" y="392" fill="#38bdf8" font-size="11" font-weight="700">STANCE &amp; FASTENER INVARIANTS (EX01/EX02/EX06/EX12/EX47/EX48)</text>
-      <text x="62" y="414" fill="#cbd5e1" font-size="10">Foot Span: 176x144 mm | CoG_h &lt; 0.40 | HRC60 Bolts (sy=1200 MPa, dE=0.25V) 22 mm outside PCB XZ</text>
+      <text x="62" y="392" fill="#38bdf8" font-size="11" font-weight="700">STANCE &amp; FASTENER INVARIANTS (1080/1080 V1.1 CERTIFIED)</text>
+      <text x="62" y="414" fill="#cbd5e1" font-size="10">Foot Span: 168x136 mm | CoG_h = 0.361 | Hertz SF = 1.793 | Bolts 26 mm outside PCB XZ</text>
       `
     );
   }

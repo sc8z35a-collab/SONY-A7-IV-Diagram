@@ -50,7 +50,7 @@ ui	src/ui/lcdHdSchematics	7	5048	419307	groupA.ts,groupB.ts,groupC.ts,groupD.ts
 ui	src/ui/miraiHdSchematics	10	4648	365138	fh01Schematics.ts,fh02Schematics.ts,fh08Schematics.ts,fh17Schematics.ts
 ui	src/ui/mountUltra34Schematics	4	1577	105710	groupA.ts,groupB.ts,index.ts,shared.ts
 ui	src/ui/originalHdSchematics	1	587	50650	index.ts
-ui	src/ui/originalStudios	3	432	24796	kobotM20Studio.ts,registry.ts,riimosE1Studio.ts
-ui	src/ui/schematics	3	4124	302598	kobot_m20Schematics.ts,lazyDispatch.ts,legacyInlineSchematics.ts
+ui	src/ui/originalStudios	3	432	24806	kobotM20Studio.ts,registry.ts,riimosE1Studio.ts
+ui	src/ui/schematics	3	4124	302577	kobot_m20Schematics.ts,lazyDispatch.ts,legacyInlineSchematics.ts
 ui	src/ui/shutterHdSchematics	8	3845	290475	groupA.ts,groupB.ts,groupC.ts,groupD.ts
-units	src/units	30	5480	202847	battery.ts,bionz.ts,bionz_v2.ts,body.ts
+units	src/units	30	5509	204201	battery.ts,bionz.ts,bionz_v2.ts,body.ts

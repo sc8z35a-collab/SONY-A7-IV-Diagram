@@ -1494,6 +1494,6 @@ src/units/sensor_fab_volumes.ts	SENSOR_FAB_VOLUMES	const	16	89	SENSOR_FAB_VOLUME
 src/units/sensor_fab_volumes.ts	getMaxSensorFabVolume	func	91	93	export function getMaxSensorFabVolume(): number
 src/units/shutter.ts	createShutterUnit	func	17	63	export function createShutterUnit(): OptimizedUnit
 src/units/v1_1_certificates.gen.ts	V11CertificateRecord	interface	4	26	export interface V11CertificateRecord
-src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "734f50c18957921218fae1ab5a4f5fdfbbf9068652256e2d28c2cef0fcc3cec5"
-src/units/v1_1_certificates.gen.ts	V11_CERTIFICATES	const	30	30	V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(
+src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "0005133a1890ab4b506095f8e830cad3075571ca5384a3648ff3a7500f6a7651"
+src/units/v1_1_certificates.gen.ts	V11_CERTIFICATES	const	30	59	V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(
 src/units/welcome.ts	createWelcomeUnit	func	25	47	export function createWelcomeUnit(): OptimizedUnit

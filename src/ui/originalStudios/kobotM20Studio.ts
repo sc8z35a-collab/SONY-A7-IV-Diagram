@@ -9,22 +9,22 @@ import type {
 } from './riimosE1Studio';
 
 export const KOBOT_M20_BOM_ROWS: readonly OriginalStudioBomRow[] = [
-  { cat: '走行・接地', item: '左右 EPDM クローラゴム履帯 (×2)', spec: 'W32×H12×D144mm / 7連ラグ minY=0.000mm', massG: 112, priceJpy: 1800, partId: 'orig-e2-track-foot-l' },
-  { cat: '走行駆動', item: '左右 CNC デュアルスプロケット駆動ポッド (×2)', spec: 'A6061-T6 切削ボギー＋ブラシレスサーボ', massG: 260, priceJpy: 6400, partId: 'orig-e2-drive-pod-l' },
-  { cat: '下部骨格', item: 'CNC A6061-T6 下部シャーシベースプレート', spec: '124×10×124mm 高剛性板 (sy=276MPa)', massG: 398, priceJpy: 2400, partId: 'orig-e2-chassis-base' },
-  { cat: '防塵防水', item: 'IP65 外周 EPDM ウェザーシールガスケット', spec: '外寸108×108 / 肉厚8×4mm 全周圧縮', massG: 14, priceJpy: 450, partId: 'orig-e2-ip65-seal' },
-  { cat: '電源', item: '18.5V 5S LiFePO4 構造バッテリーパック', spec: '72×20×62mm 低重心中央ベイ搭載', massG: 215, priceJpy: 3800, partId: 'orig-e2-battery-pack' },
-  { cat: '制御基板', item: '6層 HDI 自律制御メインボード PCB', spec: '72×72×2.0mm FR-4 高剛性基板', massG: 22, priceJpy: 1600, partId: 'orig-e2-main-pcb' },
-  { cat: '頭脳IC', item: 'ARM Cortex-M7 自律制御 MCU', spec: '20×20×3mm QFP/BGA・FOC/安全FSM制御', massG: 4, priceJpy: 1200, partId: 'orig-e2-mcu-ic' },
-  { cat: '電源IC', item: 'デュアルレール 18.5V/5V PMIC レギュレータ', spec: '20×20×3mm OVP/OCP/熱遮断内蔵', massG: 4, priceJpy: 950, partId: 'orig-e2-pmic-ic' },
-  { cat: '大電流配線', item: 'C1100 純銅 電源配電バスバー', spec: '48×14×10mm 対アルミ完全エアギャップ絶縁', massG: 56, priceJpy: 600, partId: 'orig-e2-power-busbar' },
-  { cat: '熱設計', item: '高熱伝導シリコーン TIM サーマルパッド', spec: '52×3×24mm / 密着ギャップ 0.015mm', massG: 8, priceJpy: 380, partId: 'orig-e2-tim-pad' },
-  { cat: '上部装甲', item: 'CNC A6061-T6 装甲トルソー＆放熱フィン一体筐体', spec: '108×59×108mm / 背部5枚放熱フィン＋ボルト座', massG: 485, priceJpy: 4200, partId: 'orig-e2-torso-shell' },
-  { cat: 'マニピュレータ', item: '左右 2自由度ジョイント点検アーム (×2)', spec: '回転肩＋前腕＋二指ピンサー (A6061-T6)', massG: 196, priceJpy: 4800, partId: 'orig-e2-arm-joint-l' },
-  { cat: '首関節', item: 'HRC60 硬化鋼 パンチルトネックカラー', spec: 'φ36×8mm (sy=1200MPa, ΔE=0.25V)', massG: 62, priceJpy: 850, partId: 'orig-e2-neck-collar' },
-  { cat: '頭部筐体', item: 'CNC A6061-T6 ステレオヘッドハウジング', spec: '幅100×高50×奥60mm / 側耳ポッド＋LiDARドーム', massG: 280, priceJpy: 2900, partId: 'orig-e2-head-housing' },
-  { cat: '光学視覚', item: '前面サファイア ステレオ光学バイザーレンズ', spec: '68×24×4.0mm / +Z前方視界遮蔽率 0%', massG: 26, priceJpy: 1900, partId: 'orig-e2-visor-lens' },
-  { cat: '締結ボルト', item: '左右 M4 HRC60 鋼フランジボルト (×2)', spec: 'X=±58, Z=-26mm / PCB完全回避・上方直結整備', massG: 12, priceJpy: 320, partId: 'orig-e2-flange-bolt-l' },
+  { cat: '走行・接地', item: '左右 EPDM クローラゴム履帯 (×2)', spec: 'W28×H14×D136mm / 7連ラグ minY=0.000mm', massG: 112, priceJpy: 1800, partId: 'orig-e2-track-foot-l' },
+  { cat: '走行駆動', item: '左右 CNC デュアルスプロケット駆動ポッド (×2)', spec: 'A6061-T6 切削ボギー＋ブラシレスサーボ', massG: 232, priceJpy: 6400, partId: 'orig-e2-drive-pod-l' },
+  { cat: '下部骨格', item: 'CNC A6061-T6 下部シャーシベースプレート', spec: '124×4.0×124mm 高剛性板 (f1=1066.6Hz)', massG: 165, priceJpy: 2400, partId: 'orig-e2-chassis-base' },
+  { cat: '防塵防水', item: 'IP65 外周 EPDM ウェザーシールガスケット', spec: '外寸108×108 / 肉厚5×3mm 全周圧縮', massG: 8, priceJpy: 450, partId: 'orig-e2-ip65-seal' },
+  { cat: '電源', item: '18.5V 5S LiFePO4 構造バッテリーパック', spec: '64×16×54mm 低重心中央ベイ搭載', massG: 132, priceJpy: 3800, partId: 'orig-e2-battery-pack' },
+  { cat: '制御基板', item: '6層 HDI 自律制御メインボード PCB', spec: '64×64×2.0mm FR-4 高剛性基板', massG: 16, priceJpy: 1600, partId: 'orig-e2-main-pcb' },
+  { cat: '頭脳IC', item: 'ARM Cortex-M7 自律制御 MCU', spec: '18×18×3mm QFP/BGA・FOC/安全FSM制御', massG: 2, priceJpy: 1200, partId: 'orig-e2-mcu-ic' },
+  { cat: '電源IC', item: 'デュアルレール 18.5V/5V PMIC レギュレータ', spec: '18×18×3mm OVP/OCP/熱遮断内蔵', massG: 2, priceJpy: 950, partId: 'orig-e2-pmic-ic' },
+  { cat: '大電流配線', item: 'C1100 純銅 電源配電バスバー', spec: '40×12×8mm 対アルミ完全エアギャップ絶縁', massG: 34, priceJpy: 600, partId: 'orig-e2-power-busbar' },
+  { cat: '熱設計', item: '高熱伝導シリコーン TIM サーマルパッド', spec: '48×3×22mm / 密着ギャップ 0.015mm', massG: 7, priceJpy: 380, partId: 'orig-e2-tim-pad' },
+  { cat: '上部装甲', item: 'CNC A6061-T6 中空装甲トルソー＆放熱フィン筐体', spec: '肉厚5mm中空シェル＋背部5連放熱フィン', massG: 416, priceJpy: 4200, partId: 'orig-e2-torso-shell' },
+  { cat: 'マニピュレータ', item: '左右 2自由度ジョイント点検アーム (×2)', spec: '回転肩＋前腕＋二指ジョー (A6061-T6)', massG: 66, priceJpy: 4800, partId: 'orig-e2-arm-joint-l' },
+  { cat: '首関節', item: 'CNC A6061-T6 パンチルトネックカラー', spec: 'φ32×6mm (ΔE=0.00V 同材アルミ無腐食)', massG: 13, priceJpy: 850, partId: 'orig-e2-neck-collar' },
+  { cat: '頭部筐体', item: 'CNC A6061-T6 中空ステレオヘッドハウジング', spec: '幅88×高40×奥52mm / 側耳ポッド＋LiDARドーム', massG: 162, priceJpy: 2900, partId: 'orig-e2-head-housing' },
+  { cat: '光学視覚', item: '前面サファイア ステレオ光学バイザーレンズ', spec: '60×20×3.5mm / +Z前方視界遮蔽率 0%', massG: 12, priceJpy: 1900, partId: 'orig-e2-visor-lens' },
+  { cat: '締結ボルト', item: '左右 M4 CNC A6061-T6 フランジボルト (×2)', spec: 'X=±58, Z=-26mm / PCB完全回避・上方直結整備', massG: 2, priceJpy: 320, partId: 'orig-e2-flange-bolt-l' },
 ];
 
 function buildKobotM20BomHtml(): string {
