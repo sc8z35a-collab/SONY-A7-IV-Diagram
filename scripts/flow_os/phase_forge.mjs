@@ -346,8 +346,8 @@ export function inspectPhase(ctx, { phase: rawPhase, unitId = null } = {}) {
     const lines = [
       `FLOW1|cmd=forge:inspect|status=OK|phase=existing|unit=${u}|parts=${j.parts?.length || 0}|asm_files=${tsFiles.length}`,
       `PHASE_STATE|dir=src/assemblies/${asmDir}|files=${tsFiles.slice(0, 6).join(',')}${tsFiles.length > 6 ? `,+${tsFiles.length - 6}` : ''}`,
-      `PHASE_PERMIT|role=worker|cmd=npm run flow -- permit issue --unit=${u}`,
-      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=existing --unit=${u} --slug=<group_slug> --title="<Group Title>"`,
+      `PHASE_PERMIT|role=worker|cmd=node scripts/flow_os/flow.mjs permit issue --unit=${u}`,
+      `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=existing --unit=${u} --slug=<group_slug> --title="<Group Title>"`,
     ];
     return { ok: true, exitCode: EXIT_OK, phase, lines };
   }
@@ -359,35 +359,35 @@ export function inspectPhase(ctx, { phase: rawPhase, unitId = null } = {}) {
     lines.push(
       `FLOW1|cmd=forge:inspect|status=OK|phase=original|exhibits=${info.items.length}|total_parts=${info.totalParts}|next_sv=${info.nextSubView}|next_code=${info.nextCode}|cert_key=${info.certKey}`,
       `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
-      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add Original Exhibit ${info.nextCode} (sv=${info.nextSubView})"`,
+      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add Original Exhibit ${info.nextCode} (sv=${info.nextSubView})"`,
       `PHASE_WIRES|creates=src/assemblies/original/<camel>Parts.ts,src/ui/schematics/<slug>Schematics.ts,blueprints/<slug>/README_BLUEPRINT.md|updates=original_exhibits.ts,original.ts,original.json,schematicsRegistry.ts,diagram_types.gen.ts`,
-      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=original --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
+      `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=original --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
     );
   } else if (phase === 'mirai_2028') {
     const summary = info.items.map((x) => `sv${x.subView}:${x.fhId}(${x.parts}p)`).join(', ');
     lines.push(
       `FLOW1|cmd=forge:inspect|status=OK|phase=mirai_2028|volumes=${info.items.length}|total_parts=${info.totalParts}|next_sv=${info.nextSubView}|next_code=${info.nextCode}`,
       `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
-      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add MIRAI 2028 ${info.nextCode} (sv=${info.nextSubView})"`,
+      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add MIRAI 2028 ${info.nextCode} (sv=${info.nextSubView})"`,
       `PHASE_WIRES|creates=src/assemblies/mirai2028/mirai<Pascal>Parts.ts,src/ui/schematics/<slug>Schematics.ts,reports/fh_mirai_2028/vol<NN>_<slug>.md|updates=mirai_volumes.ts,mirai_2028.ts,mirai_2028.json,schematicsRegistry.ts,diagram_types.gen.ts`,
-      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=mirai_2028 --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
+      `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=mirai_2028 --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
     );
   } else if (phase === 'sensor_fab') {
     const summary = info.items.map((x) => `${x.label}(${x.parts}p)`).join(', ');
     lines.push(
       `FLOW1|cmd=forge:inspect|status=OK|phase=sensor_fab|volumes=${info.items.length}|total_parts=${info.totalParts}|next_vol=${info.nextSubView}|next_code=${info.nextCode}`,
       `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
-      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add Sensor Fab ${info.nextCode}"`,
+      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add Sensor Fab ${info.nextCode}"`,
       `PHASE_WIRES|creates=src/assemblies/sensorFab/sensorFabVol${info.nextSubView}Parts.ts,sensorFabVol${info.nextSubView}PhysicsOverlay.ts,src/ui/schematics/<slug>Schematics.ts|updates=sensor_fab_volumes.ts,sensor_fab.ts,sensor_fab.json,schematicsRegistry.ts,diagram_types.gen.ts`,
-      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=sensor_fab --slug=<slug> --title="<Title>" [--title-ja="<日本語>"]`
+      `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=sensor_fab --slug=<slug> --title="<Title>" [--title-ja="<日本語>"]`
     );
   } else if (phase === 'standalone') {
     lines.push(
       `FLOW1|cmd=forge:inspect|status=OK|phase=standalone|registered_modes=${info.modeCount}`,
       `PHASE_STATE|modes=${info.items.join(',')}`,
-      `PHASE_PERMIT|role=integrator|cmd=npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Create standalone 3D CAD mode <slug>"`,
+      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Create standalone 3D CAD mode <slug>"`,
       `PHASE_WIRES|creates=src/data/<slug>.json,src/assemblies/<slug>/<slug>Parts.ts,src/units/<slug>.ts,src/units/<slug>.pose.tsv,src/ui/schematics/<slug>Schematics.ts|updates=types.ts,registry.ts,ZeroTextControls.ts,schematicsRegistry.ts,diagram_types.gen.ts`,
-      `PHASE_CREATE_CMD|npm run flow -- forge create --phase=standalone --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"]`
+      `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=standalone --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"]`
     );
   }
 
@@ -911,8 +911,8 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
     const needsIntegrator = phase !== 'existing';
     if (!active || (needsIntegrator && permit.role !== 'integrator')) {
       const cmdHint = needsIntegrator
-        ? `npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Forge ${phase} ${slug}"`
-        : `npm run flow -- permit issue --unit=${targetExistingUnit}`;
+        ? `node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Forge ${phase} ${slug}"`
+        : `node scripts/flow_os/flow.mjs permit issue --unit=${targetExistingUnit}`;
       return {
         ok: false,
         exitCode: EXIT_SECURITY_BLOCKED,

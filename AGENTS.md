@@ -76,8 +76,8 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 | `status` | `[--unit=U] [--subview=N] [--refresh-health] [--raw]` | 450 | <250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`. |
 | `wake` | `[slug] [--unit=U] [--role=worker\|integrator] [--elevate-integrator --reason=R] [--brief]` | 220 | Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`). |
 | `permit` | `issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] \| status\|verify\|revoke` | 150 | `SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`). |
-| `auto` | `<bootstrap\|research\|dev\|certify\|fabricate\|factory\|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]` | 550 | 6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached). |
-| `inspect` | `<unit\|partId\|file#Sym\|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]` | 300 | Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule). |
+| `auto` | `<bootstrap\|research\|dev\|certify\|fabricate\|factory\|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]` | 850 | 6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached). |
+| `inspect` | `<unit\|partId\|file#Sym\|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]` | 400 | Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule). |
 | `heal` | `[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] \| selftest` | 400 | 0-tok SciPy LP + EX-DELTA Tier-A repair -> `<U>.pose.tsv`; `--bake --apply` for Stage-2. |
 | `verify` | `[--suite=build\|selftest\|all\|<csv>] [--parallel] [--cached\|--no-cache]` | 300 | `build`=(catalog,atlas,tsc,validate); `selftest`=(bg,dx,sp,flow); `all`=8. Cache OFF on finish/ship. |
 | `cache` | `status \| clear` | 150 | Inspect/clear `.git/flow_os/` content-hash test cache. |

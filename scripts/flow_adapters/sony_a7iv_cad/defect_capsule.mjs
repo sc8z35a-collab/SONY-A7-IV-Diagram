@@ -55,11 +55,19 @@ export function formatTierBCapsuleFromScene(repoRoot, scene, unitId, defect) {
   ];
   if (target) {
     const b = target.box.map((n) => Number(n).toFixed(2));
-    lines.push(`GEOM|aabb=[${b.slice(0, 3).join(',')}..${b.slice(3, 6).join(',')}]|vol=${target.volumeMm3}mm3|tris=${target.meshCount}m`);
+    let triCount = 0;
+    if (Array.isArray(scene?.meshes) && Number.isInteger(target.meshStart) && Number.isInteger(target.meshCount)) {
+      for (let mi = target.meshStart; mi < target.meshStart + target.meshCount && mi < scene.meshes.length; mi++) {
+        const t = scene.meshes[mi]?.tris;
+        if (t && t.length) triCount += Math.floor(t.length / 9);
+      }
+    }
+    lines.push(`GEOM|aabb=[${b.slice(0, 3).join(',')}..${b.slice(3, 6).join(',')}]|vol=${target.volumeMm3}mm3|meshes=${target.meshCount}|tris=${triCount}`);
     lines.push(formatNumericGapLine(target, other));
   }
   if (defect.otherId || defect.residualMm) {
-    lines.push(`CONFLICT|vs=${defect.otherId || '-'}|res_mm=${defect.residualMm ?? '-'}|open_edges=${defect.openEdges ?? 0}|self_x=${defect.selfIntersections ?? 0}`);
+    const vsPart = (!other || (defect.otherId && defect.otherId !== other.id)) ? `vs=${defect.otherId || '-'}|` : '';
+    lines.push(`CONFLICT|${vsPart}res_mm=${defect.residualMm ?? '-'}|open_edges=${defect.openEdges ?? 0}|self_x=${defect.selfIntersections ?? 0}`);
   }
   for (const s of snippet.slice(0, 6)) lines.push(`AST|${s}`);
 

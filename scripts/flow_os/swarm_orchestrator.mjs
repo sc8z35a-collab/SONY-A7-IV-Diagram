@@ -50,10 +50,10 @@ export function buildSwarmPlan(ctx, adapter, { unitsArg = 'active', workers = 4 
     workerCount: shards.length,
     shards: shards.map((s) => ({
       ...s,
-      wakeCmd: `FLOW_AGENT_ID=${s.workerId} npm run flow -- wake feat-swarm-${s.workerId} --unit=${s.units[0] || 'all'} --role=worker`,
-      healCmds: s.units.map((u) => `FLOW_AGENT_ID=${s.workerId} npm run flow -- heal --unit=${u} --apply`),
-      shipCmds: s.units.map((u) => `FLOW_AGENT_ID=${s.workerId} npm run flow -- ship --unit=${u} --policy=worker --full-exam`),
-      finishCmd: `FLOW_AGENT_ID=${s.workerId} npm run flow -- finish --policy=worker`,
+      wakeCmd: `FLOW_AGENT_ID=${s.workerId} node scripts/flow_os/flow.mjs wake feat-swarm-${s.workerId} --unit=${s.units[0] || 'all'} --role=worker`,
+      healCmds: s.units.map((u) => `FLOW_AGENT_ID=${s.workerId} node scripts/flow_os/flow.mjs heal --unit=${u} --apply`),
+      shipCmds: s.units.map((u) => `FLOW_AGENT_ID=${s.workerId} node scripts/flow_os/flow.mjs ship --unit=${u} --policy=worker --full-exam`),
+      finishCmd: `FLOW_AGENT_ID=${s.workerId} node scripts/flow_os/flow.mjs finish --policy=worker`,
     })),
   };
   atomicWriteSync(path.join(ctx.stateDir, 'swarm_plan.json'), JSON.stringify(plan, null, 2) + '\n');

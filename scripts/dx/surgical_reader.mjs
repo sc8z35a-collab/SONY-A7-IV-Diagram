@@ -118,9 +118,40 @@ export function readAstSymbol(fileRef, opts = {}) {
       formatted: `[dx read] ERROR: expected <file>#<Symbol> (got '${fileRef}'). Use --outline or --head for whole-file views.`,
     };
   }
-  const filePart = fileRef.slice(0, hashIdx);
+  let filePart = fileRef.slice(0, hashIdx).trim();
   const symName = fileRef.slice(hashIdx + 1).trim();
-  const abs = resolveFile(rootAbs, filePart);
+  let abs = resolveFile(rootAbs, filePart);
+  if (!fs.existsSync(abs)) {
+    ensureAtlas(rootAbs);
+    const syms = readTsv(path.join(rootAbs, 'catalog', 'code', 'SYMBOLS.tsv'));
+    const lowerPart = filePart.toLowerCase();
+    const symMatches = syms.filter((s) => s.symbol === symName);
+    const scored = symMatches.filter((s) => {
+      const fLow = s.file.toLowerCase();
+      const base = path.basename(fLow);
+      const stem = base.replace(/\.[a-z]+$/, '');
+      return (
+        fLow === lowerPart ||
+        base === lowerPart ||
+        stem === lowerPart ||
+        fLow.includes(`/${lowerPart}/`) ||
+        fLow.endsWith(`/${lowerPart}.ts`) ||
+        fLow.includes(`/${lowerPart}parts.ts`)
+      );
+    });
+    const candidate = scored.length > 0 ? scored[0] : (symMatches.length === 1 ? symMatches[0] : null);
+    if (candidate) {
+      filePart = candidate.file;
+      abs = resolveFile(rootAbs, filePart);
+    } else {
+      const idxRows = readTsv(path.join(rootAbs, 'catalog', 'INDEX.tsv'));
+      const unitRow = idxRows.find((r) => r.mode === filePart);
+      if (unitRow?.unit_file) {
+        filePart = unitRow.unit_file;
+        abs = resolveFile(rootAbs, filePart);
+      }
+    }
+  }
   if (!fs.existsSync(abs)) {
     return { exitCode: 2, formatted: `[dx read] ERROR: file not found: ${filePart}` };
   }
@@ -200,11 +231,11 @@ export function readAstSymbol(fileRef, opts = {}) {
     if (outline.length >= 2) {
       const sigEnd = Math.min(hit.end, hit.start + 6);
       raw = [
-        `${header} [BUILDER_OUTLINE ${outline.length} items | --raw for full | slice: flow slice ${filePart} <s-e>]`,
+        `${header} [BUILDER_OUTLINE ${outline.length} items | --raw for full | slice: node scripts/flow_os/flow.mjs slice ${filePart} <s-e>]`,
         formatNumberedLines(lines, hit.start, sigEnd),
         '--- INTERNAL BUILDER OUTLINE ---',
         ...outline.slice(0, 80),
-        ...(outline.length > 80 ? [`... (+${outline.length - 80} more items; use flow slice ${filePart} ${hit.start}-${hit.end})`] : []),
+        ...(outline.length > 80 ? [`... (+${outline.length - 80} more items; use node scripts/flow_os/flow.mjs slice ${filePart} ${hit.start}-${hit.end})`] : []),
       ].join('\n');
     }
   }

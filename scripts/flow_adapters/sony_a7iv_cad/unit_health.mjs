@@ -519,26 +519,26 @@ export function readUnitHealthCatalog(ctx) {
  */
 export function formatCompactHealthLines(summary, { unit = null, subView = null } = {}) {
   if (!summary.exists) {
-    return ['HEALTH|status=MISSING_CATALOG|fix=npm run flow -- status --refresh-health'];
+    return ['HEALTH|status=MISSING_CATALOG|fix=node scripts/flow_os/flow.mjs status --refresh-health'];
   }
 
   if (unit) {
     const key = resolveUnitCertKey(unit, subView);
     const r = summary.rows.find((x) => x.unit === key) || summary.rows.find((x) => x.unit === unit);
     if (!r) return [`UNIT_HEALTH|unit=${key}|status=NOT_FOUND`];
-    const svField = subView != null ? `|sv=${subView}` : '';
+    const svField = subView != null ? `|subv=${subView}` : '';
     return [
-      `UNIT_HEALTH|unit=${r.unit}${svField}|kind=${r.kind}|exam=${r.exam ? 'YES' : 'NO'}|parts=${r.parts}|cert=${r.cert}|pose=${r.poseRows}|clash=${r.clash ?? '-'}|gap08=${r.ex02Gap08 ?? '-'}|float4=${r.float ?? '-'}|smt=${r.smt ?? '-'}|exp=${r.explode ?? '-'}|deps=${r.deps.join(',') || '-'}|stale=${r.stale ? 1 : 0}`,
+      `UNIT_HEALTH|unit=${r.unit}${svField}|kind=${r.kind}|exam=${r.exam ? 'YES' : 'NO'}|parts=${r.parts}|cert=${r.cert}|pose=${r.poseRows}|clash=${r.clash ?? '-'}|gap08=${r.ex02Gap08 ?? '-'}|float4=${r.float ?? '-'}|smt=${r.smt ?? '-'}|explode=${r.explode ?? '-'}|deps=${r.deps.join(',') || '-'}|stale=${r.stale ? 1 : 0}`,
     ];
   }
 
   const lines = [];
   const examN = summary.examRows.length;
   lines.push(
-    `HEALTH|cert=${summary.certifiedUnits.length}/${examN}|s1=${summary.stage1Count}|s2=camera_body(7),integrated(8)|excl=${summary.excludedUnits.join(',')}|clean=${summary.cleanUnits.length}|clash0=${summary.clashZeroUnits.length}|stale=${summary.staleUnits.length}|pose=${summary.totals.poseRows}|tot=${summary.totals.clash}c${summary.totals.ex02Gap08}g${summary.totals.smt}s${summary.totals.explode}e`
+    `HEALTH|cert=${summary.certifiedUnits.length}/${examN}|s1=${summary.stage1Count}|s2=camera_body(7),integrated(8)|excl=${summary.excludedUnits.join(',')}|clean=${summary.cleanUnits.length}|clash0=${summary.clashZeroUnits.length}|stale=${summary.staleUnits.length}|pose=${summary.totals.poseRows}|tot=${summary.totals.clash}c/${summary.totals.ex02Gap08}g/${summary.totals.smt}s/${summary.totals.explode}e`
   );
 
-  // T5: Readable compact notation: shutter(c2194/e129), 0=(0), +pN=pose, *C=cert, !S=stale
+  // Readable compact notation with inline legend: shutter(c2194/e129), 0=(0), +pN=pose, *C=cert, !S=stale
   const cells = summary.examRows.map((r) => {
     const segs = [];
     if (r.clash > 0) segs.push(`c${r.clash}`);
@@ -550,7 +550,7 @@ export function formatCompactHealthLines(summary, { unit = null, subView = null 
     return `${r.unit}${body}${flags}`;
   });
   for (let i = 0; i < cells.length; i += 7) {
-    const prefix = i === 0 ? 'U(c/g/s/e)|' : 'U|';
+    const prefix = i === 0 ? 'UNITS(c=clash,g=gap08,s=smt,e=explode,+p=pose,*C=cert,!S=stale)|' : 'U|';
     lines.push(`${prefix}${cells.slice(i, i + 7).join(' ')}`);
   }
   if (summary.subViewLine) lines.push(summary.subViewLine);
