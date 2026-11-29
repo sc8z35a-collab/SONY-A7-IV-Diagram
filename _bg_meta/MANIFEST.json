@@ -1,12 +1,12 @@
 {
   "schema": "bg-manifest/v1",
-  "createdAt": "2026-11-29T14:24:50.401Z",
+  "createdAt": "2026-11-29T15:20:10.568Z",
   "slug": "main",
   "branch": "main",
-  "baseSha": "9116fac6406198e343d8ef4aac0ced4abf5b151d",
+  "baseSha": "99ce4473870726c807dffeb32dae8d4a80dc095a",
   "vmHost": "devbox",
   "reason": "seal_pre_idle",
-  "fingerprint": "36e5eb0498dcf24d3122d12e0109909179a8fa83671d4cc2f70c6b95a6f2de6a",
+  "fingerprint": "f831551433d4ee05e951b1813374df382b0d7dcacb3377277a0b64010053154e",
   "fileCount": 985,
   "deletedFiles": [],
   "dirtyCount": 0,
@@ -27,8 +27,8 @@
     },
     {
       "path": ".flowrc.json",
-      "sha256": "4a1cc77042dac29d450725d77209d8876907d11774611e1ac4a2eda05516d8ba",
-      "size": 2933,
+      "sha256": "5c73664d6c5b7aa923c3a8fcc59b5df9bf397530865d502afdcb9bf0e5d15fbe",
+      "size": 3024,
       "mode": "100644"
     },
     {
@@ -57,26 +57,26 @@
     },
     {
       "path": ".ignore",
-      "sha256": "87c575d6597e824f98752a0dd3a04ec8fd5a91bb7b7ef07136949372ec279e23",
-      "size": 330,
+      "sha256": "ac9a83275822dd9f73f6dfd4b2bb50dfbaf93f47a6ee3ccc7c8c54312b064c87",
+      "size": 361,
       "mode": "100644"
     },
     {
       "path": ".rgignore",
-      "sha256": "42e48b917e2d1eda66419f9471e5886c8b45aa0c460e67e7ee8ae594c680ff63",
-      "size": 500,
+      "sha256": "e1374c6506501a570519819a822f9d94423223c0ee62edd615946839abb6bda7",
+      "size": 531,
       "mode": "100644"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "7db531a3882817163fa9d2d6e41473e73bae7e573e40b960fa1d0720b97766cb",
-      "size": 18618,
+      "sha256": "b74b7fde81acaf3784228345957bc268c24c4395102a7764c10d38796076beb0",
+      "size": 18688,
       "mode": "100644"
     },
     {
       "path": "README.md",
-      "sha256": "0460b6076a48aff0aaebbb41aa103a5f66f68e254477ef7acd4e62c2c966cc5e",
-      "size": 33844,
+      "sha256": "73d8dbd340390c03c9f3a818502b9ad53499a99adc2eec4379a62481953ac9bf",
+      "size": 25716,
       "mode": "100644"
     },
     {
@@ -465,7 +465,7 @@
     },
     {
       "path": "catalog/code/MAP.tsv",
-      "sha256": "900761b3247efd76e06f5665dc6723fbf1916c3a6e6127366651698e1c02efbf",
+      "sha256": "6d099ddf8c9a9862d37ff14ef9a4243d6fac4a5db5d3bfb3955f882de60f747c",
       "size": 6046,
       "mode": "100644"
     },
@@ -2379,8 +2379,8 @@
     },
     {
       "path": "scripts/dx/audit_and_selftest.mjs",
-      "sha256": "3433c03ce09a6088154ab1e6a50a7502d172bb407442828a0b392f794b487b5a",
-      "size": 39404,
+      "sha256": "0e190329380c6727402d7f40f94225cd3fbd7f267cc6a0242ad9b7b52295a13b",
+      "size": 40525,
       "mode": "100644"
     },
     {
@@ -2415,14 +2415,14 @@
     },
     {
       "path": "scripts/dx/surgical_reader.mjs",
-      "sha256": "2ae81909d251088fa16d4f6598eb37d816c06ff9af21d2deee3bb24dcfbfe160",
-      "size": 29467,
+      "sha256": "a938cf674c69a1e5848196feb5369e4bf47bfdabaf21453debd6343e5a3f95d6",
+      "size": 30052,
       "mode": "100644"
     },
     {
       "path": "scripts/dx/tokenizer_and_budget.mjs",
-      "sha256": "76cc6c83a1588d215036ad976d05c32dfe9dc441333e3398f9d4c01ea0a5174f",
-      "size": 8266,
+      "sha256": "d3cef0fd4c098df7161b4b3e7991fa9acac5bdabdb4b8f99c49df63d80dde053",
+      "size": 8438,
       "mode": "100644"
     },
     {
@@ -2433,8 +2433,8 @@
     },
     {
       "path": "scripts/exam.mjs",
-      "sha256": "78edebbffd268859a1e5b08dd33fcdcb539ab63bcbe66646150fc94a8f1ae990",
-      "size": 17365,
+      "sha256": "495971bdd06c5e131752a459fde1f6adbc344cac7badf7ce53d32859a6ea3901",
+      "size": 18472,
       "mode": "100755"
     },
     {
@@ -2565,8 +2565,8 @@
     },
     {
       "path": "scripts/exam/exam_prescription.mjs",
-      "sha256": "a27013895c09424acc328b491cd8c32c2d08652aa9697b9a78282a05af9eda14",
-      "size": 36140,
+      "sha256": "af11e1c75ee1c89d0e032536da83958b4688e324001c69845fdf0117cdeff586",
+      "size": 36339,
       "mode": "100644"
     },
     {
@@ -2655,8 +2655,8 @@
     },
     {
       "path": "scripts/exam/tlx1_protocol.mjs",
-      "sha256": "128b0198ff3b8997ab4f4be4b1e3657b19313b99114821b03cfd43746ab3f235",
-      "size": 17334,
+      "sha256": "6575abd77b8e09804e499f85e1dfa743c83bf86b46a011152b3c9f61b0605be0",
+      "size": 18135,
       "mode": "100644"
     },
     {
@@ -2673,8 +2673,8 @@
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/adapter.mjs",
-      "sha256": "1c9862fa0eb84b2abf8dd90124db90bb2186bab69707778b5c0182fe0200b776",
-      "size": 25350,
+      "sha256": "37380a720430dafb20b59c3f998a9a8c06da4ce9966d2fe4d9143d18e927ab1b",
+      "size": 25441,
       "mode": "100644"
     },
     {
@@ -2691,8 +2691,8 @@
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/defect_capsule.mjs",
-      "sha256": "732a8edb1346c159d2a9fd48fdc3665cdfb44ea839c0bbfafca2488fc77ea3b3",
-      "size": 5127,
+      "sha256": "ab9a6b0e551ea7cbdf9260ba0cdbe201bc73ba7abd382c6c8ca535a618c289cb",
+      "size": 5148,
       "mode": "100644"
     },
     {
@@ -2721,14 +2721,14 @@
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/solver_bridge.mjs",
-      "sha256": "dd2cf2e063719a609613dc248485b58ab5bcb96471876847db3f655f09d6079f",
-      "size": 39654,
+      "sha256": "3e24852f7c25389e6c4d81c372b476d55368231ddcbe13430ab28ff78d0cfc04",
+      "size": 39724,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/unit_health.mjs",
-      "sha256": "53ce87a7853d62c7d5a9fc1deedbcbff1faf1fc87538a772c5a06f3b06822322",
-      "size": 20703,
+      "sha256": "dff17a4ccd839747ada0c48827e43a62aace4364f8e46412af4f549aa505b6dc",
+      "size": 20678,
       "mode": "100644"
     },
     {
@@ -2763,20 +2763,20 @@
     },
     {
       "path": "scripts/flow_os/doc_sync.mjs",
-      "sha256": "8e1a11c5ef435c627597f95ff797fb6fa2164ec2cab87e871c4ec3c0bdbaf013",
-      "size": 33033,
+      "sha256": "6fc9b8b2edfa00bfc80116625549c155dbc3e337e064a7955c74697cb9ffadb4",
+      "size": 32634,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/flow.mjs",
-      "sha256": "f286b6ee7025e53f74a691a1c4015266d59c873a2cbb149889e949ff3d8a91b2",
-      "size": 69318,
+      "sha256": "f28f61378688204b8afc0df5325f22e707285cdddede02e225c983e9677245d0",
+      "size": 70683,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/flow_help.mjs",
-      "sha256": "5cbd84dade421f734f5522ac32f1b3037054314d1ca9779e52457b15afd8f274",
-      "size": 26137,
+      "sha256": "11d8f5e76989e871e2d2c7510d16239c53a6c5757fdf0ee2404b7f1f441b41e4",
+      "size": 32218,
       "mode": "100644"
     },
     {
@@ -2787,8 +2787,8 @@
     },
     {
       "path": "scripts/flow_os/kernel_config.mjs",
-      "sha256": "34a3dc3e7754ecea7b528e8eeb979cbc5b9ea16507bff0b4e18c9250fcdd70e6",
-      "size": 10342,
+      "sha256": "a5818f6a08f6faddd373d2a4ed59e3d7ec6efd9d221ef045264284a6e94e975d",
+      "size": 10425,
       "mode": "100644"
     },
     {
@@ -2799,8 +2799,8 @@
     },
     {
       "path": "scripts/flow_os/macro_engine.mjs",
-      "sha256": "359c9442bcbd04acfc33242c2d688c389089af7202c0a3b9d265f291d2b92eb3",
-      "size": 27925,
+      "sha256": "6461d9276c4f30b1b44210d43832488d285ee662144f1648604ff1ee3f431a71",
+      "size": 28466,
       "mode": "100644"
     },
     {
@@ -2811,8 +2811,8 @@
     },
     {
       "path": "scripts/flow_os/parallel_runner.mjs",
-      "sha256": "6665e1fd840658a58cb11d05550da9e7aaf48ac7df5e74b7896ae8c616e5d1e1",
-      "size": 6330,
+      "sha256": "1544348ce7c91145c46d9a0616936003d177ca980f2d4f3177c6f3eb61cf5b4f",
+      "size": 5776,
       "mode": "100644"
     },
     {
@@ -2823,8 +2823,8 @@
     },
     {
       "path": "scripts/flow_os/phase_forge.mjs",
-      "sha256": "df3fdd2519c0612f1e1e82af4211fd1fe94412c2f9c854a576dde373de123d49",
-      "size": 74084,
+      "sha256": "cc63480bdb0be9d23cbb23239aea6f2f1fe54900ca58fa84e348f08c6e2aacc7",
+      "size": 74379,
       "mode": "100644"
     },
     {
@@ -2871,14 +2871,14 @@
     },
     {
       "path": "scripts/flow_os/templates/AGENTS.tmpl.md",
-      "sha256": "56472ad2217990c729f0f1989b43fb8989485ed7c3dcc8ee1fb2da5141794644",
-      "size": 4605,
+      "sha256": "38c779d44638767984b59c192ddd32857315f5ec9ed5af88dc62f9ac28ded220",
+      "size": 4632,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/templates/README.tmpl.md",
-      "sha256": "fd3abed326c3b94cde99cfb738f2a2d3c5857660fa880c5c2790f01910615916",
-      "size": 995,
+      "sha256": "92522b7be68c5242cdb88af3ebe29de476531ab6043caf21f1840a5a796422a2",
+      "size": 1004,
       "mode": "100644"
     },
     {
@@ -2889,14 +2889,14 @@
     },
     {
       "path": "scripts/flow_os/tool_specs.mjs",
-      "sha256": "f23cf3aff6afab8da698f98067ad461e86b3f1d6b313d2725886366813f4a8fb",
-      "size": 13368,
+      "sha256": "215e1ef4707594fbacf7d3b734acc4ba6ee057dabfbf72ff4a6ad7deaac2f3ab",
+      "size": 13470,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/wire_protocol.mjs",
-      "sha256": "6ac11de953416dc4d442db616282a9d2a2ae521a92b1d2cf271c311344633ca6",
-      "size": 11638,
+      "sha256": "cea02b370c1a6090292f6641e630ff911ff4559d0420ac79dd6d8448caa785cc",
+      "size": 18775,
       "mode": "100644"
     },
     {
@@ -2955,8 +2955,8 @@
     },
     {
       "path": "scripts/sp.mjs",
-      "sha256": "db3aabdbae36f453bce1835d5189048d26fc419c4ad61fe4106d8a5f5504e74a",
-      "size": 16059,
+      "sha256": "2f20723ededd7161f3ce3ac9847b3a9b92d04d4b08172d0f95b601f57bb338f3",
+      "size": 16333,
       "mode": "100755"
     },
     {
@@ -2991,8 +2991,8 @@
     },
     {
       "path": "scripts/validate_parts.mjs",
-      "sha256": "3d1afb0e7dde6856718b437d6021d83e90ce32dd9162b90f1faa3b98f5d45002",
-      "size": 29737,
+      "sha256": "def21c675a02529a01e0df38e98f4fad8c9b1b17ae57b8ecf10c731d3421b448",
+      "size": 29779,
       "mode": "100644"
     },
     {

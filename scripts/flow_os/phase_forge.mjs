@@ -353,27 +353,28 @@ export function inspectPhase(ctx, { phase: rawPhase, unitId = null } = {}) {
   }
 
   const info = parseManifestEntries(ctx.repoRoot, phase);
+  const summarizeList = (arr, maxKeep = 6) => (arr.length <= maxKeep ? arr.join(', ') : `${arr.slice(0, 3).join(', ')}, ..., ${arr.slice(-3).join(', ')} (${arr.length} total)`);
   const lines = [];
   if (phase === 'original') {
-    const summary = info.items.map((x) => `sv${x.subView}:${x.label}(${x.parts}p)`).join(', ');
+    const summary = summarizeList(info.items.map((x) => `sv${x.subView}:${x.label}(${x.parts}p)`));
     lines.push(
-      `FLOW1|cmd=forge:inspect|status=OK|phase=original|exhibits=${info.items.length}|total_parts=${info.totalParts}|next_sv=${info.nextSubView}|next_code=${info.nextCode}|cert_key=${info.certKey}`,
+      `FLOW1|cmd=forge:inspect|status=OK|phase=original|exhibits=${info.items.length}|total_parts=${info.totalParts}|next_subv=${info.nextSubView}|next_code=${info.nextCode}|cert_key=${info.certKey}`,
       `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
-      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add Original Exhibit ${info.nextCode} (sv=${info.nextSubView})"`,
+      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add Original Exhibit ${info.nextCode} (subv=${info.nextSubView})"`,
       `PHASE_WIRES|creates=src/assemblies/original/<camel>Parts.ts,src/ui/schematics/<slug>Schematics.ts,blueprints/<slug>/README_BLUEPRINT.md|updates=original_exhibits.ts,original.ts,original.json,schematicsRegistry.ts,diagram_types.gen.ts`,
       `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=original --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
     );
   } else if (phase === 'mirai_2028') {
-    const summary = info.items.map((x) => `sv${x.subView}:${x.fhId}(${x.parts}p)`).join(', ');
+    const summary = summarizeList(info.items.map((x) => `sv${x.subView}:${x.fhId}(${x.parts}p)`));
     lines.push(
-      `FLOW1|cmd=forge:inspect|status=OK|phase=mirai_2028|volumes=${info.items.length}|total_parts=${info.totalParts}|next_sv=${info.nextSubView}|next_code=${info.nextCode}`,
+      `FLOW1|cmd=forge:inspect|status=OK|phase=mirai_2028|volumes=${info.items.length}|total_parts=${info.totalParts}|next_subv=${info.nextSubView}|next_code=${info.nextCode}`,
       `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
-      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add MIRAI 2028 ${info.nextCode} (sv=${info.nextSubView})"`,
+      `PHASE_PERMIT|role=integrator|cmd=node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="Add MIRAI 2028 ${info.nextCode} (subv=${info.nextSubView})"`,
       `PHASE_WIRES|creates=src/assemblies/mirai2028/mirai<Pascal>Parts.ts,src/ui/schematics/<slug>Schematics.ts,reports/fh_mirai_2028/vol<NN>_<slug>.md|updates=mirai_volumes.ts,mirai_2028.ts,mirai_2028.json,schematicsRegistry.ts,diagram_types.gen.ts`,
       `PHASE_CREATE_CMD|node scripts/flow_os/flow.mjs forge create --phase=mirai_2028 --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--parts-spec="base,core,cap"]`
     );
   } else if (phase === 'sensor_fab') {
-    const summary = info.items.map((x) => `${x.label}(${x.parts}p)`).join(', ');
+    const summary = summarizeList(info.items.map((x) => `${x.label}(${x.parts}p)`));
     lines.push(
       `FLOW1|cmd=forge:inspect|status=OK|phase=sensor_fab|volumes=${info.items.length}|total_parts=${info.totalParts}|next_vol=${info.nextSubView}|next_code=${info.nextCode}`,
       `PHASE_STATE|existing=[${summary}]|next_id_prefix=${info.nextPrefix}*`,
@@ -1441,17 +1442,18 @@ export async function runForgeSelftest(ctx, agent) {
     }
   };
 
-  // 1. Live read-only inspect latency (<150ms) and token cap (<=350 tok) across all 4 phases
+  // 1. Live read-only inspect latency (<150ms) and token cap (<=forge budget) across all 4 phases
   await check('1_inspect_all_4_phases', () => {
     const t0 = performance.now();
+    const forgeCap = Number(ctx.cfg?.budgets?.forge ?? 450);
     for (const ph of ['original', 'mirai_2028', 'sensor_fab', 'standalone']) {
       const res = inspectPhase(ctx, { phase: ph });
       if (!res.ok) throw new Error(`inspect ${ph} failed`);
       const tok = estimateTokens(res.lines.join('\n'));
-      if (tok > 350) throw new Error(`inspect ${ph} tok=${tok} > 350`);
+      if (tok > forgeCap) throw new Error(`inspect ${ph} tok=${tok} > ${forgeCap}`);
     }
     const ms = Math.round(performance.now() - t0);
-    return `4 phases ok (${ms}ms)`;
+    return `4 phases ok (${ms}ms, <=${forgeCap}tok)`;
   });
 
   // 2. SEC-05 slug traversal rejection

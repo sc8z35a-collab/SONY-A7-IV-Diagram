@@ -14,7 +14,6 @@ import { EXIT_BLOCKED, EXIT_OK } from './kernel_config.mjs';
 import { lookupCachedPass, recordCachedPass } from './test_cache.mjs';
 import { scrubEnv } from './solver_sandbox.mjs';
 import { redactSecrets } from './security_fortress.mjs';
-import { formatFlowHeader, formatRecord } from './wire_protocol.mjs';
 
 const CHECK_SPECS = Object.freeze({
   tsc: { bin: './node_modules/.bin/tsc', args: ['--noEmit'], mutates: false },
@@ -110,25 +109,5 @@ export async function runParallelChecks(ctx, agent, jobNames, { allowCache = fal
   const cachedCnt = results.filter((r) => r.cached).length;
   const ok = passed === results.length;
 
-  const lines = [
-    formatFlowHeader({
-      cmd: 'verify:parallel',
-      status: ok ? 'PASS' : 'FAIL',
-      pass: `${passed}/${results.length}`,
-      cached: cachedCnt,
-      workers: maxConc,
-      ms: elapsedMs,
-    }),
-    ...results.map((r) =>
-      formatRecord('JOB', {
-        name: r.name,
-        st: r.ok ? (r.cached ? 'HIT' : 'PASS') : 'FAIL',
-        ms: r.ms,
-        out: r.summary,
-        ...(r.spillLog ? { log: r.spillLog } : {}),
-      })
-    ),
-  ];
-
-  return { ok, exitCode: ok ? EXIT_OK : EXIT_BLOCKED, results, cacheHits: cachedCnt, elapsedMs, lines };
+  return { ok, exitCode: ok ? EXIT_OK : EXIT_BLOCKED, results, cacheHits: cachedCnt, elapsedMs };
 }

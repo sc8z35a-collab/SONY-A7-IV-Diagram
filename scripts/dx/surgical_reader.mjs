@@ -12,7 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { buildCodeAtlas } from './atlas_builder.mjs';
-import { enforceTokenBudget } from './tokenizer_and_budget.mjs';
+import { enforceTokenBudget, estimateTokensBpe } from './tokenizer_and_budget.mjs';
 import { unitToDataFileName } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const GENERATED_DIFF_PREFIXES = [
@@ -21,8 +21,12 @@ const GENERATED_DIFF_PREFIXES = [
   'android/',
   'src/playground/playground_index.json',
   'src/playground/playground_templates.json',
+  'src/data/mirai_library/',
+  'src/assemblies/diagram_types.gen.ts',
   'package-lock.json',
   'catalog/ALL_NAMES.txt',
+  'catalog/spatial/',
+  'catalog/names/',
 ];
 
 function isGeneratedPath(rel) {
@@ -413,15 +417,18 @@ export function readHeadFolded(filePath, opts = {}) {
     outLines.push(`${String(ln).padStart(width, ' ')}: ${lines[ln - 1]}`);
   }
 
+  const fullTokens = estimateTokensBpe(text);
   const header = `[dx head] ${filePath} (${lines.length}L -> ${outLines.length}L shown, ${foldedTotal}L folded across ${cleanFolds.length} giant union/array block(s))`;
-  const raw = `${header}\n${outLines.join('\n')}`;
+  const foldedRaw = `${header}\n${outLines.join('\n')}`;
+  const useRaw = cleanFolds.length === 0 || estimateTokensBpe(foldedRaw) >= fullTokens;
+  const raw = useRaw ? text : foldedRaw;
   const budgeted = enforceTokenBudget(raw, { budget, tag: 'dx_head' });
   return {
     exitCode: 0,
     file: filePath,
     totalLines: lines.length,
-    shownLines: outLines.length,
-    foldedLines: foldedTotal,
+    shownLines: useRaw ? lines.length : outLines.length,
+    foldedLines: useRaw ? 0 : foldedTotal,
     tokens: budgeted.tokens,
     truncated: budgeted.truncated,
     spillPath: budgeted.spillPath,
@@ -542,7 +549,15 @@ export function readPartSurgical(partId, opts = {}) {
         }
       }
       if (!raw) {
-        raw = `${header}\n${formatNumberedLines(lines, span.startLine, span.endLine)}`;
+        let prettyText = null;
+        try {
+          prettyText = JSON.stringify(JSON.parse(span.slice), null, 2);
+        } catch {
+          prettyText = null;
+        }
+        raw = prettyText
+          ? `${header}\n${prettyText}`
+          : `${header}\n${formatNumberedLines(lines, span.startLine, span.endLine)}`;
       }
       const budgeted = enforceTokenBudget(raw, { budget, tag: 'dx_part_read' });
       return {
