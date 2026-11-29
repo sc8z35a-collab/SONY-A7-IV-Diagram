@@ -1,0 +1,14 @@
+{
+  "schema": "bg-flight/v1",
+  "sessionId": "feat-zero-doubt-40k-docs-and-subview-exam-mx1a8hdy",
+  "branch": "main",
+  "goal": "",
+  "completed": [],
+  "verifiedGates": [],
+  "knownPitfalls": [],
+  "nextStep": "FLOW OS 1.1 merged to main (196c2c2); ready for next project",
+  "artifactsMirrored": [],
+  "updatedAt": "2026-11-29T04:20:03.439Z",
+  "vmHost": "devbox",
+  "baseSha": "196c2c2e0753c0fd884ab4bceb4f2f0005fbe411"
+}
