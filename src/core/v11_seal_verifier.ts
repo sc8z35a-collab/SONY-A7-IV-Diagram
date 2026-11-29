@@ -9,6 +9,7 @@
  * immediately changes `liveSha256` -> INSTANT AUTOMATIC REVOCATION (`REVOKED_GEOMETRY_DRIFT`)!
  */
 
+import * as THREE from 'three';
 import {
   V11_CERTIFICATES,
   V11_EXAM_KERNEL_SHA256,
@@ -74,6 +75,112 @@ export function sha256Str(s: string): string {
 
 const q4 = (v: number): number => Math.round((Number.isFinite(v) ? v : 0) * 10000);
 
+// Exact mirror of MATERIAL_DENSITY_G_CM3 in scripts/spatial_engine/scene_extractor.mjs (g/cm³)
+const MATERIAL_DENSITY_G_CM3: Readonly<Record<string, number>> = {
+  tungstenCopper: 15.6,
+  goldPlating: 19.3,
+  rfGoldCoax: 19.3,
+  sinteredSilver: 10.5,
+  silverElectrode: 10.5,
+  solderBallSilver: 7.4,
+  copperHeatSpreader: 8.96,
+  copperCoil: 8.96,
+  vaporChamberCopper: 8.96,
+  coaxShieldCopper: 8.96,
+  brassPrecision: 8.5,
+  brassGear: 8.5,
+  beCuSpring: 8.25,
+  sinteredBronzeBushing: 8.0,
+  stainlessMachined: 7.9,
+  hardenedSteelHrc60: 7.85,
+  midPlateSteel: 7.85,
+  softIronYoke: 7.87,
+  neodymiumMagnet: 7.5,
+  emiShieldCan: 8.4,
+  welcomeTitaniumFace: 4.43,
+  titaniumRivet: 4.43,
+  invarScaleBar: 8.1,
+  welcomeCoreSlate: 2.7,
+  welcomeCoreMid: 2.7,
+  matteBlackAnodized: 2.7,
+  welcomeMagRear: 1.81,
+  magnesiumCast: 1.81,
+  bodyMgShell: 1.81,
+  welcomeOpticalEd: 2.52,
+  quartzOlpf: 2.2,
+  microlensGlass: 2.5,
+  siliconSensorDie: 2.33,
+  siliconBulk: 2.33,
+  sensorPcb: 1.9,
+  hdiMainboardPcb: 1.9,
+  pcbEmeraldDark: 1.9,
+  abfSubstrate: 1.85,
+  polyimideFpc: 1.42,
+  icEpoxy: 1.85,
+  pztCeramic: 7.5,
+  aluminaCeramic: 3.9,
+  epdmGasket: 1.25,
+  damperElastomer: 1.35,
+  thermalPadTim: 2.6,
+  pyroGraphite: 2.1,
+  carbonFiberBlade: 1.6,
+  ptfeCleanWhite: 2.2,
+  pa66ThermalBreak: 1.35,
+  bodyBatteryCell: 2.35,
+};
+
+function inferProxyMaterialKey(mat: THREE.Material | null | undefined): string {
+  if (!mat) return '';
+  const tagged = mat as THREE.Material & { __v2Prop?: string; userData?: { v2Tag?: { key?: string }; catalogKey?: string } };
+  if (typeof tagged.__v2Prop === 'string' && tagged.__v2Prop) return tagged.__v2Prop;
+  if (tagged.userData?.v2Tag?.key) return tagged.userData.v2Tag.key;
+  if (tagged.userData?.catalogKey) return tagged.userData.catalogKey;
+  if (mat.name && MATERIAL_DENSITY_G_CM3[mat.name] !== undefined) return mat.name;
+  return '';
+}
+
+function extractGeometryWorldTrisBrowser(geo: THREE.BufferGeometry, worldMatrix: THREE.Matrix4): Float64Array {
+  const pos = geo?.getAttribute('position');
+  if (!pos || pos.count < 3) return new Float64Array(0);
+  const idx = geo.index;
+  const nVerts = idx ? idx.count : pos.count;
+  const nTris = Math.floor(nVerts / 3);
+  const out = new Float64Array(nTris * 9);
+  const e = worldMatrix.elements;
+  const m0 = e[0], m1 = e[1], m2 = e[2];
+  const m4 = e[4], m5 = e[5], m6 = e[6];
+  const m8 = e[8], m9 = e[9], m10 = e[10];
+  const m12 = e[12], m13 = e[13], m14 = e[14];
+
+  for (let t = 0; t < nTris; t++) {
+    const base = t * 3;
+    const outOff = t * 9;
+    for (let k = 0; k < 3; k++) {
+      const vi = idx ? idx.getX(base + k) : base + k;
+      const x = pos.getX(vi);
+      const y = pos.getY(vi);
+      const z = pos.getZ(vi);
+      out[outOff + k * 3] = m0 * x + m4 * y + m8 * z + m12;
+      out[outOff + k * 3 + 1] = m1 * x + m5 * y + m9 * z + m13;
+      out[outOff + k * 3 + 2] = m2 * x + m6 * y + m10 * z + m14;
+    }
+  }
+  return out;
+}
+
+function computeMeshSignedVolumeBrowser(tris: Float64Array): number {
+  let vol6 = 0;
+  const n = Math.floor(tris.length / 9);
+  for (let i = 0; i < n; i++) {
+    const o = i * 9;
+    const x0 = tris[o], y0 = tris[o + 1], z0 = tris[o + 2];
+    const x1 = tris[o + 3], y1 = tris[o + 4], z1 = tris[o + 5];
+    const x2 = tris[o + 6], y2 = tris[o + 7], z2 = tris[o + 8];
+    vol6 += x0 * (y1 * z2 - y2 * z1) - y0 * (x1 * z2 - x2 * z1) + z0 * (x1 * y2 - x2 * y1);
+  }
+  return Math.abs(vol6) / 6;
+}
+
 export interface CanonicalPartInput {
   readonly id: string;
   readonly matKey?: string;
@@ -81,8 +188,80 @@ export interface CanonicalPartInput {
   readonly explodeOffset?: readonly [number, number, number];
   readonly box: readonly [number, number, number, number, number, number];
   readonly tris?: Float32Array | Float64Array | readonly number[];
+  readonly trisChunks?: readonly (Float32Array | Float64Array)[];
   readonly volumeMm3?: number;
   readonly massG?: number;
+}
+
+/**
+ * Extract canonical part input from a pre-merge Three.js part group BIT-FOR-BIT identical
+ * to `scripts/spatial_engine/scene_extractor.mjs` (`loadSpatialScene`).
+ */
+export function extractCanonicalPartFromRawGroup(
+  id: string,
+  group: THREE.Object3D,
+  assembledPos: readonly [number, number, number],
+  explodeOffset: readonly [number, number, number]
+): CanonicalPartInput {
+  const partBox: [number, number, number, number, number, number] = [
+    Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity,
+  ];
+  const trisChunks: Float64Array[] = [];
+  let partVol = 0;
+  let partMass = 0;
+  const instMat = new THREE.Matrix4();
+  const worldMat = new THREE.Matrix4();
+
+  group.updateMatrixWorld(true);
+  group.traverse((obj) => {
+    const isInst = Boolean((obj as THREE.InstancedMesh).isInstancedMesh);
+    const isMesh = Boolean((obj as THREE.Mesh).isMesh);
+    if (!isMesh && !isInst) return;
+    const meshObj = obj as THREE.Mesh;
+    if (!meshObj.geometry) return;
+    const rawMat = Array.isArray(meshObj.material) ? meshObj.material[0] : meshObj.material;
+    const matKey = inferProxyMaterialKey(rawMat);
+    const density = MATERIAL_DENSITY_G_CM3[matKey] ?? 2.7;
+
+    const pushTris = (tris: Float64Array): void => {
+      if (tris.length < 9) return;
+      for (let i = 0; i < tris.length; i += 3) {
+        const x = tris[i], y = tris[i + 1], z = tris[i + 2];
+        if (x < partBox[0]) partBox[0] = x;
+        if (y < partBox[1]) partBox[1] = y;
+        if (z < partBox[2]) partBox[2] = z;
+        if (x > partBox[3]) partBox[3] = x;
+        if (y > partBox[4]) partBox[4] = y;
+        if (z > partBox[5]) partBox[5] = z;
+      }
+      const vol = computeMeshSignedVolumeBrowser(tris);
+      partVol += vol;
+      partMass += (vol / 1000) * density;
+      trisChunks.push(tris);
+    };
+
+    if (isInst) {
+      const inst = obj as THREE.InstancedMesh;
+      for (let c = 0; c < inst.count; c++) {
+        inst.getMatrixAt(c, instMat);
+        worldMat.multiplyMatrices(inst.matrixWorld, instMat);
+        pushTris(extractGeometryWorldTrisBrowser(inst.geometry, worldMat));
+      }
+    } else {
+      pushTris(extractGeometryWorldTrisBrowser(meshObj.geometry, meshObj.matrixWorld));
+    }
+  });
+
+  return {
+    id,
+    matKey: '',
+    assembledPos,
+    explodeOffset,
+    box: partBox,
+    trisChunks,
+    volumeMm3: Number(partVol.toFixed(3)),
+    massG: Number(partMass.toFixed(4)),
+  };
 }
 
 export type V11SealStatus =
@@ -113,10 +292,29 @@ export function computeCanonical3dSha256Browser(partsInput: readonly CanonicalPa
     const pos = p.assembledPos || [0, 0, 0];
     const exp = p.explodeOffset || [0, 0, 0];
     const box = p.box || [0, 0, 0, 0, 0, 0];
-    const tris = p.tris;
     let vertDigest = sha256Bytes(new Uint8Array(0)).slice(0, 24);
     let triTotal = 0;
-    if (tris && tris.length >= 9) {
+
+    if (p.trisChunks && p.trisChunks.length > 0) {
+      let totalFloats = 0;
+      for (let ci = 0; ci < p.trisChunks.length; ci++) {
+        const ch = p.trisChunks[ci];
+        if (!ch || ch.length === 0) continue;
+        triTotal += Math.floor(ch.length / 9);
+        totalFloats += ch.length;
+      }
+      if (totalFloats > 0) {
+        const qBuf = new Int32Array(totalFloats);
+        let off = 0;
+        for (let ci = 0; ci < p.trisChunks.length; ci++) {
+          const ch = p.trisChunks[ci];
+          if (!ch || ch.length === 0) continue;
+          for (let k = 0; k < ch.length; k++) qBuf[off++] = q4(ch[k]);
+        }
+        vertDigest = sha256Bytes(new Uint8Array(qBuf.buffer, qBuf.byteOffset, qBuf.byteLength)).slice(0, 24);
+      }
+    } else if (p.tris && p.tris.length >= 9) {
+      const tris = p.tris;
       triTotal = Math.floor(tris.length / 9);
       const qBuf = new Int32Array(tris.length);
       for (let k = 0; k < tris.length; k++) qBuf[k] = q4(tris[k]);
@@ -137,33 +335,25 @@ export function computeCanonical3dSha256Browser(partsInput: readonly CanonicalPa
   return sha256Str(lines.join('\n') + '\n');
 }
 
+/**
+ * Unconditional full FIPS 180-4 SHA-256 signature + 100% score threshold verification.
+ * Zero prefix-only fallback: forged signatures or missing `solverManifestSha256` are ALWAYS rejected.
+ */
 export function verifyV11SignatureBrowser(cert: Partial<V11CertificateRecord> & { solverManifestSha256?: string }): boolean {
-  if (!cert || !cert.unitId || !cert.primarySha256 || !cert.allTiersSha256 || !cert.examKernelSha256 || !cert.signature || !cert.certId) {
+  if (
+    !cert ||
+    !cert.unitId ||
+    !cert.primarySha256 ||
+    !cert.allTiersSha256 ||
+    !cert.examKernelSha256 ||
+    !cert.solverManifestSha256 ||
+    !cert.tlxReceipt ||
+    !cert.signature ||
+    !cert.certId
+  ) {
     return false;
   }
-  // If full solverManifestSha256 is present (imported .v1_1.cert.json), verify full SHA-256 signature directly!
-  if (cert.solverManifestSha256) {
-    const canonical = [
-      SEAL_DOMAIN_TAG,
-      cert.unitId,
-      cert.primarySha256,
-      cert.allTiersSha256,
-      cert.examKernelSha256,
-      cert.solverManifestSha256,
-      `${cert.enginesPassed}/${cert.enginesTotal}`,
-      `${cert.testsPassed}/${cert.testsTotal}`,
-      `${cert.locksPassed}/${cert.locksTotal}`,
-      `${cert.solversReady}/${cert.solversTotal}`,
-      cert.tlxReceipt,
-    ].join('|');
-    const sig = sha256Str(canonical);
-    const expectedId = `V11-CERT:${cert.unitId}:${cert.primarySha256.slice(0, 12)}:${cert.examKernelSha256.slice(0, 8)}:${cert.testsPassed}/${cert.testsTotal}:${sig.slice(0, 16)}`;
-    return sig === cert.signature && expectedId === cert.certId;
-  }
-  // Built-in compiled registry record: verify certId structural integrity + 100% score thresholds
-  const expectedPrefix = `V11-CERT:${cert.unitId}:${cert.primarySha256.slice(0, 12)}:${cert.examKernelSha256.slice(0, 8)}:${cert.testsPassed}/${cert.testsTotal}:${cert.signature.slice(0, 16)}`;
-  return (
-    cert.certId === expectedPrefix &&
+  const scoresValid =
     (cert.enginesPassed ?? 0) === (cert.enginesTotal ?? -1) &&
     (cert.enginesTotal ?? 0) >= 48 &&
     (cert.testsPassed ?? 0) === (cert.testsTotal ?? -1) &&
@@ -171,8 +361,25 @@ export function verifyV11SignatureBrowser(cert: Partial<V11CertificateRecord> & 
     (cert.locksPassed ?? 0) === (cert.locksTotal ?? -1) &&
     (cert.locksTotal ?? 0) >= 28 &&
     (cert.solversReady ?? 0) === (cert.solversTotal ?? -1) &&
-    (cert.solversTotal ?? 0) >= 48
-  );
+    (cert.solversTotal ?? 0) >= 48;
+  if (!scoresValid) return false;
+
+  const canonical = [
+    SEAL_DOMAIN_TAG,
+    cert.unitId,
+    cert.primarySha256,
+    cert.allTiersSha256,
+    cert.examKernelSha256,
+    cert.solverManifestSha256,
+    `${cert.enginesPassed}/${cert.enginesTotal}`,
+    `${cert.testsPassed}/${cert.testsTotal}`,
+    `${cert.locksPassed}/${cert.locksTotal}`,
+    `${cert.solversReady}/${cert.solversTotal}`,
+    cert.tlxReceipt,
+  ].join('|');
+  const sig = sha256Str(canonical);
+  const expectedId = `V11-CERT:${cert.unitId}:${cert.primarySha256.slice(0, 12)}:${cert.examKernelSha256.slice(0, 8)}:${cert.testsPassed}/${cert.testsTotal}:${sig.slice(0, 16)}`;
+  return sig === cert.signature && expectedId === cert.certId;
 }
 
 export function resolveV11CertKey(unitId: string, subView?: number | null): string {
@@ -182,16 +389,33 @@ export function resolveV11CertKey(unitId: string, subView?: number | null): stri
   return unitId;
 }
 
+export function hasRegisteredV11Certificate(unitId: string, subView?: number | null): boolean {
+  return Boolean(V11_CERTIFICATES[resolveV11CertKey(unitId, subView)]);
+}
+
+export function hasAnyRegisteredV11CertificateForUnit(unitId: string): boolean {
+  if (V11_CERTIFICATES[unitId]) return true;
+  const prefix = `${unitId}_sv`;
+  for (const key of Object.keys(V11_CERTIFICATES)) {
+    if (key.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
 /**
- * Verify a unit's「V1.1証明」against its compiled certificate record (and optional live 3D parts).
+ * Verify a unit's「V1.1証明」against its compiled certificate record (and live 3D parts for active quality tier).
+ * Compares `liveSha` against `cert.perTierSha256[quality]` (falling back to `cert.primarySha256` only if absent)
+ * so non-`ultra` quality tiers (`standard_lite`, `standard`, `high`) NEVER false-revoke!
  */
 export function verifyRegisteredUnitV11Seal(
   unitId: string,
   liveParts?: readonly CanonicalPartInput[],
-  subView?: number | null
+  subView?: number | null,
+  quality = 'ultra',
+  certOverride?: V11CertificateRecord | null
 ): V11SealVerification {
   const certKey = resolveV11CertKey(unitId, subView);
-  const cert = V11_CERTIFICATES[certKey] ?? null;
+  const cert = certOverride !== undefined ? certOverride : (V11_CERTIFICATES[certKey] ?? null);
   const liveSha = liveParts && liveParts.length > 0 ? computeCanonical3dSha256Browser(liveParts) : '';
 
   if (!cert) {
@@ -227,13 +451,14 @@ export function verifyRegisteredUnitV11Seal(
       cert,
     };
   }
-  if (liveSha && liveSha !== cert.primarySha256) {
+  const expectedTierSha = cert.perTierSha256?.[quality] || cert.primarySha256;
+  if (liveSha && liveSha !== expectedTierSha) {
     return {
       status: 'REVOKED_GEOMETRY_DRIFT',
       valid: false,
       unitId: certKey,
       badgeLabel: 'V1.1証明 失効(3D変更検知)',
-      reason: `3Dデータの状態変更を検知しました (cert=${cert.primarySha256.slice(0, 12)} ≠ live=${liveSha.slice(0, 12)})。再度100%合格するまで再刻印できません。`,
+      reason: `3Dデータの状態変更を検知しました [${quality}] (cert=${expectedTierSha.slice(0, 12)} ≠ live=${liveSha.slice(0, 12)})。再度100%合格するまで再刻印できません。`,
       livePrimarySha256: liveSha,
       cert,
     };
@@ -244,7 +469,7 @@ export function verifyRegisteredUnitV11Seal(
     unitId: certKey,
     badgeLabel: 'V1.1証明 刻印済',
     reason: `THE LAST EXAM V1.1 全${cert.enginesTotal}エンジン・${cert.testsPassed}/${cert.testsTotal}項目・${cert.solversReady}外部ソルバー・${cert.locksTotal}クロスロック 100%合格保証`,
-    livePrimarySha256: liveSha || cert.primarySha256,
+    livePrimarySha256: liveSha || expectedTierSha,
     cert,
   };
 }

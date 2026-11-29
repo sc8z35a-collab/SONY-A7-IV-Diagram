@@ -15,6 +15,7 @@ import {
 import { GPU_PROFILE } from './GpuOptimizer';
 import { sharedLensOpticalSim } from '../assemblies/lens/lensOpticalSim';
 import { UnitV2Runtime } from '../core/unit_v2_runtime';
+import { V11SealVerification, verifyRegisteredUnitV11Seal } from '../core/v11_seal_verifier';
 import { hasRegisteredUnit, listRegisteredUnits, loadRegisteredUnitMeta } from '../units/registry';
 import { getMaxMiraiSubView } from '../units/mirai_volumes';
 import { getMaxSensorFabVolume } from '../units/sensor_fab_volumes';
@@ -24,6 +25,7 @@ export interface ViewportCallbacks {
   onHoverPart: (partId: string | null) => void;
   onVisibilityChanged: () => void;
   onQualityChanged?: (quality: GraphicsQuality) => void;
+  onV11SealChanged?: (seal: V11SealVerification) => void;
 }
 
 const COMPOSITE_UNIT_IDS = new Set(['integrated', 'camera_body']);
@@ -209,6 +211,7 @@ export class CadViewport {
               this.isolatedPartId,
               this.renderMode
             );
+            this.callbacks.onV11SealChanged?.(this.getV11Seal());
             this.markDirty(2);
           }
           this.callbacks.onVisibilityChanged();
@@ -688,6 +691,15 @@ export class CadViewport {
     return this.originalSubView;
   }
 
+  public getV11Seal(): V11SealVerification {
+    const active = this.v2Runtime.getActiveV11Seal();
+    if (active && this.v2Runtime.getActiveUnitId() === this.mode) {
+      return active;
+    }
+    const sv = this.mode === 'original' ? this.originalSubView : undefined;
+    return verifyRegisteredUnitV11Seal(this.mode, undefined, sv, this.quality);
+  }
+
   public setOriginalSubView(subView: number, immediateCamera = false): void {
     const clamped = Math.max(1, Math.round(subView || 1));
     const changed = this.originalSubView !== clamped;
@@ -707,6 +719,7 @@ export class CadViewport {
     this.hiddenPartIds.clear();
     this.v2Runtime.setSubView(clamped);
     this.v2Runtime.syncVisualState(null, null, this.hiddenPartIds, null, this.renderMode);
+    this.callbacks.onV11SealChanged?.(this.getV11Seal());
     this.updateClippingPlane();
     this.setCameraPreset('iso', immediateCamera);
     this.callbacks.onSelectPart(null);

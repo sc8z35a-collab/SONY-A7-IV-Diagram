@@ -10,7 +10,9 @@ export interface V11CertificateRecord {
   readonly issuedAt: string;
   readonly primarySha256: string;
   readonly allTiersSha256: string;
+  readonly perTierSha256?: Readonly<Record<string, string>>;
   readonly examKernelSha256: string;
+  readonly solverManifestSha256: string;
   readonly enginesPassed: number;
   readonly enginesTotal: number;
   readonly testsPassed: number;
@@ -23,6 +25,6 @@ export interface V11CertificateRecord {
   readonly signature: string;
 }
 
-export const V11_EXAM_KERNEL_SHA256 = "68a05a085d3a84a53650f6aa3f2b022094bd1acaf4183553bdbb80b433ca2592";
+export const V11_EXAM_KERNEL_SHA256 = "734f50c18957921218fae1ab5a4f5fdfbbf9068652256e2d28c2cef0fcc3cec5";
 
 export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze({});

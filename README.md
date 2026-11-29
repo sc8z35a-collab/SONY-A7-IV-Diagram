@@ -289,7 +289,7 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
 
 <!-- @FLOW_AUTO:EXAM_IR_AND_MATERIAL_DB -->
 - **`PART_FLAGS` Bitmasks** (SSOT `ir_compiler.mjs`): `GROUNDED=0x1` (1<<0), `CHASSIS=0x2` (1<<1), `FASTENER=0x4` (1<<2), `PCB=0x8` (1<<3), `HEAT_SOURCE=0x10` (1<<4), `ELASTOMER=0x20` (1<<5), `OPTICAL=0x40` (1<<6), `CONDUCTOR=0x80` (1<<7), `MOVABLE=0x100` (1<<8), `SMT=0x200` (1<<9).
-- **Material Physics DB** (SSOT `material_physics_db.mjs`, **31 presets**): instant lookup for ANY preset or PBR catalog key via `node scripts/flow_os/flow.mjs help mat <key|all>` (<100ms, <=150 tok). Key structural/galvanic reference:
+- **Material Physics DB** (SSOT `material_physics_db.mjs`, **38 presets**): instant lookup for ANY preset or PBR catalog key via `node scripts/flow_os/flow.mjs help mat <key|all>` (<100ms, <=150 tok). Key structural/galvanic reference:
 
 | Preset Key | `rho` | `E` GPa | `sy` MPa | `k` W/mK | `eGalv` | `tMax` °C | `mfgClass` |
 |---|---:|---:|---:|---:|---:|---:|---|

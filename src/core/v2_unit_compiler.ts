@@ -7,7 +7,14 @@ import {
   retessellatePrimitiveSagitta,
 } from '../engine/FastCadGeometry';
 import { disposeObject3D } from './dispose';
-import { verifyRegisteredUnitV11Seal } from './v11_seal_verifier';
+import {
+  CanonicalPartInput,
+  extractCanonicalPartFromRawGroup,
+  hasAnyRegisteredV11CertificateForUnit,
+  resolveV11CertKey,
+  V11SealVerification,
+  verifyRegisteredUnitV11Seal,
+} from './v11_seal_verifier';
 import {
   beginQualityAccessTracking,
   didQualityAccessChange,
@@ -1884,6 +1891,7 @@ export class CompiledV2Unit implements OptimizedUnit {
   private edgePositionsDirty = false;
   private guidesWereVisible = true;
   private retainedSharedRaw = false;
+  private v11SealsByKey = new Map<string, V11SealVerification>();
 
   private readonly syncLazyBounds = (): void => {
     if (!this.boundsDirty && !this.raycastIndex?.boundsDirty) return;
@@ -1944,7 +1952,8 @@ export class CompiledV2Unit implements OptimizedUnit {
     rootGroup.name = `${this.unitId}-v2-root`;
     rootGroup.matrixAutoUpdate = false;
     rootGroup.updateMatrix();
-    rootGroup.userData.v11Certification = verifyRegisteredUnitV11Seal(this.unitId);
+    this.v11SealsByKey.clear();
+    rootGroup.userData.v11Certification = verifyRegisteredUnitV11Seal(this.unitId, undefined, this.subView, quality);
     this.rootGroup = rootGroup;
 
     let maxChunkMs = 0;
@@ -2092,6 +2101,10 @@ export class CompiledV2Unit implements OptimizedUnit {
     const rawParts = rawBuild.parts;
     const totalParts = rawParts.length;
     const unitPoseTable = getUnitPoseTable(this.unitId);
+    const shouldVerifyLiveV11 =
+      !onlyPartIds && !this.integratedMode && hasAnyRegisteredV11CertificateForUnit(this.unitId);
+    const v11AllLiveParts: CanonicalPartInput[] = [];
+    const v11LivePartsBySv = new Map<number, CanonicalPartInput[]>();
 
     for (let pi = 0; pi < totalParts; pi++) {
       const rp = rawParts[pi];
@@ -2109,8 +2122,47 @@ export class CompiledV2Unit implements OptimizedUnit {
           ? meta.integratedExplodeOffset
           : meta.explodeOffset;
       const explodeOffset = new THREE.Vector3(offArr[0], offArr[1], offArr[2]);
-      if (unitPoseTable) {
-        applyPartPoseOverride(unitPoseTable[rp.id], assembledPos, explodeOffset, rp.group);
+      const poseEntry = unitPoseTable ? unitPoseTable[rp.id] : undefined;
+      if (poseEntry) {
+        applyPartPoseOverride(poseEntry, assembledPos, explodeOffset, rp.group);
+      }
+
+      if (shouldVerifyLiveV11) {
+        if (poseEntry) {
+          rp.group.position.copy(assembledPos);
+        }
+        const canonPos: [number, number, number] = rp.assembledPos
+          ? [
+              rp.assembledPos.x + (poseEntry?.d?.[0] ?? 0),
+              rp.assembledPos.y + (poseEntry?.d?.[1] ?? 0),
+              rp.assembledPos.z + (poseEntry?.d?.[2] ?? 0),
+            ]
+          : [assembledPos.x, assembledPos.y, assembledPos.z];
+        const canonExp: [number, number, number] = rp.explodeOffset
+          ? [
+              rp.explodeOffset.x + (poseEntry?.e?.[0] ?? 0),
+              rp.explodeOffset.y + (poseEntry?.e?.[1] ?? 0),
+              rp.explodeOffset.z + (poseEntry?.e?.[2] ?? 0),
+            ]
+          : [explodeOffset.x, explodeOffset.y, explodeOffset.z];
+        const cp = extractCanonicalPartFromRawGroup(rp.id, rp.group, canonPos, canonExp);
+        v11AllLiveParts.push(cp);
+        const partSv =
+          this.unitId === 'original'
+            ? Number(meta.originalSubView ?? 1)
+            : this.unitId === 'mirai_2028'
+              ? Number(meta.miraiSubView ?? 1)
+              : this.unitId === 'lens'
+                ? Number(meta.lensSection ?? 1)
+                : this.unitId === 'sensor_fab'
+                  ? Number(meta.fabVolume ?? 0)
+                  : 0;
+        let svBucket = v11LivePartsBySv.get(partSv);
+        if (!svBucket) {
+          svBucket = [];
+          v11LivePartsBySv.set(partSv, svBucket);
+        }
+        svBucket.push(cp);
       }
 
       const culledBySubView = this.cfg.isPartInSubView
@@ -2419,6 +2471,21 @@ export class CompiledV2Unit implements OptimizedUnit {
       occluderCandidates.sort((a, b) => b.volume - a.volume);
     }
     this.kineOccluders = occluderCandidates;
+
+    if (shouldVerifyLiveV11) {
+      if (this.cfg.isPartInSubView) {
+        for (const [sv, bucket] of v11LivePartsBySv.entries()) {
+          const key = resolveV11CertKey(this.unitId, sv);
+          this.v11SealsByKey.set(key, verifyRegisteredUnitV11Seal(this.unitId, bucket, sv, quality));
+        }
+      } else {
+        this.v11SealsByKey.set(this.unitId, verifyRegisteredUnitV11Seal(this.unitId, v11AllLiveParts, null, quality));
+      }
+      const activeKey = resolveV11CertKey(this.unitId, this.subView);
+      rootGroup.userData.v11Certification =
+        this.v11SealsByKey.get(activeKey) ??
+        verifyRegisteredUnitV11Seal(this.unitId, undefined, this.subView, quality);
+    }
 
     this.partsState = partStates;
     this.partInstRefs = partStates.map(() => []);
@@ -3404,6 +3471,12 @@ export class CompiledV2Unit implements OptimizedUnit {
   public setSubView(subView: number): void {
     if (this.subView === subView) return;
     this.subView = subView;
+    if (this.rootGroup) {
+      const key = resolveV11CertKey(this.unitId, subView);
+      this.rootGroup.userData.v11Certification =
+        this.v11SealsByKey.get(key) ??
+        verifyRegisteredUnitV11Seal(this.unitId, undefined, subView, this.quality);
+    }
     this.rawBuild?.onSubViewChange?.(subView);
     if (this.cfg.isPartInSubView) {
       for (let i = 0; i < this.partsState.length; i++) {

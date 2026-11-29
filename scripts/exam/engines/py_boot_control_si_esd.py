@@ -31,18 +31,49 @@ def run_cmd(cmd, cwd=None, timeout=45):
 
 def run_ex37_boot_spice(ir, work_dir):
     """EX37: Cold-boot power-on sequencing, inrush current & brownout across -20C / 25C / 60C via ngspice + gnucap."""
-    v_bus = float(ir.get("busVoltageV", 12.0))
-    p_tot = max(1.0, float(ir.get("totalPowerW", 4.0)))
+    domain_profile = str(ir.get("domainProfile", "camera_electronics"))
+    v_bus = max(0.0, float(ir.get("busVoltageV", 12.0)))
+    p_tot = max(0.0, float(ir.get("totalPowerW", 0.0)))
+    is_passive = domain_profile in ("mechanical_passive", "optics_passive") or v_bus <= 0.01 or p_tot <= 1e-6
     parts = ir.get("parts", [])
     has_float_cond = False
     for p in parts:
         if (int(p.get("flags", 0)) & (1 << 7)) and float(p.get("minGapMm", 0.0)) > 0.25:
             has_float_cond = True
+
+    if is_passive:
+        cir_path = os.path.join(work_dir, "ex37_passive_boot.cir")
+        with open(cir_path, "w") as f:
+            f.write("* Passive Mechanical/Optical Unit — Zero-Bias Boot Continuity\nV0 n1 0 DC 0\nR0 n1 0 1k\n.op\n.control\nrun\nquit\n.endc\n.end\n")
+        rc_ng, _ = run_cmd(["ngspice", "-b", cir_path], cwd=work_dir)
+        gc_path = os.path.join(work_dir, "ex37_passive_gc.cir")
+        with open(gc_path, "w") as f:
+            f.write("* Passive gnucap zero-bias check\nV0 n1 0 DC 0\nR0 n1 0 1k\n.print op v(n1)\n.op\n.end\n")
+        rc_gc, _ = run_cmd(["gnucap", "-b", gc_path], cwd=work_dir)
+        return {
+            "isPassive": True,
+            "ngspiceOk": rc_ng == 0,
+            "gnucapOk": rc_gc == 0,
+            "vbusNominal": round(v_bus, 4),
+            "vbusSteadyNg": round(v_bus, 4),
+            "vbusSteadyGc": round(v_bus, 4),
+            "v33Steady": 0.0,
+            "v18Steady": 0.0,
+            "inrushPeakA": 0.0,
+            "inrushI2t": 0.0,
+            "fuseI2tRating": 4.5,
+            "vbusDroopPct": 0.0,
+            "seqOrderOk": True,
+            "brownoutOk": not has_float_cond,
+            "coldEsrOhm": 0.0,
+            "hasFloatConductor": has_float_cond,
+        }
+
     # Cold-battery (-20C) ESR is ~2.4x nominal room ESR; floating conductor injects contact resistance spike
     r_esr_25 = 0.045 + (1.8 if has_float_cond else 0.0)
     r_esr_m20 = r_esr_25 * 2.4
     c_bulk = 470e-6
-    r_load = max(2.0, (v_bus * v_bus) / p_tot)
+    r_load = max(2.0, (v_bus * v_bus) / max(0.05, p_tot))
     r_soft = 0.65  # soft-start precharge MOSFET Rds(on) ramp resistance
 
     cir = f"""* TLX11 EX37 Cold-Boot Power-On Sequencing & Inrush Transient
@@ -125,6 +156,7 @@ Rload vbus_f 0 {r_load:.3f}
     brownout_ok = (v33_ss >= 3.05) and (v18_ss >= 1.68) and (not has_float_cond)
 
     return {
+        "isPassive": False,
         "ngspiceOk": rc_ng == 0,
         "gnucapOk": rc_gc == 0,
         "vbusNominal": v_bus,

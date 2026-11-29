@@ -860,7 +860,8 @@ async function main() {
     const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const res = await adapter.onHeal({
       selftest: sub === 'selftest',
-      bake: Boolean(flags.bake),
+      bake: Boolean(flags.bake) || Boolean(flags['bake-only']),
+      bakeOnly: Boolean(flags['bake-only']),
       unit: flags.unit || (sub && sub !== 'selftest' ? sub : 'welcome'),
       subView,
       apply: Boolean(flags.apply),

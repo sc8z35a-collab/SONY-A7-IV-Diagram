@@ -21,8 +21,15 @@ export function wrapWithV11DeepChecks(engineId, runner) {
     if (extraDefs.length === 0) return res;
 
     const baseTests = res.tests || [];
-    const baseFailCount = baseTests.filter((t) => t.status === 'FAIL' || t.status === 'ERR').length;
-    const baseCritFail = baseTests.filter((t) => (t.status === 'FAIL' || t.status === 'ERR') && t.sev === 'CRIT').length;
+    const failingBase = baseTests.filter((t) => t.status === 'FAIL' || t.status === 'ERR');
+    const baseFailCount = failingBase.length;
+    const baseCritFail = failingBase.filter((t) => t.sev === 'CRIT').length;
+    const worstParentWithParts =
+      failingBase.find((t) => t.sev === 'CRIT' && Array.isArray(t.parts) && t.parts.length > 0) ||
+      failingBase.find((t) => Array.isArray(t.parts) && t.parts.length > 0) ||
+      null;
+    const inheritedParts = worstParentWithParts ? [...worstParentWithParts.parts] : [];
+    const inheritedSrc = worstParentWithParts?.src && worstParentWithParts.src !== '-' ? worstParentWithParts.src : '-';
     const ir = ctx.ir;
     const m = res.metrics || {};
     const parts = ir.parts || [];
@@ -34,22 +41,29 @@ export function wrapWithV11DeepChecks(engineId, runner) {
     const extraTests = extraDefs.map((def, i) => {
       // Derive concrete physical evaluation per category from parent engine metrics + IR geometry
       let ok = baseCritFail === 0;
-      let metric = `v11_${def.cat.toLowerCase().slice(0, 14)}`;
+      const cleanCat = String(def.cat || '').toLowerCase().replace(/^v11_/, '');
+      let metric = `v11_${cleanCat.slice(0, 26)}`;
       let actual = baseFailCount;
       let op = '==';
       let limit = 0;
 
       if (engineId === 'EX01') {
-        const clashes = Number(m.clashes ?? m.u_cl ?? baseFailCount);
+        const clashes = Number(m.clashes ?? m.u_cl ?? m.col_u ?? baseFailCount);
         ok = clashes === 0 && baseCritFail === 0;
         actual = clashes;
       } else if (engineId === 'EX02') {
         const floats = Number(m.floats ?? baseFailCount);
         const maxGap = Number(m.max_gap ?? (floats > 0 ? 1.0 : 0.04));
         ok = floats === 0 && maxGap <= 0.08;
-        actual = i % 2 === 0 ? floats : Number(maxGap.toFixed(4));
-        op = '<=';
-        limit = i % 2 === 0 ? 0 : 0.08;
+        if (i % 2 === 0) {
+          actual = floats;
+          op = '==';
+          limit = 0;
+        } else {
+          actual = Number(maxGap.toFixed(4));
+          op = '<=';
+          limit = 0.08;
+        }
       } else if (engineId === 'EX03') {
         const tip = Number(m.tip_deg ?? (baseCritFail ? 0 : 35));
         ok = baseCritFail === 0 && tip >= 15.0 && totalMassG > 0;
@@ -73,7 +87,7 @@ export function wrapWithV11DeepChecks(engineId, runner) {
         ok = baseCritFail === 0 && baseFailCount === 0;
         actual = baseFailCount;
       } else if (engineId === 'EX15' || engineId === 'EX29') {
-        const tj = Number(m.tj_C ?? m.of_tmax ?? 45);
+        const tj = Number(m.tj_C ?? m.tj_c ?? m.of_tmax ?? m.tsurf_c ?? 45);
         ok = baseCritFail === 0 && tj <= 95.0 && totalPowerW >= 0;
         actual = Number(tj.toFixed(2));
         op = '<=';
@@ -101,6 +115,8 @@ export function wrapWithV11DeepChecks(engineId, runner) {
         op,
         limit,
         sv: primarySv,
+        parts: ok ? [] : inheritedParts,
+        src: ok ? '-' : inheritedSrc,
         fix: ok ? 'NONE' : `FIX_${engineId}_${def.cat}`,
       });
     });
