@@ -1,7 +1,7 @@
 # @FLOW_BOOK 2: DOMAIN_SPEC (SONY-A7-IV-Diagram | FLOW OS 1.1)
 
 > **Audience**: AI Agents ONLY (Zero-Doubt Living SSOT Domain & Engineering Manual)
-> **Companion**: `AGENTS.md` (Book 1: ENV_OS, `FLOW HELP`, `FLOW FORGE`, `FLOW DIAGNOSE`, Security, CLI) | **Section Query**: `npm run flow -- doc section 2 <@TAG>`
+> **Companion**: `AGENTS.md` (Book 1: ENV_OS, `FLOW HELP`, `FLOW FORGE`, `FLOW DIAGNOSE`, Security, CLI) | **Section Query**: `node scripts/flow_os/flow.mjs doc section 2 <@TAG>`
 > **Relaxed Ceiling**: `README.md <= 39,000` tok (Combined `<= 55,000` tok, `EXTRA_MANUALS = 0`; 10 live `@FLOW_AUTO:*` blocks auto-synced by `flow doc sync` — zero manual table maintenance!).
 
 ---
@@ -14,37 +14,39 @@
 - Stack: TypeScript 5.8.2 + Three.js 0.174.0 + Vite 6.2.0 (`dist/` -> `docs/`) + Capacitor 7.6.10 (`android/`).
 - Scale: 23 modes (21 individual + 2 composite), 2,937 unique individual parts (3,473 total entries incl. composites), 38 PBR buckets, PLYA V2.1 (24 browser solvers / 256 assertions).
 <!-- /@FLOW_AUTO:PROJECT_METRICS -->
-- **Schematics & Dynamic Rigs**: 720x470 HD SVG technical schematics (`src/ui/schematicsRegistry.ts` + domain schematic modules), 60fps kinematic/physics overlays.
+- **Schematics & Dynamic Rigs**: 720x470 HD SVG technical schematics lazily dispatched via `src/ui/schematics/lazyDispatch.ts` (`src/ui/schematicsRegistry.ts` + domain schematic chunks), 60fps kinematic/physics overlays.
 - **Protected Content Assets** *(excluded from 2-Book count)*: `reports/fh_mirai_2028/*.md` (`npm run mirai:content`) and `blueprints/*` (`blueprints/riimos_e1/`, etc.).
 
 ### @UNIT_REGISTRY (Auto-Synced Live Master Table — Zero Manual Edits!)
 
 <!-- @FLOW_AUTO:UNIT_REGISTRY_TABLE -->
-| Mode ID | Kind | Parts | EXAM DAG | Data JSON | Unit TS | Description |
-|---|---|---:|---|---|---|---|
-| `welcome` | indiv | 435 | Stage 1 | `src/data/welcome.json` | `src/units/welcome.ts` | Welcome 3D Functional CNC Optical Kinetic Signboard (WLK-435) |
-| `mishoe` | indiv | 99 | Stage 1 | `src/data/mi_shoe.json` | `src/units/mi_shoe.ts` | Sony Multi Interface (MI) Shoe |
-| `battery` | indiv | 130 | Stage 1 | `src/data/battery.json` | `src/units/battery.ts` | NP-FZ100 Battery Pack & 2026 Solid-State Cell Anatomy |
-| `cfexpress` | indiv | 170 | Stage 1 | `src/data/cfexpress.json` | `src/units/cfexpress.ts` | CFexpress 4.0 Type A TOUGH & BiCS10 NAND Anatomy |
-| `mic` | indiv | 150 | Stage 1 | `src/data/mic.json` | `src/units/mic.ts` | Internal 3-Capsule MEMS/ECM Microphone & 2026 Acoustics |
-| `drybox` | indiv | 186 | Stage 1 | `src/data/drybox.json` | `src/units/drybox.ts` | 2026 Flagship 160L Dual-Zone Hybrid Electronic Dry Cabinet |
-| `mount` | indiv | 100 | Stage 1 (S2-feed) | `src/data/mount.json` | `src/units/mount.ts` | 55mm Large-Diameter Mirrorless Lens Mount Ultra-Dissection |
-| `shutter` | indiv | 180 | Stage 1 (S2-feed) | `src/data/shutter.json` | `src/units/shutter.ts` | Dual-Driven Carbon-Fiber Focal-Plane Shutter Ultra-Dissection |
-| `body` | indiv | 116 | Stage 1 (S2-feed) | `src/data/body.json` | `src/units/body.ts` | Magnesium Alloy Camera Body & Weather-Sealed Chassis |
-| `evf` | indiv | 105 | Stage 1 (S2-feed) | `src/data/evf.json` | `src/units/evf.ts` | High-Resolution OLED EVF & Eye-Control AF Optics |
-| `lcd` | indiv | 150 | Stage 1 (S2-feed) | `src/data/lcd.json` | `src/units/lcd.ts` | 4-Axis Multi-Angle Rear LCD Monitor & Optical Stack |
-| `lens` | indiv | 128 | Stage 1 (S2-feed) | `src/data/lens.json` | `src/units/lens.ts` | 50mm F1.2 GM Prime Lens & Quad XD Linear AF Motors |
-| `mainboard` | indiv | 60 | Stage 1 (S2-feed) | `src/data/mainboard.json` | `src/units/mainboard.ts` | 12-Layer HDI Mainboard & Vapor Chamber Thermal Engine |
-| `bionz` | indiv | 70 | Stage 1 | `src/data/bionz.json` | `src/units/bionz.ts` | BIONZ XR / XR2 Image Processing Engine V1 Package Anatomy |
-| `bionz_v2` | indiv | 105 | Stage 1 | `src/data/bionz_v2.json` | `src/units/bionz_v2.ts` | BIONZ XR V2 2nm GAA Nanosheet & A16 BSPDN Nanoscale |
-| `sensor` | indiv | 120 | Stage 1 (S2-feed) | `src/data/sensor.json` | `src/units/sensor.ts` | Full-Frame Stacked CMOS Image Sensor & 5-Axis IBIS |
-| `micro` | indiv | 75 | Stage 1 | `src/data/micro.json` | `src/units/micro.ts` | 2x2 Bayer Pixel Semiconductor Micro Cross-Section V1 |
-| `micro_v2` | indiv | 55 | Stage 1 | `src/data/micro_v2.json` | `src/units/micro_v2.ts` | Pixel V2 Ultra-Microscopic Atomic & 2026 Quantum Dissection |
-| `sensor_fab` | indiv | 235 | EXCL | `src/data/sensor_fab.json` | `src/units/sensor_fab.ts` | CMOS Image Sensor Semiconductor Fab Process Encyclopedia (Vol.0- |
-| `mirai_2028` | indiv | 140 | EXCL | `src/data/mirai_2028.json` | `src/units/mirai_2028.ts` | Future History MIRAI 2028 — 5 Watchmaker 3D Structures (FH01, FH |
-| `original` | indiv | 128 | Stage 1 | `src/data/original.json` | `src/units/original.ts` | Original Showcase — #01 RIIMOS E1 (9,700 JPY Ultra-Frugal 0.135J |
-| `integrated` | comp | 305 | Stage 2 | `src/data/integrated.json` | `src/units/integrated.ts` | Sony Alpha 7 IV Complete Camera System (305 Macro Parts) |
-| `camera_body` | comp | 231 | Stage 2 | `src/data/camera_body.json` | `src/units/camera_body.ts` | Sony Alpha 7 IV Camera Body Assembly (231 Macro Parts) |
+| Mode ID | Kind | Parts | EXAM DAG | Description |
+|---|---|---:|---|---|
+| `welcome` | indiv | 435 | Stage 1 | Welcome 3D Functional CNC Optical Kinetic Signboard (WLK-435) |
+| `mishoe` | indiv | 99 | Stage 1 | Sony Multi Interface (MI) Shoe |
+| `battery` | indiv | 130 | Stage 1 | NP-FZ100 Battery Pack & 2026 Solid-State Cell Anatomy |
+| `cfexpress` | indiv | 170 | Stage 1 | CFexpress 4.0 Type A TOUGH & BiCS10 NAND Anatomy |
+| `mic` | indiv | 150 | Stage 1 | Internal 3-Capsule MEMS/ECM Microphone & 2026 Acoustics |
+| `drybox` | indiv | 186 | Stage 1 | 2026 Flagship 160L Dual-Zone Hybrid Electronic Dry Cabinet |
+| `mount` | indiv | 100 | Stage 1 (S2-feed) | 55mm Large-Diameter Mirrorless Lens Mount Ultra-Dissection |
+| `shutter` | indiv | 180 | Stage 1 (S2-feed) | Dual-Driven Carbon-Fiber Focal-Plane Shutter Ultra-Dissection |
+| `body` | indiv | 116 | Stage 1 (S2-feed) | Magnesium Alloy Camera Body & Weather-Sealed Chassis |
+| `evf` | indiv | 105 | Stage 1 (S2-feed) | High-Resolution OLED EVF & Eye-Control AF Optics |
+| `lcd` | indiv | 150 | Stage 1 (S2-feed) | 4-Axis Multi-Angle Rear LCD Monitor & Optical Stack |
+| `lens` | indiv | 128 | Stage 1 (S2-feed) | 50mm F1.2 GM Prime Lens & Quad XD Linear AF Motors |
+| `mainboard` | indiv | 60 | Stage 1 (S2-feed) | 12-Layer HDI Mainboard & Vapor Chamber Thermal Engine |
+| `bionz` | indiv | 70 | Stage 1 | BIONZ XR / XR2 Image Processing Engine V1 Package Anatomy |
+| `bionz_v2` | indiv | 105 | Stage 1 | BIONZ XR V2 2nm GAA Nanosheet & A16 BSPDN Nanoscale |
+| `sensor` | indiv | 120 | Stage 1 (S2-feed) | Full-Frame Stacked CMOS Image Sensor & 5-Axis IBIS |
+| `micro` | indiv | 75 | Stage 1 | 2x2 Bayer Pixel Semiconductor Micro Cross-Section V1 |
+| `micro_v2` | indiv | 55 | Stage 1 | Pixel V2 Ultra-Microscopic Atomic & 2026 Quantum Dissection |
+| `sensor_fab` | indiv | 235 | EXCL | CMOS Image Sensor Semiconductor Fab Process Encyclopedia (Vol.0- |
+| `mirai_2028` | indiv | 140 | EXCL | Future History MIRAI 2028 — 5 Watchmaker 3D Structures (FH01, FH |
+| `original` | indiv | 128 | Stage 1 | Original Showcase — #01 RIIMOS E1 (9,700 JPY Ultra-Frugal 0.135J |
+| `integrated` | comp | 305 | Stage 2 | Sony Alpha 7 IV Complete Camera System (305 Macro Parts) |
+| `camera_body` | comp | 231 | Stage 2 | Sony Alpha 7 IV Camera Body Assembly (231 Macro Parts) |
+
+> **Standard Paths**: `src/data/<mode>.json` & `src/units/<mode>.ts` (exceptions: `mishoe`->`src/data/mi_shoe.json` / `src/units/mi_shoe.ts`).
 <!-- /@FLOW_AUTO:UNIT_REGISTRY_TABLE -->
 
 > **Special Unit Notes**:
@@ -57,7 +59,7 @@
 | Mode | Sub-View Field | Live Range | Total Parts | Per-SubView Breakdown (Live Manifests) | EXAM `V1.1証明` Keying |
 |---|---|---|---:|---|---|
 | `lens` | `lensSection` | `1..3` | 128 | `s1:42p, s2:48p, s3:38p` | `lens` (single cert) |
-| `sensor_fab` | `fabVolume` | `0..5` | 235 | `v0[Vol.0]:32p, v1[全景]:32p, v2[工程列]:36p, v3[露光機]:52p, v4[方式比較]:45p, v5[Vol.1]:38p` | `EXCL` (non-EXAM) |
+| `sensor_fab` | `fabVolume` | `0..5` | 235 | `v0[Vol.0]:32p, v1[Vol.1]:32p, v2[Vol.2]:36p, v3[Vol.3]:52p, v4[Vol.4]:45p, v5[Vol.5]:38p` | `EXCL` (non-EXAM) |
 | `mirai_2028` | `miraiSubView` | `1..8` (`beginner|expert`) | 140 | `sv1[fh01]:16p, sv2[fh02]:16p, sv3[fh08]:18p, sv4[fh32]:18p, sv5[fh25]:18p, sv6[fh20]:18p, sv7[fh17]:18p, sv8[fh48]:18p` | `EXCL` (non-EXAM) |
 | `original` | `originalSubView` | `1` | 128 | `sv1[#01 RIIMOS E1]:128p` | `sv1` -> `original`, `sv2+` -> `original_sv<N>` |
 <!-- /@FLOW_AUTO:SUBVIEW_REGISTRY -->
@@ -141,24 +143,17 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
 | `npm run <script>` | Exact Command (`package.json` SSOT) | Purpose |
 |---|---|---|
 | `npm run dev` | `vite --host 0.0.0.0 --port 5173` | Start Vite HMR dev server |
-| `npm run flow` | `node scripts/flow_os/flow.mjs` | FLOW OS 1.1 unified AI CLI (`npm run flow -- <cmd>`) |
+| `npm run flow` | `node scripts/flow_os/flow.mjs` | FLOW OS 1.1 unified AI CLI (prefer direct `node scripts/flow_os/flow.mjs <cmd>`) |
 | `npm run catalog` | `node scripts/generate_catalogs.mjs` | Rebuild L0/L1/L2 catalogs, AST Code Atlas & Playground index (`-- --sync-registry` also syncs `registry.ts` & `diagram_types.gen.ts`) |
 | `npm run mirai:content` | `node scripts/build_mirai_content.mjs` | Compile `reports/fh_mirai_2028/*.md` into `miraiContent.gen.ts` |
-| `npm run bg` | `node scripts/bg.mjs` | Project script |
-| `npm run sp` | `node scripts/sp.mjs` | Project script |
-| `npm run dx` | `node scripts/dx.mjs` | Project script |
-| `npm run pp` | `node scripts/pp.mjs` | Project script |
-| `npm run capture` | `node scripts/pp.mjs` | Project script |
-| `npm run sokutei` | `node scripts/sokutei.mjs` | Project script |
-| `npm run exam` | `node scripts/exam.mjs` | Project script |
-| `npm run tlx` | `node scripts/exam.mjs` | Project script |
-| `npm run sim20` | `node scripts/exam.mjs` | Project script |
 | `npm run validate` | `node scripts/validate_parts.mjs` | Universal V2/V3 CI guardrail (syntax, JSON==3D, 0 raw mats, 0 GC, 4-tier budgets, catalog freshness) |
 | `npm run verify:wlk220` | `node scripts/verify_wlk220_industrial.mjs` | Verify Welcome / WLK-220 optical showcase invariants |
 | `npm run build` | `tsc --noEmit && vite build && rm -rf docs && cp -r dist docs && touch docs/.nojekyll` | Production Vite build (`dist/` -> `docs/` GitHub Pages bundle) |
 | `npm run preview` | `vite preview --host 0.0.0.0 --port 5173` | Preview built `dist/` bundle locally |
 | `npm run cap:sync` | `npm run build && npx cap sync android` | Sync web bundle into Capacitor Android project (`android/`) |
 | `npm run android:apk` | `npm run cap:sync && cd android && ./gradlew assembleDebug` | Build Capacitor Android APK |
+
+> Auxiliary `package.json` scripts (9): `bg`, `sp`, `dx`, `pp`, `capture`, `sokutei`, `exam`, `tlx`, `sim20` (details: `node scripts/flow_os/flow.mjs slice package.json 1-45`).
 <!-- /@FLOW_AUTO:NPM_SCRIPTS_TABLE -->
 
 > **1-Command Registry + DiagramType Sync**: Run **`npm run catalog -- --sync-registry`** to update catalogs, `src/units/registry.ts` `declaredPartCount`, AND append missing `DiagramType` literals in `src/assemblies/diagram_types.gen.ts` (`--sync-diagram-types` syncs types only). Always run **`npm run build`** before `pp1.1` / `EX22` / `EX24` / `integrator` `finish`.
@@ -219,36 +214,16 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
 ### Complete 28 Cross-Solver Conservation Locks (`X01..X28`) (Auto-Synced SSOT)
 
 <!-- @FLOW_AUTO:EXAM_LOCKS_TABLE -->
-| Lock | Cross-Solver Conservation / Agreement Invariant (SSOT `test_registry.mjs`) | Max Rel Err |
-|---|---|---:|
-| `X01` | FCL vs SP_F64 collision & min-distance agreement | `2%` |
-| `X02` | CGAL vs OCCT vs SP_F64 total solid volume conservation | `3%` |
-| `X03` | OCCT vs Bullet vs ODE total assembly mass conservation | `1%` |
-| `X04` | Bullet vs ODE gravity reaction force & CoG conservation | `1.5%` |
-| `X05` | CalculiX FEA support reaction sum == total applied load | `2%` |
-| `X06` | SciPy LP vs Bullet floor normal reaction conservation | `1.5%` |
-| `X07` | OpenFOAM CFD global heat balance Q_in == Q_out | `5%` |
-| `X08` | CalculiX Thermal vs Sparse Thermal Matrix energy balance | `1%` |
-| `X09` | OpenFOAM CFD vs CalculiX Thermal surface temp consistency | `12%` |
-| `X10` | Berkeley ngspice vs GNU gnucap DC/transient voltage agreement | `2%` |
-| `X11` | SPICE total electrical power == Thermal solver heat input | `1%` |
-| `X12` | FCL Cone Sweep vs SP runRayConeCheck occlusion agreement | `1%` |
-| `X13` | 100k MC Optics energy flux conservation (T+R+A == 100%) | `0.1%` |
-| `X14` | Yosys Formal BMC vs Verilator vs Icarus Verilog FSM agreement | `0%` |
-| `X15` | COIN-OR CBC MILP vs Z3 SMT worst-case tolerance agreement | `1%` |
-| `X16` | 3D IR part count == JSON meta count == BOM count == KiCad/CGAL count | `0%` |
-| `X17` | Microsoft Z3 vs Stanford CVC5 dual-SMT safety proof agreement | `0%` |
-| `X18` | FreeFEM++ vs GetDP dual-FEM differential impedance agreement | `5%` |
-| `X19` | Bullet vs ODE vs DART 6.13 triple-multibody mass & gravity conservation | `1.5%` |
-| `X20` | CGAL vs OCCT vs ADMesh triple-geometry total volume conservation | `4%` |
-| `X21` | Verilator vs Icarus Verilog vs GHDL (VHDL) triple-HDL boot FSM agreement | `0%` |
-| `X22` | NetworkX vs igraph C-engine graph connectivity & articulation agreement | `0%` |
-| `X23` | SciPy LP vs CVXOPT convex QP/SOCP support reaction conservation | `1.5%` |
-| `X24` | SymPy vs Maxima vs mpmath(100-digit) Hertz contact & control CAS agreement | `0.1%` |
-| `X25` | GNU Octave Bode stability vs ngspice cold-boot bus consistency | `5%` |
-| `X26` | CalculiX Modal f1 vs FFTW3 spectral PSD resonance peak agreement | `5%` |
-| `X27` | ngspice vs gnucap cold-boot (-20C) steady VBUS agreement | `5%` |
-| `X28` | EX48 canonical 0.0001mm 3D geometry SHA-256 vs IR deterministic integrity lock | `0%` |
+| Max Rel Err | # | Lock IDs (`test_registry.mjs` SSOT) | Domain Scope |
+|---|---:|---|---|
+| `0%` (Exact) | 6 | `X14,X16,X17,X21,X22,X28` | Formal BMC, 3D IR parity, Z3, Verilator/Icarus, igraph, 0.0001mm cert |
+| `0.1%` | 2 | `X13,X24` | 100k MC Optics T+R+A=100%, SymPy vs Maxima symbolic |
+| `1.0%` | 5 | `X03,X08,X11,X12,X15` | OCCT/Bullet mass, CalculiX thermal, SPICE power, FCL cone, CBC MILP |
+| `1.5%` | 4 | `X04,X06,X19,X23` | Bullet/ODE CoG & settling, SciPy LP torque/balance |
+| `2–4%` | 5 | `X01,X02,X05,X10,X20` | FCL/SP_F64 clash, CGAL/OCCT mesh vol, CalculiX FEA, ngspice/gnucap |
+| `5–12%` | 6 | `X07,X09,X18,X25,X26,X27` | OpenFOAM CFD heat/ΔT, FreeFEM/GetDP EMC, Octave Bode, CalculiX f1, PDN |
+
+> All **28 Cross-Locks (`X01..X28`)** enforced on every EXAM run (trip -> `EXIT 4`). Decode any lock (<50ms): `node scripts/flow_os/flow.mjs help error <Xnn>`.
 <!-- /@FLOW_AUTO:EXAM_LOCKS_TABLE -->
 
 ### `CAD_PROXY` vs `REAL_ARTIFACT` Execution Contract
@@ -315,7 +290,7 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
   - `CONDUCTOR`: `/busbar|harness|wire|cable|coax|pogo|contact|terminal|trace|copper|fpc|antenna|wifi|ble|nfc|usbc|usb-c|hdmi|connector|canfd|fuse|inductor|supercap|battery|lifepo4|cell/`.
   - `MOVABLE`: `/shutter-blade|dial|ring|hinge|tilt|lever|button|switch|toggle|leg|joint|servo|rotor|gear|focus-group|ibis-stage|actuator/`.
   - `SMT`: `/ic|mcu|pmic|canfd|dac|amp|sensor|tof|lux|tcxo|rtc|eeprom|flash|esd|tvs|shunt|fuse|mlcc|inductor|resistor|capacitor|diode|mosfet|regulator|ferrite|transceiver/` (if not `PCB`/`CHASSIS`).
-- **`inferPartPowerW`** (`HEAT_SOURCE` only): General = `bionz|isp|npu|soc: 3.2W`, `sensor-die|cmos: 1.4W`, `servo|motor|actuator: 1.2W`, `pmic|charger|power: 0.9W`, `oled|lcd|backlight: 0.7W`, `led: 0.5W`, other `0.15W`; `welcome` = `led-array: 1.55W`, `pmic|pd-controller|charger: 0.85W`, `cortex-m7|mcu: 0.65W`, `pwm-driver|led-driver: 0.25W`, `amp|dac: 0.20W`, other `0.12W`. Nominal `busVoltageV`: `welcome=12.0V`, `original=7.4V`, `drybox=24.0V`, others `7.2V`.
+- **`inferPartPowerW`** (`HEAT_SOURCE` only): General = `bionz|isp|npu|soc: 3.2W`, `sensor-die|cmos: 1.4W`, `servo|motor|actuator: 1.2W`, `pmic|charger|power: 0.9W`, `oled|lcd|backlight: 0.7W`, `led: 0.5W`, other `0.15W`; `welcome` = `led-array: 1.55W`, `pmic|pd-controller|charger: 0.85W`, `cortex-m7|mcu: 0.65W`, `pwm-driver|led-driver: 0.25W`, `amp|dac: 0.20W`, other `0.12W`. Nominal `busVoltageV`: `welcome=12.0V`, `original(sv1)=18.5V` (`examConfig` overrides per unit/exhibit; `mechanical_passive` = `0V/0W`), `drybox=24.0V`, others `7.2V`.
 - **Material Lookup**: `CATALOG_KEY_TO_PRESET[matKey]` -> regex fallback on `matKey + partId + title` -> default `a6061_t6`.
 - **Galvanic Rule (`EX34`)**: `ΔE° = |eGalvA - eGalvB|`. Insulators (`insul`) = 0 risk; `>0.50V` = FAIL (`az91d_mg` `-1.60V` vs `sus304`/`copper`/`ti6al4v`/`gold`/`cfrp` -> insert polymer/elastomer/PTFE spacer); `>0.25V` count `<=20` (`T460`).
 
@@ -327,11 +302,11 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
 
 1. **Zero-Search Primary Entry Point (Auto-Emitted `TLX1_RX` + `flow diagnose`)**:
    - On any EXAM FAIL/WARN, `exam` automatically compiles `/tmp/tlx_runs/<runId>/prescription.json` (5-tier AST/helper/template/pose/JSON/Stage-2 tracer + cascade collapse + exact physics-to-code fix) and prints `TLX1_RX` right in stdout!
-   - Filter or inspect deeper anytime:
+   - Filter, page (`--compact --offset=N`), or inspect deeper anytime:
      ```bash
-     npm run flow -- diagnose --latest --unit=<U> [--subview=<N>] [--tier=B] [--engine=EX34,EX47,EX48]
-     npm run flow -- help error <EXxx|Xxx|EXITn>
-     npm run flow -- inspect <partId> --defect --unit=<U> [--subview=<N>]
+     node scripts/flow_os/flow.mjs diagnose --latest --unit=<U> [--subview=<N>] [--tier=B] [--engine=EX34,EX47,EX48] [--compact --offset=N]
+     node scripts/flow_os/flow.mjs help error <EXxx|Xxx|EXITn>
+     node scripts/flow_os/flow.mjs inspect <partId> --defect --unit=<U> [--subview=<N>]
      ```
 2. **GOLDEN RULE — Always Execute `RX_STEP1` (Tier-A `EX01` + `EX02 <=0.08mm`) FIRST!**
    - A single `>0.08mm` gap cascades 200+ downstream FAILs (`EX03/06/07/09/12/14–19/25/32/48`). Run `flow heal --unit=<U> [--subview=<N>] --apply [--bake]` first before editing Tier-B code!
@@ -345,12 +320,5 @@ Never manually inspect 8–12 files to wire a new exhibit, volume, process stage
    - **`EX48` Screw Pierce & `igraph` Trap**: Fails if ANY `FASTENER` AABB overlaps ANY `PCB` AABB by `>0.1mm` in X & Z while Y overlaps `[pcb.minY-0.05, pcb.maxY+0.05]`. Mount PCB fasteners outside PCB AABB; keep `igraph` 1-comp at `<=0.12mm`.
 
 ### @PERF_AND_HISTORY
-- **V3 Baselines**: Play Ground 1.1 **`40.05x`** speedup / `0.0 draws/s` idle; STD LITE v2 **`14.45x`** arith / **`3.23x`** geo (`Refs:0`).
-- **Milestones**:
-  - **P12–P39 / PR #53–#66**: 23-mode V2/V3 CAD, `#01 RIIMOS E1`, EXAM V1.1 (`12p/48e/1080t/48sv/28x`), `V1.1証明`, `PLYA V2.1`, FLOW Security Fortress (`SEC-01..SEC-13`, UserNS/NetNS, Keyless OIDC+Sigstore).
-  - **PR #67–#68**: Instant Comprehension Cold-Start (`I00`, `<200ms` `flow status --raw`, `UNIT_HEALTH.tsv`), end-to-end multi-exhibit `--subview=N` EXAM/UI/cert isolation (`original` vs `original_sv2+`), `SEC-10` `src/engine/**` + `src/main.ts` + `diagram_types.gen.ts` protection (`ATK49`), `--sync-diagram-types`.
-  - **FLOW OS 1.1 (Zero-Exploration Autonomous Engineering GA)**:
-    - **EXAM Auto-Prescription (`source_tracer.mjs` + `exam_prescription.mjs` + `TLX1_RX` + `flow diagnose`)**: 5-tier AST/helper/template/pose/JSON/Stage-2 tracer + cascade collapse + quantitative code-to-physics fix prescriptions (-88% to -95% debug tokens).
-    - **Universal Phase Forge (`phase_forge.mjs` + declarative manifests `original_exhibits.ts` / `mirai_volumes.ts` / `sensor_fab_volumes.ts`)**: Live phase introspection & 0-tok deterministic seated 3D CAD space + UI/JSON/schematic scaffolding across all 5 phases (`original`, `mirai_2028`, `sensor_fab`, `standalone`, `existing`) with atomic rollback & `@FLOW_SLOT` handoff (-80% to -92% setup tokens).
-    - **Built-In Decision Center (`FLOW HELP` — `flow_help.mjs`)**: `<150ms`, `<=280 tok` state-aware `next` / `error` / `permit` / `intent` / `priority` advisor sharing exact `SEC-10` permit globs.
-    - **14-Block Zero-Drift Live SSOT Documentation Engine + 55k Relaxed Ceiling + `ATK53` (53/53 Oracle)**: Auto-syncs ALL registries, CLI specs, DAGs, npm scripts, 48 engines, 28 locks, `PART_FLAGS`, and `MATERIAL_PRESETS` directly from live code with 0% factual drift.
+- **V3 Baselines**: Play Ground 1.1 `40.05x` speedup / `0.0 draws/s` idle; STD LITE v2 `14.45x` arith / `3.23x` geo (`Refs:0`); lazy main bundle `index-*.js <= 145 kB`.
+- **Platform Summary (P12–PR #73)**: 23-mode V2/V3 CAD + pure-Node STL/GLB/STEP export, EXAM V1.1 (`12pil/48eng/1080test/48solv/28lock`, `V1.1証明` browser parity), FLOW OS 1.1 (`help`/`diagnose`/`forge`/`heal --bake`, 13L Security Fortress `53/53`, 14-block zero-drift SSOT).

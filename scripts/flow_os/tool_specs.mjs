@@ -4,7 +4,7 @@
 
 export const FLOW_CLI_TABLE = Object.freeze([
   { cmd: 'help', flags: '[next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli]', budgetKey: 'help', notes: '<150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority.' },
-  { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10]', budgetKey: 'diagnose', notes: 'Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`file:line`, snip, pose/JSON).' },
+  { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]', budgetKey: 'diagnose', notes: 'Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`--compact` 1-line triage).' },
   { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --profile=P --bus-v=V --dry-run]', budgetKey: 'forge', notes: 'Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`.' },
   { cmd: 'export', flags: '--unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>', budgetKey: 'export', notes: '`SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump).' },
   { cmd: 'status', flags: '[--unit=U] [--subview=N] [--refresh-health] [--raw]', budgetKey: 'status', notes: '<250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`.' },
@@ -23,7 +23,7 @@ export const FLOW_CLI_TABLE = Object.freeze([
   { cmd: 'macro', flags: 'register (--spec=F|--name=ai-X --steps=JSON) | run|inspect|remove <n> | list|verify|suggest', budgetKey: 'macro', notes: '`SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`).' },
   { cmd: 'security', flags: 'audit [--full] [--policy=P] | selftest | sandbox-selftest | recover [--allow-dirty] | attest-status', budgetKey: 'security', notes: '13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC.' },
   { cmd: 'doc', flags: 'audit [--strict] | sync | tool <name|list> | section <1|2> <@TAG|toc>', budgetKey: 'doc', notes: 'Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`).' },
-  { cmd: 'slice', flags: '<path> <start>-<end>', budgetKey: 'raw', notes: '`SEC-05` confined line reader (repo + `/tmp/{flow_ws,dx_out,tlx_runs}`), auto-redacts.' },
+  { cmd: 'slice', flags: '<path> <start>-<end> [--raw]', budgetKey: 'slice', notes: '`SEC-05` confined line reader (360ch/line + 3k tok guard; `--raw` bypasses), auto-redacts.' },
   { cmd: 'exec', flags: '<exam|bg|pp|sokutei|sp|dx> [args...]', budgetKey: 'exec', notes: '`SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`).' },
   { cmd: 'selftest', flags: 'flow selftest', budgetKey: 'selftest', notes: 'Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+cache+docs.' },
   { cmd: 'human-report', flags: '[--out=PATH] [--artifacts=DIR]', budgetKey: 'PATH', notes: '**`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!**' },
@@ -38,7 +38,7 @@ export const TOOL_SPECS = Object.freeze({
 
   diagnose: [
     'TOOL|diagnose (EXAM Auto-Root-Cause & Exact Code-Direct Prescription Engine — TLX1_RX)',
-    'USAGE|flow diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--part=substr] [--top=10] | selftest',
+    'USAGE|flow diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--part=substr] [--top=10] [--offset=N] [--compact] | selftest',
     'NOTES|Auto-compiled on every non-PASS EXAM run (/tmp/tlx_runs/<runId>/prescription.json): 5-tier AST/template/pose/JSON/Stage-2 source trace + cascade collapse + exact fix directive.',
   ].join('\n'),
 

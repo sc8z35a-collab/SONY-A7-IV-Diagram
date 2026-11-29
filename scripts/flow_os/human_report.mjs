@@ -372,10 +372,10 @@ export async function generateHumanReport(ctx, adapter, opts = {}) {
   md.push(`- **最新ドメイン検証レシート（EXAM V1）**: ${domRcpts.length > 0 ? domRcpts.map((r) => `\`${r.target}: ${r.receipt}\``).join(', ') : '未発行'}`);
   md.push(`- **最新 3者暗号連鎖 \`FLOW-RECEIPT\`**: \`${receipts.flow?.receipt || '未発行'}\``);
   if (telemetry) {
-    const pct = telemetry.totalEstimatedLegacyTokens > 0
-      ? ((telemetry.totalSavedTokens / telemetry.totalEstimatedLegacyTokens) * 100).toFixed(1)
-      : '0.0';
-    md.push(`- **FLOW V1 OS 累計トークン削減実績**: コマンド ${fmtNum(telemetry.totalCommands)}回実行 / 実出力 ${fmtNum(telemetry.totalEmittedTokens)} tok vs 従来推定 ${fmtNum(telemetry.totalEstimatedLegacyTokens)} tok → **累計 ${fmtNum(telemetry.totalSavedTokens)} tok 削減（-${pct}%）**`);
+    const rawMeasured = Number(telemetry.totalActualRawTokens ?? telemetry.totalEmittedTokens ?? 0);
+    const savedMeasured = Number(telemetry.totalActualSavedTokens ?? Math.max(0, rawMeasured - Number(telemetry.totalEmittedTokens || 0)));
+    const pct = rawMeasured > 0 ? ((savedMeasured / rawMeasured) * 100).toFixed(1) : '0.0';
+    md.push(`- **FLOW OS 累計トークン実測（実出力 vs 圧縮前実測）**: コマンド ${fmtNum(telemetry.totalCommands)}回実行 / 実出力 ${fmtNum(telemetry.totalEmittedTokens)} tok vs 圧縮・スピル前実測 ${fmtNum(rawMeasured)} tok → **実測削減 ${fmtNum(savedMeasured)} tok（-${pct}%）**`);
     if (telemetry.healRuns > 0) {
       md.push(`- **\`flow heal\` 0トークン自動修復累計**: ${telemetry.healRuns}回実行 / 自動解決パーツ **${fmtNum(telemetry.healAutoSolvedParts)} 件** / Tier-B切り出し ${fmtNum(telemetry.healTierBParts)} 件`);
     }

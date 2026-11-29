@@ -9,71 +9,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {
+  TOKEN_SEGMENT_RX,
+  countAsciiIdentTokens,
+  estimateTokens as estimateTokensBpe,
+} from '../flow_os/wire_protocol.mjs';
+
+export { estimateTokensBpe };
 
 const DEFAULT_SPILL_DIR = '/tmp/dx_out';
-
-const TOKEN_SEGMENT_RX =
-  /([ \t]+)|(\r?\n+)|([0-9]+)|([A-Za-z_][A-Za-z0-9_]*)|([ぁ-んァ-ヶー]+)|([一-龯々〆ヵヶ]+)|([、。「」『』（）【】・＆：；！？％±×÷＝〜～]+)|([{}[\]():;,.'"=<>!+\-*/\\|&^%$#@~`?]+)|(\S)/g;
-
-/**
- * Split an ASCII identifier into CamelCase / snake_case sub-words to mirror BPE merges.
- */
-function countAsciiIdentTokens(word) {
-  const len = word.length;
-  if (len <= 4) return 1;
-  // Split on underscores and CamelCase transitions
-  const parts = word
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
-    .split('_')
-    .filter(Boolean);
-  let total = 0;
-  for (const p of parts) {
-    if (p.length <= 5) total += 1;
-    else total += Math.ceil(p.length / 4.3);
-  }
-  return Math.max(1, total);
-}
-
-/**
- * BPE-calibrated token estimator for text (mixed EN/JP/TS/JSON/SVG).
- * Returns an integer token count.
- */
-export function estimateTokensBpe(text) {
-  if (!text || typeof text !== 'string') return 0;
-  let tokens = 0;
-  TOKEN_SEGMENT_RX.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_SEGMENT_RX.exec(text)) !== null) {
-    if (m[1]) {
-      // Spaces/tabs compress heavily in BPE (indentation merges)
-      const n = m[1].length;
-      tokens += n <= 2 ? 0.25 : Math.ceil(n / 4) * 0.65;
-    } else if (m[2]) {
-      tokens += m[2].length * 0.55;
-    } else if (m[3]) {
-      // Numeric 3-digit chunking
-      tokens += Math.ceil(m[3].length / 2.8);
-    } else if (m[4]) {
-      tokens += countAsciiIdentTokens(m[4]);
-    } else if (m[5]) {
-      // Hiragana / Katakana (~0.74 tok/char)
-      tokens += m[5].length * 0.74;
-    } else if (m[6]) {
-      // CJK Han / Kanji (~1.28 tok/char)
-      tokens += m[6].length * 1.28;
-    } else if (m[7]) {
-      // Full-width Japanese punctuation
-      tokens += m[7].length * 0.92;
-    } else if (m[8]) {
-      // ASCII syntax / JSON punctuation (~1.72 chars/tok)
-      tokens += Math.ceil(m[8].length / 1.72);
-    } else {
-      tokens += 1;
-    }
-  }
-  return Math.max(1, Math.round(tokens));
-}
 
 /**
  * Full breakdown used by `dx audit` 24-metric forensic profiler.

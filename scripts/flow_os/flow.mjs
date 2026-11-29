@@ -169,14 +169,18 @@ function finalizeOutput({ ctx, agent, cmd, args, lines, exitCode, budgetKey, fla
     rawBaselineTokens: legacyTokens,
   });
 
+  const TELEMETRY_SKIP_CMDS = new Set(['help', 'slice', 'status', 'cache', 'selftest', 'security']);
   if (ctx.stateDir && fs.existsSync(ctx.stateDir)) {
     try {
-      recordTokenTelemetry(ctx.stateDir, {
-        cmd,
-        emittedTokens: enforced.emittedTokens,
-        legacyTokens: legacyTokens || enforced.rawTokens,
-        ...(healStats || {}),
-      });
+      if (!TELEMETRY_SKIP_CMDS.has(cmd)) {
+        recordTokenTelemetry(ctx.stateDir, {
+          cmd,
+          emittedTokens: enforced.emittedTokens,
+          actualRawTokens: enforced.actualRawTokens ?? enforced.emittedTokens,
+          legacyTokens: legacyTokens || enforced.rawTokens,
+          ...(healStats || {}),
+        });
+      }
       if (cmd !== 'security' && cmd !== 'selftest' && cmd !== 'slice' && cmd !== 'status') {
         const git = getGitMeta(ctx.repoRoot);
         // Structured sanitized audit record (ZERO untrusted raw stdout strings)
