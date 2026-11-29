@@ -180,10 +180,16 @@ export function readBookSection(ctx, bookNum, tag) {
     return { ok: false, text: `DOC_ERR|missing=${rel}` };
   }
   const lines = fs.readFileSync(abs, 'utf8').split('\n');
+  const getHeadingLevel = (line) => {
+    const m = line.match(/^(#{2,3})\s+/);
+    if (m) return m[1].length;
+    if (line.startsWith('@') && !line.startsWith('@INV') && !line.startsWith('@RULE')) return 2;
+    return 0;
+  };
   if (!tag || tag === 'toc') {
     const headers = lines
-      .map((l, idx) => ({ l, line: idx + 1 }))
-      .filter((x) => x.l.startsWith('## ') || x.l.startsWith('@'));
+      .map((l, idx) => ({ l, line: idx + 1, lvl: getHeadingLevel(l) }))
+      .filter((x) => x.lvl === 2 || (x.lvl === 3 && x.l.includes('@')));
     return {
       ok: true,
       file: rel,
@@ -192,14 +198,16 @@ export function readBookSection(ctx, bookNum, tag) {
   }
   const needle = tag.toUpperCase();
   let start = -1;
+  let startLevel = 2;
   let end = lines.length;
   for (let i = 0; i < lines.length; i++) {
-    const up = lines[i].toUpperCase();
+    const lvl = getHeadingLevel(lines[i]);
     if (start < 0) {
-      if ((lines[i].startsWith('## ') || lines[i].startsWith('@')) && up.includes(needle)) {
+      if (lvl > 0 && lines[i].toUpperCase().includes(needle)) {
         start = i;
+        startLevel = lvl;
       }
-    } else if (i > start && (lines[i].startsWith('## ') || (lines[i].startsWith('@') && !lines[i].startsWith('@INV') && !lines[i].startsWith('@RULE')))) {
+    } else if (i > start && lvl > 0 && lvl <= startLevel) {
       end = i;
       break;
     }

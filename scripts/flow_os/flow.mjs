@@ -284,7 +284,7 @@ async function main() {
     const target = pos[0];
     const range = pos[1] || '1-80';
     if (!target) {
-      process.stdout.write('FLOW1|cmd=slice|status=ERR|msg=usage: flow slice <path> <start>-<end>\n');
+      process.stdout.write('FLOW1|cmd=slice|status=ERR|msg=usage: node scripts/flow_os/flow.mjs slice <path> <start>-<end>\n');
       process.exit(EXIT_ERROR);
     }
     const conf = assertPathConfined(target, [ctx.repoRoot, '/tmp/flow_ws', '/tmp/flow_reports', '/tmp/dx_out', '/tmp/dx_logs', '/tmp/tlx_runs']);
@@ -300,10 +300,44 @@ async function main() {
     const s = Math.max(1, Number.isFinite(sRaw) ? sRaw : 1);
     const e = Math.max(s, Number.isFinite(eRaw) ? eRaw : s + 79);
     const allLines = fs.readFileSync(conf.canonical, 'utf8').split('\n');
-    const slice = allLines.slice(s - 1, e).map((l, idx) => `${s + idx}: ${l}`);
+    const actualEnd = Math.min(e, allLines.length);
+    const isRaw = Boolean(flags.raw) || Number(flags.budget) === 0;
+    const maxLineChars = isRaw ? Infinity : 360;
+    const maxTokens = isRaw ? 0 : (flags.budget !== undefined ? Number(flags.budget) : (ctx.cfg.budgets?.slice ?? 3000));
+    const relTarget = path.relative(ctx.repoRoot, conf.canonical).replace(/\\/g, '/');
+    const isDataJson = /^src\/data\/[^/]+\.json$/.test(relTarget);
+
+    let truncatedLines = 0;
+    const outLines = [];
+    if (isDataJson && !isRaw) {
+      outLines.push('HINT|Large JSON detected; prefer `node scripts/flow_os/flow.mjs inspect <partId>` to avoid JSON token bloat.');
+    }
+    let tokAcc = 32;
+    let lastIncluded = s - 1;
+    let budgetStopped = false;
+    for (let ln = s; ln <= actualEnd; ln++) {
+      let rawLine = redactSecrets(allLines[ln - 1] ?? '');
+      if (rawLine.length > maxLineChars) {
+        truncatedLines++;
+        rawLine = `${rawLine.slice(0, maxLineChars)}... [L${ln} truncated ${rawLine.length}ch->${maxLineChars}ch; pass --raw or use inspect <partId>]`;
+      }
+      const formatted = `${ln}: ${rawLine}`;
+      const lineTok = estimateTokens(formatted + '\n');
+      if (maxTokens > 0 && lastIncluded >= s && tokAcc + lineTok > maxTokens) {
+        budgetStopped = true;
+        break;
+      }
+      outLines.push(formatted);
+      tokAcc += lineTok;
+      lastIncluded = ln;
+    }
+    const hdrExtra = [
+      ...(truncatedLines > 0 ? [`trunc_lines=${truncatedLines}`] : []),
+      ...(budgetStopped ? [`budget=${maxTokens}`, `next=node scripts/flow_os/flow.mjs slice ${target} ${lastIncluded + 1}-${actualEnd}`] : []),
+    ];
     process.stdout.write(
-      `FLOW1|cmd=slice|file=${path.basename(conf.canonical)}|span=${s}-${Math.min(e, allLines.length)}/${allLines.length}\n` +
-        redactSecrets(slice.join('\n')) +
+      `FLOW1|cmd=slice|file=${path.basename(conf.canonical)}|span=${s}-${Math.max(s, lastIncluded)}/${allLines.length}${hdrExtra.length ? `|${hdrExtra.join('|')}` : ''}\n` +
+        outLines.join('\n') +
         '\n'
     );
     process.exit(EXIT_OK);
@@ -580,7 +614,7 @@ async function main() {
         formatFlowHeader({ cmd: `doc:tool:${spec.name}`, status: spec.ok ? 'OK' : 'ERR' }),
         spec.text,
       ];
-      return finalizeOutput({ ctx, agent, cmd: 'doc', args: rawArgv, lines, exitCode: spec.ok ? EXIT_OK : EXIT_ERROR, flags, legacyTokens: 2500 });
+      return finalizeOutput({ ctx, agent, cmd: 'doc', args: rawArgv, lines, exitCode: spec.ok ? EXIT_OK : EXIT_ERROR, budgetKey: 'docTool', flags, legacyTokens: 2500 });
     }
     if (sub === 'section') {
       const bookNum = pos[1] || '1';
@@ -729,15 +763,13 @@ async function main() {
         books: booksTag,
         ms: elapsedMs,
       }),
-      `VM|cpu=${cpu}|ram=${ramGb}G|disk=${diskFreeGb}G|chrome=${adapterStatus.chrome}|sv=${adapterStatus.solvers}|cache=${adapterStatus.prebuildCache}`,
+      `VM|cpu=${cpu}|ram=${ramGb}G|disk=${diskFreeGb}G|chrome=${adapterStatus.chrome}|solvers=${adapterStatus.solvers}|cache=${adapterStatus.prebuildCache}`,
       ...(adapterStatus.lines || []),
     ];
     if (refreshHealth && !doc.ok) {
       lines.push('SYNC_HINT|run=node scripts/flow_os/flow.mjs doc sync');
     }
-    lines.push(
-      `NEXT|NO_INFRA_DIVE(${elapsedMs}ms): NEVER read scripts/flow_os/* or scripts/exam/*. Use README.md + flow help next / flow diagnose / flow forge inspect.`
-    );
+    lines.push('NEXT|node scripts/flow_os/flow.mjs help next');
 
     return finalizeOutput({
       ctx,
@@ -1333,11 +1365,13 @@ async function main() {
       cArgs = [examScript, sub === 'status' ? 'cert-status' : 'cert-verify'];
       if (flags.unit) cArgs.push(`--unit=${flags.unit}`);
       if (flags.subview !== undefined) cArgs.push(`--subview=${flags.subview}`);
+      if (flags.verbose) cArgs.push('--verbose');
       if (pos[1]) cArgs.push(pos[1]);
     } else {
       cArgs = [certScript, sub];
       if (flags.unit) cArgs.push(`--unit=${flags.unit}`);
       if (flags.subview !== undefined) cArgs.push(`--subview=${flags.subview}`);
+      if (flags.verbose) cArgs.push('--verbose');
       if (pos[1]) cArgs.push(pos[1]);
     }
     const r = safeSpawnSync('node', cArgs, {
@@ -1353,13 +1387,18 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // HELP: FLOW OS 1.1 State-Aware AI Decision & Operations Advisory Center (<150ms, <=280 tok)
+  // HELP: FLOW OS 1.1 State-Aware AI Decision & Operations Advisory Center (<150ms)
   // -------------------------------------------------------------------------
   if (cmd === 'help') {
     const topic = pos[0] || 'next';
+    const topicLow = String(topic).toLowerCase();
     const arg = pos.slice(1).join(' ');
+    const argLow = arg.trim().toLowerCase();
     const res = runFlowHelp(ctx, agent, { topic, arg, flags });
-    const helpBudgetKey = (topic === 'cli' || topic === 'commands') ? 'helpCli' : 'help';
+    let helpBudgetKey = 'help';
+    if (topicLow === 'cli' || topicLow === 'commands') helpBudgetKey = 'helpCli';
+    else if ((topicLow === 'mat' || topicLow === 'material' || topicLow === 'materials') && (!argLow || argLow === 'all' || argLow === 'list')) helpBudgetKey = 'helpMatAll';
+    else if (topicLow === 'priority' || topicLow === 'roi' || topicLow === 'plan') helpBudgetKey = 'helpPriority';
     return finalizeOutput({
       ctx,
       agent,
@@ -1386,9 +1425,17 @@ async function main() {
       ];
       return finalizeOutput({ ctx, agent, cmd: 'diagnose', args: rawArgv, lines, exitCode: st.ok ? EXIT_OK : EXIT_BLOCKED, budgetKey: 'diagnose', flags, legacyTokens: 3000 });
     }
+    const compact = Boolean(flags.compact);
+    const verbose = Boolean(flags.verbose);
+    const offset = flags.offset !== undefined ? Math.max(0, Number(flags.offset) || 0) : 0;
+    const reqTop = flags.top !== undefined ? Math.max(1, Number(flags.top) || 10) : (compact ? 15 : 10);
+    const baseDiagBudget = ctx.cfg.budgets?.diagnose ?? 900;
+    const scaledDiagBudget = (!compact && flags.top !== undefined && reqTop > 10)
+      ? Math.min(2600, baseDiagBudget + (reqTop - 10) * 80)
+      : baseDiagBudget;
     const diagBudget = flags.budget !== undefined
       ? Number(flags.budget)
-      : (flags.raw ? 0 : (ctx.cfg.budgets?.diagnose ?? 900));
+      : (flags.raw ? 0 : scaledDiagBudget);
     const res = loadAndFormatDiagnosis({
       runId: sub && !sub.startsWith('--') ? sub : null,
       unitId: flags.unit || null,
@@ -1396,9 +1443,15 @@ async function main() {
       tier: flags.tier || 'all',
       engine: flags.engine || null,
       part: flags.part || null,
-      top: flags.top ? Number(flags.top) : 10,
+      top: reqTop,
+      offset,
+      compact,
+      verbose,
       budgetTokens: diagBudget > 0 ? Math.max(200, diagBudget - 35) : 0,
     });
+    const outFlags = (flags.budget === undefined && !flags.raw && diagBudget !== baseDiagBudget)
+      ? { ...flags, budget: diagBudget }
+      : flags;
     return finalizeOutput({
       ctx,
       agent,
@@ -1407,7 +1460,7 @@ async function main() {
       lines: res.lines,
       exitCode: res.ok ? EXIT_OK : EXIT_ERROR,
       budgetKey: 'diagnose',
-      flags,
+      flags: outFlags,
       legacyTokens: 18000,
     });
   }

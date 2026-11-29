@@ -154,7 +154,7 @@ export function recommendPermitForPaths(ctx, relPaths = []) {
       role: 'worker',
       unit: u,
       protectedHits: [],
-      cmd: `npm run flow -- permit issue --unit=${u}`,
+      cmd: `node scripts/flow_os/flow.mjs permit issue --unit=${u}`,
     };
   }
 
@@ -162,7 +162,7 @@ export function recommendPermitForPaths(ctx, relPaths = []) {
     role: 'worker',
     unit: null,
     protectedHits: [],
-    cmd: 'npm run flow -- permit issue',
+    cmd: 'node scripts/flow_os/flow.mjs permit issue',
   };
 }
 

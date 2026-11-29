@@ -34,7 +34,7 @@ function fmtNum(v, d = 3) {
   return Number.isFinite(n) ? n.toFixed(d) : String(v ?? '-');
 }
 
-const COUNT_METRIC_RX = /(components|parts|submeshes|pairs|count|fasteners|contacts|float_gt|islands|orphans|missing|violations|errors|fails|unresolved|total_|num_)/i;
+const COUNT_METRIC_RX = /(components|parts|submeshes|pairs|count|fasteners|contacts|float_gt|islands|orphans|missing|violations|errors|fails|unresolved|repair_vecs|total_|num_)/i;
 function isCountMetric(metric, op) {
   return op === '==' || COUNT_METRIC_RX.test(String(metric || ''));
 }
@@ -209,7 +209,7 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
 
   return {
     mechanism: `${ENGINE_BY_ID[eng]?.name || eng} threshold breach (${metric}=${actual}${op}${limit}) on ${partA?.id || test.parts?.[0] || '-'} (${describePartPhysics(partA)})`,
-    fix: test.fix && test.fix !== 'NONE' ? String(test.fix) : `Inspect ${partA?.srcLoc || test.src} and adjust geometry/material to satisfy ${metric} ${op} ${limit}`,
+    fix: test.fix && test.fix !== 'NONE' ? String(test.fix) : `Inspect ${partA?.srcLoc || test.src || partA?.id || 'target part/module'} and adjust geometry/material to satisfy ${metric} ${op} ${limit}`,
   };
 }
 
@@ -441,7 +441,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
  */
 export function formatPrescriptionLines(
   dossier,
-  { maxClusters = 6, tier = 'all', engine = null, part = null, includeSnippets = true, budgetTokens = 0 } = {}
+  { maxClusters = 6, offset = 0, tier = 'all', engine = null, part = null, includeSnippets = true, compact = false, verbose = false, budgetTokens = 0 } = {}
 ) {
   const s = dossier.summary;
   const svTag = dossier.subView != null ? `|subv=${dossier.subView}` : '';
@@ -464,9 +464,10 @@ export function formatPrescriptionLines(
     filtered = filtered.filter((c) => c.parts.some((p) => p.toLowerCase().includes(q)));
   }
 
-  const candidates = filtered.slice(0, maxClusters);
+  const startIdx = Math.max(0, Math.trunc(Number(offset || 0)));
+  const candidates = filtered.slice(startIdx, startIdx + Math.max(1, Number(maxClusters || 6)));
   const seenCodeParts = new Map();
-  const moreReserve = budgetTokens > 0 ? 34 : 0;
+  const moreReserve = budgetTokens > 0 ? 44 : 0;
   let usedTokens = estimateTokens(lines.join('\n') + '\n');
   let emittedCards = 0;
 
@@ -474,35 +475,46 @@ export function formatPrescriptionLines(
     const cardLines = [];
     const tRange = c.testIds.length <= 3 ? c.testIds.join(',') : `${c.testIds.slice(0, 2).join(',')}+${c.testIds.length - 2}`;
     const pStr = c.parts.length > 0 ? c.parts.join(':') : '-';
-    const causeStr = String(c.mechanism || '').length > 120
-      ? `${String(c.mechanism).slice(0, 117)}...`
+    const causeMax = compact ? 64 : 120;
+    const causeStr = String(c.mechanism || '').length > causeMax
+      ? `${String(c.mechanism).slice(0, causeMax - 3)}...`
       : String(c.mechanism || '');
-    cardLines.push(
-      `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}|cause=${clean(causeStr)}`
-    );
     const newlySeenInCard = [];
-    const targets = (c.codeTargets || []).slice(0, 2);
-    for (let ti = 0; ti < targets.length; ti++) {
-      const ct = targets[ti];
-      if (seenCodeParts.has(ct.partId)) {
-        cardLines.push(`RX_CODE_REF|part=${clean(ct.partId)}|see=${seenCodeParts.get(ct.partId)}`);
-        continue;
-      }
-      newlySeenInCard.push(ct.partId);
-      const s1Tag = ct.upstreamStage1Unit ? `|stage1_src=${ct.upstreamStage1Unit}(USE_BAKE)` : '';
-      const tplTag = ct.template ? `|tpl=${clean(ct.template)}` : '';
-      const poseTag = ct.poseLoc && ct.poseLoc !== '-' ? `|pose=${clean(ct.poseLoc)}` : '';
-      const jsonTag = ct.jsonLoc && ct.jsonLoc !== '-' ? `|json=${clean(ct.jsonLoc)}` : '';
+    const targets = (c.codeTargets || []).slice(0, compact ? 1 : 2);
+    if (compact) {
+      const ct0 = targets[0];
+      const shortSrc = ct0?.loc ? ct0.loc.split('/').pop() : null;
+      const srcInline = shortSrc ? `|src=${clean(shortSrc)}` : '';
       cardLines.push(
-        `RX_CODE|part=${clean(ct.partId)}|src=${clean(ct.loc)}|fn=${clean(ct.fn)}|conf=${ct.confidence}${poseTag}${jsonTag}${s1Tag}${tplTag}`
+        `RX|${c.rxId}|${c.tier}|${c.engine}|${c.sev}|c${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}${srcInline}|${clean(causeStr)}`
       );
-      if (includeSnippets && ti === 0 && ct.snippet && ct.snippet.length > 0) {
-        for (const sl of ct.snippet.slice(0, 4)) {
-          cardLines.push(`RX_SNIP|${clean(sl)}`);
+    } else {
+      cardLines.push(
+        `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}|cause=${clean(causeStr)}`
+      );
+      const showSnipForCard = includeSnippets && (verbose || !(c.tier === 'A' && s.step1Cmd));
+      for (let ti = 0; ti < targets.length; ti++) {
+        const ct = targets[ti];
+        if (seenCodeParts.has(ct.partId)) {
+          cardLines.push(`RX_CODE_REF|part=${clean(ct.partId)}|see=${seenCodeParts.get(ct.partId)}`);
+          continue;
+        }
+        newlySeenInCard.push(ct.partId);
+        const s1Tag = ct.upstreamStage1Unit ? `|stage1_src=${ct.upstreamStage1Unit}(USE_BAKE)` : '';
+        const tplTag = ct.template ? `|tpl=${clean(ct.template)}` : '';
+        const poseTag = ct.poseLoc && ct.poseLoc !== '-' ? `|pose=${clean(ct.poseLoc)}` : '';
+        const jsonTag = ct.jsonLoc && ct.jsonLoc !== '-' ? `|json=${clean(ct.jsonLoc)}` : '';
+        cardLines.push(
+          `RX_CODE|part=${clean(ct.partId)}|src=${clean(ct.loc)}|fn=${clean(ct.fn)}|conf=${ct.confidence}${poseTag}${jsonTag}${s1Tag}${tplTag}`
+        );
+        if (showSnipForCard && ti === 0 && ct.snippet && ct.snippet.length > 0) {
+          for (const sl of ct.snippet.slice(0, 4)) {
+            cardLines.push(`RX_SNIP|${clean(sl)}`);
+          }
         }
       }
+      cardLines.push(`RX_FIX|id=${c.rxId}|do=${clean(c.fix)}`);
     }
-    cardLines.push(`RX_FIX|id=${c.rxId}|do=${clean(c.fix)}`);
 
     const cardTok = estimateTokens(cardLines.join('\n') + '\n');
     if (budgetTokens > 0 && emittedCards > 0 && usedTokens + cardTok + moreReserve > budgetTokens) {
@@ -516,8 +528,18 @@ export function formatPrescriptionLines(
     emittedCards++;
   }
 
-  if (filtered.length > emittedCards) {
-    lines.push(`RX_MORE|shown=${emittedCards}|total=${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${dossier.runId} --top=${Math.min(25, filtered.length)}`);
+  const nextOffset = startIdx + emittedCards;
+  if (filtered.length > nextOffset) {
+    const filterParts = [];
+    if (tier === 'A' || tier === 'B') filterParts.push(`--tier=${tier}`);
+    if (engine) filterParts.push(`--engine=${engine}`);
+    if (part) filterParts.push(`--part=${part}`);
+    if (compact) filterParts.push('--compact');
+    const filterStr = filterParts.length > 0 ? ` ${filterParts.join(' ')}` : '';
+    const nextTop = Math.min(compact ? 15 : 10, filtered.length - nextOffset);
+    const compactHint = compact ? '' : ' (or --compact)';
+    const shownRange = emittedCards > 0 ? `${startIdx + 1}-${nextOffset}` : `0`;
+    lines.push(`RX_MORE|shown=${shownRange}/${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${dossier.runId}${filterStr} --offset=${nextOffset} --top=${nextTop}${compactHint}`);
   }
   return lines;
 }
@@ -580,7 +602,20 @@ export function findLatestPrescriptionRun({ unitId = null, subView = null, runsR
 /**
  * Load an existing EXAM run prescription (or locate latest) and render for `flow diagnose`.
  */
-export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = null, tier = 'all', engine = null, part = null, top = 10, budgetTokens = 860, runsRoot = null } = {}) {
+export function loadAndFormatDiagnosis({
+  runId = null,
+  unitId = null,
+  subView = null,
+  tier = 'all',
+  engine = null,
+  part = null,
+  top = 10,
+  offset = 0,
+  compact = false,
+  verbose = false,
+  budgetTokens = 860,
+  runsRoot = null,
+} = {}) {
   let targetPath = null;
   let resolvedRunId = runId;
 
@@ -611,11 +646,14 @@ export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = 
 
   const dossier = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
   const rxLines = formatPrescriptionLines(dossier, {
-    maxClusters: Number(top || 10),
+    maxClusters: Number(top || (compact ? 15 : 10)),
+    offset: Number(offset || 0),
     tier,
     engine,
     part,
-    includeSnippets: true,
+    includeSnippets: !compact,
+    compact: Boolean(compact),
+    verbose: Boolean(verbose),
     budgetTokens: Number(budgetTokens || 0),
   });
   return {
@@ -624,7 +662,7 @@ export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = 
     rxPath: targetPath,
     dossier,
     lines: [
-      `FLOW1|cmd=diagnose|status=OK|run=${dossier.runId}|u=${dossier.unitId}${dossier.subView != null ? `|subv=${dossier.subView}` : ''}|clusters=${dossier.summary.rootClusterCount}`,
+      `FLOW1|cmd=diagnose|status=OK|run=${dossier.runId}|u=${dossier.unitId}${dossier.subView != null ? `|subv=${dossier.subView}` : ''}|clusters=${dossier.summary.rootClusterCount}${compact ? '|mode=compact' : ''}`,
       ...rxLines,
     ],
   };

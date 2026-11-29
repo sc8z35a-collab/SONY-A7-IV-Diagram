@@ -265,7 +265,10 @@ async function main() {
       certTargets.push({ unitId: u.unitId, subView: null, certKey: u.unitId });
     }
     let certCount = 0;
-    const rows = [];
+    const detailRows = [];
+    const revokedRows = [];
+    const unverifiedKeys = [];
+    const verboseCert = Boolean(flags.verbose);
     for (const t of certTargets) {
       const cp = path.join(CERT_DIR, `${t.certKey}.v1_1.cert.json`);
       if (fs.existsSync(cp)) {
@@ -274,18 +277,27 @@ async function main() {
           const chk = verifyV11CertificateAgainstScene(c, null, { checkKernel: true });
           if (chk.valid && c.status === 'CERTIFIED') {
             certCount++;
-            rows.push(`CERT|u=${t.certKey}|status=CERTIFIED|cert=${c.certId}|at=${c.issuedAt}`);
+            detailRows.push(`CERT|u=${t.certKey}|status=CERTIFIED|cert=${c.certId}|at=${c.issuedAt}`);
           } else {
-            rows.push(`CERT|u=${t.certKey}|status=${chk.status}|reason=${chk.reason}`);
+            const line = `CERT|u=${t.certKey}|status=${chk.status}|reason=${chk.reason}`;
+            detailRows.push(line);
+            revokedRows.push(line);
           }
         } catch {
-          rows.push(`CERT|u=${t.certKey}|status=REVOKED_CORRUPT`);
+          const line = `CERT|u=${t.certKey}|status=REVOKED_CORRUPT`;
+          detailRows.push(line);
+          revokedRows.push(line);
         }
       } else {
-        rows.push(`CERT|u=${t.certKey}|status=UNVERIFIED`);
+        unverifiedKeys.push(t.certKey);
+        if (verboseCert) detailRows.push(`CERT|u=${t.certKey}|status=UNVERIFIED`);
       }
     }
-    process.stdout.write(`TLX11_CERT_STATUS|certified=${certCount}/${certTargets.length}\n${rows.join('\n')}\n`);
+    if (!verboseCert && unverifiedKeys.length > 0) {
+      detailRows.push(`UNVERIFIED(${unverifiedKeys.length})|${unverifiedKeys.join(',')}`);
+    }
+    const header = `TLX11_CERT_STATUS|certified=${certCount}/${certTargets.length}|revoked=${revokedRows.length}|unverified=${unverifiedKeys.length}`;
+    process.stdout.write(`${header}${detailRows.length ? `\n${detailRows.join('\n')}` : ''}\n`);
     process.exit(EXIT_PASS);
   }
 

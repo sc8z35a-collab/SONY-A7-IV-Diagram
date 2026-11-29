@@ -328,7 +328,7 @@ export function createAdapter(ctx) {
       }
 
       // Default: cross-domain semantic search
-      const r = runNode('scripts/dx.mjs', ['find', target, '--top=8', '--budget=0'], agent, 30_000);
+      const r = runNode('scripts/dx.mjs', ['find', target, '--top=5', '--budget=0'], agent, 30_000);
       return {
         exitCode: r.status ?? 0,
         lines: [formatFlowHeader({ cmd: 'inspect:find', query: target }), ...(r.stdout || '').trim().split('\n').filter(Boolean)],
