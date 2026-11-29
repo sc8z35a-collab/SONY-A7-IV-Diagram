@@ -187,9 +187,23 @@ async function main() {
       if (flags.json) {
         outJson({ unitId, quality, subView, parts: scene.parts.length, meshes: scene.meshes.length, tris: scene.totalTris, groups, loadMs: scene.loadMs });
       } else {
-        console.log(`[sp inspect] unit=${unitId}${svSuffix} (${quality}) | parts=${scene.parts.length} meshes=${scene.meshes.length} tris=${scene.totalTris.toLocaleString()} | load=${scene.loadMs}ms (${scene.fromCache ? 'CACHE' : 'COLD'})`);
-        for (const [gk, g] of Object.entries(groups)) {
-          console.log(`  group=${gk.padEnd(18)} parts=${g.count} origin=${JSON.stringify(g.origin)}`);
+        const entries = Object.entries(groups);
+        console.log(`[sp inspect] unit=${unitId}${svSuffix} (${quality}) | parts=${scene.parts.length} meshes=${scene.meshes.length} tris=${scene.totalTris.toLocaleString()} groups=${entries.length} | load=${scene.loadMs}ms (${scene.fromCache ? 'CACHE' : 'COLD'})`);
+        if (flags.ai) {
+          const maxShow = 8;
+          const sorted = [...entries].sort((a, b) => b[1].count - a[1].count);
+          for (const [gk, g] of sorted.slice(0, maxShow)) {
+            const shortGk = gk.length > 16 ? `${gk.slice(0, 14)}..` : gk;
+            const o = Array.isArray(g.origin) ? g.origin.map((n) => Number(n).toFixed(1)).join(',') : '-';
+            console.log(`  grp=${shortGk} p=${g.count} o=[${o}]`);
+          }
+          if (sorted.length > maxShow) {
+            console.log(`  ... (+${sorted.length - maxShow} more groups; pass --json for full list)`);
+          }
+        } else {
+          for (const [gk, g] of entries) {
+            console.log(`  group=${gk.padEnd(18)} parts=${g.count} origin=${JSON.stringify(g.origin)}`);
+          }
         }
       }
       process.exit(SP_EXIT_PASS);

@@ -1,12 +1,12 @@
 {
   "schema": "bg-manifest/v1",
-  "createdAt": "2026-11-29T09:59:06.943Z",
+  "createdAt": "2026-11-29T14:24:50.401Z",
   "slug": "main",
   "branch": "main",
-  "baseSha": "ad7271d1e81e4a56487eb22e99a6a945a32bb529",
+  "baseSha": "9116fac6406198e343d8ef4aac0ced4abf5b151d",
   "vmHost": "devbox",
   "reason": "seal_pre_idle",
-  "fingerprint": "5edbd832b28790dd211521c18ddf565281685381c6215e821cde55509d426d17",
+  "fingerprint": "36e5eb0498dcf24d3122d12e0109909179a8fa83671d4cc2f70c6b95a6f2de6a",
   "fileCount": 985,
   "deletedFiles": [],
   "dirtyCount": 0,
@@ -27,8 +27,8 @@
     },
     {
       "path": ".flowrc.json",
-      "sha256": "9a2ac936f22f945f06de39c062fbd40c31e820ab8fac9864022e97377d4bc054",
-      "size": 2846,
+      "sha256": "4a1cc77042dac29d450725d77209d8876907d11774611e1ac4a2eda05516d8ba",
+      "size": 2933,
       "mode": "100644"
     },
     {
@@ -69,14 +69,14 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "71ae25551f56a31611fd789a01d77325beb30e56319b53dcb310b018b59d04ed",
-      "size": 19483,
+      "sha256": "7db531a3882817163fa9d2d6e41473e73bae7e573e40b960fa1d0720b97766cb",
+      "size": 18618,
       "mode": "100644"
     },
     {
       "path": "README.md",
-      "sha256": "8fcb25d3a7764231cd6b7d6c969fddf827f30cdd676aa9980c89e1c256b32e2b",
-      "size": 37946,
+      "sha256": "0460b6076a48aff0aaebbb41aa103a5f66f68e254477ef7acd4e62c2c966cc5e",
+      "size": 33844,
       "mode": "100644"
     },
     {
@@ -465,7 +465,7 @@
     },
     {
       "path": "catalog/code/MAP.tsv",
-      "sha256": "6c280e80feacff6ef10ff53c8eebef25e3c48d3b6302b849c7f80d6a9cdac208",
+      "sha256": "900761b3247efd76e06f5665dc6723fbf1916c3a6e6127366651698e1c02efbf",
       "size": 6046,
       "mode": "100644"
     },
@@ -2385,8 +2385,8 @@
     },
     {
       "path": "scripts/dx/brief_compiler.mjs",
-      "sha256": "a27032d228baa56e49ac763f5cb1ae617f1a25ba35cc5238918f9ab6b675c8d1",
-      "size": 15828,
+      "sha256": "6dffc7aa2935c3732bf2289775a769b83d5c2420bee51dc6d8818f62b4ae9135",
+      "size": 16389,
       "mode": "100644"
     },
     {
@@ -2415,14 +2415,14 @@
     },
     {
       "path": "scripts/dx/surgical_reader.mjs",
-      "sha256": "9fc335b463f76ad76461d24e683e9a80e1c1514c4d070b426f04e509ed84f27d",
-      "size": 28246,
+      "sha256": "2ae81909d251088fa16d4f6598eb37d816c06ff9af21d2deee3bb24dcfbfe160",
+      "size": 29467,
       "mode": "100644"
     },
     {
       "path": "scripts/dx/tokenizer_and_budget.mjs",
-      "sha256": "63e29a111f1ad85c9961805a9fe1abde18b3d001028b454e618f62484b13c015",
-      "size": 10145,
+      "sha256": "76cc6c83a1588d215036ad976d05c32dfe9dc441333e3398f9d4c01ea0a5174f",
+      "size": 8266,
       "mode": "100644"
     },
     {
@@ -2433,8 +2433,8 @@
     },
     {
       "path": "scripts/exam.mjs",
-      "sha256": "eedc1c8a0f33e9fb82c9f0e22a427efade917131e45ba9cd64f59a7adcb759ee",
-      "size": 16757,
+      "sha256": "78edebbffd268859a1e5b08dd33fcdcb539ab63bcbe66646150fc94a8f1ae990",
+      "size": 17365,
       "mode": "100755"
     },
     {
@@ -2565,8 +2565,8 @@
     },
     {
       "path": "scripts/exam/exam_prescription.mjs",
-      "sha256": "7495cb851de295790543e499c454f91e52aa7edf27a0d687299afe3541ed08bc",
-      "size": 34510,
+      "sha256": "a27013895c09424acc328b491cd8c32c2d08652aa9697b9a78282a05af9eda14",
+      "size": 36140,
       "mode": "100644"
     },
     {
@@ -2673,7 +2673,7 @@
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/adapter.mjs",
-      "sha256": "7c12dcf23ab25da64e6e5e759ea2389bb4417079bc6d4d5bf2d0677fb48deb88",
+      "sha256": "1c9862fa0eb84b2abf8dd90124db90bb2186bab69707778b5c0182fe0200b776",
       "size": 25350,
       "mode": "100644"
     },
@@ -2691,8 +2691,8 @@
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/defect_capsule.mjs",
-      "sha256": "2fc4f23f983c875d8d2bdb76998f4363454102ff7fd6b1bec492eff255217b07",
-      "size": 4635,
+      "sha256": "732a8edb1346c159d2a9fd48fdc3665cdfb44ea839c0bbfafca2488fc77ea3b3",
+      "size": 5127,
       "mode": "100644"
     },
     {
@@ -2727,8 +2727,8 @@
     },
     {
       "path": "scripts/flow_adapters/sony_a7iv_cad/unit_health.mjs",
-      "sha256": "5031cb2d78aa862905798370166122b0d966588833922b2da38068c3e4b1d920",
-      "size": 20612,
+      "sha256": "53ce87a7853d62c7d5a9fc1deedbcbff1faf1fc87538a772c5a06f3b06822322",
+      "size": 20703,
       "mode": "100644"
     },
     {
@@ -2757,38 +2757,38 @@
     },
     {
       "path": "scripts/flow_os/doc_compiler.mjs",
-      "sha256": "70506134c3e11588413d874afc4c0f4248a000837a3e18963c401e05f5927bbf",
-      "size": 8432,
+      "sha256": "2ee937fe5c805a58af07fd2c0dd0978ec9dc7390e3f11fef9bc0f940ae1d56a6",
+      "size": 8617,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/doc_sync.mjs",
-      "sha256": "0bfc690926deacc252f31e26a9ab391b103f7a652f455b415dea94de96de09eb",
-      "size": 30745,
+      "sha256": "8e1a11c5ef435c627597f95ff797fb6fa2164ec2cab87e871c4ec3c0bdbaf013",
+      "size": 33033,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/flow.mjs",
-      "sha256": "b5f67ba7f4a1d33c6c7a6f30d400bef58a9cead607cef9ed1b899e4d724bb116",
-      "size": 66364,
+      "sha256": "f286b6ee7025e53f74a691a1c4015266d59c873a2cbb149889e949ff3d8a91b2",
+      "size": 69318,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/flow_help.mjs",
-      "sha256": "67b221ec0b3b646b51028ea657be36ec2c2d2ac891a368f4f1d384e836d2b264",
-      "size": 26095,
+      "sha256": "5cbd84dade421f734f5522ac32f1b3037054314d1ca9779e52457b15afd8f274",
+      "size": 26137,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/human_report.mjs",
-      "sha256": "efe9cca930872a66ee82dce970427ddd2efae639d6c7a9755fd35a6c8f0e1ecb",
-      "size": 17852,
+      "sha256": "7f9d6872b0b5cc5075a8548d4924d5f8a3bfa7c5bc0d34343bcc3a400be23a1a",
+      "size": 18019,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/kernel_config.mjs",
-      "sha256": "a2b08b9af674cf9f14bedcbd1ad70577656905c295400ce9263df6c51db18450",
-      "size": 10185,
+      "sha256": "34a3dc3e7754ecea7b528e8eeb979cbc5b9ea16507bff0b4e18c9250fcdd70e6",
+      "size": 10342,
       "mode": "100644"
     },
     {
@@ -2799,8 +2799,8 @@
     },
     {
       "path": "scripts/flow_os/macro_engine.mjs",
-      "sha256": "0c697e16c7d74a1c55c128eb9df04932b675c1eb93df1eb7912fea0c8b188f97",
-      "size": 27314,
+      "sha256": "359c9442bcbd04acfc33242c2d688c389089af7202c0a3b9d265f291d2b92eb3",
+      "size": 27925,
       "mode": "100644"
     },
     {
@@ -2817,14 +2817,14 @@
     },
     {
       "path": "scripts/flow_os/permit_manager.mjs",
-      "sha256": "3e02829517e19032ca3e0339b24c9add5e6e7a139711a39cbd67449f5fc9b8c8",
-      "size": 18613,
+      "sha256": "ff189bf988ac8cf30a6990c320ffb2593cffaedaebfff5275c10bd9c151aa6bd",
+      "size": 18641,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/phase_forge.mjs",
-      "sha256": "53dfd1a377044a18074e37a8cc272825099be5482f959774874eefec9b8ce2e2",
-      "size": 73916,
+      "sha256": "df3fdd2519c0612f1e1e82af4211fd1fe94412c2f9c854a576dde373de123d49",
+      "size": 74084,
       "mode": "100644"
     },
     {
@@ -2859,8 +2859,8 @@
     },
     {
       "path": "scripts/flow_os/swarm_orchestrator.mjs",
-      "sha256": "85cc441e6a6822a460b1948ad18f6db8b44ea934e0afff2b4907615a04077621",
-      "size": 7117,
+      "sha256": "0bb79251103bfe18d4d4b3b35f382059ba919d8c824c9ab1b7d5197880a6e813",
+      "size": 7173,
       "mode": "100644"
     },
     {
@@ -2889,14 +2889,14 @@
     },
     {
       "path": "scripts/flow_os/tool_specs.mjs",
-      "sha256": "239e64ccc34da7489ec35e5259a82c2b833ada5e4715751ad59b67f5b09ae715",
-      "size": 13307,
+      "sha256": "f23cf3aff6afab8da698f98067ad461e86b3f1d6b313d2725886366813f4a8fb",
+      "size": 13368,
       "mode": "100644"
     },
     {
       "path": "scripts/flow_os/wire_protocol.mjs",
-      "sha256": "c0d93a576da0aa262ce239afdf62cf5a2dcbb5b00c82a2a012affebdc5a273fe",
-      "size": 9600,
+      "sha256": "6ac11de953416dc4d442db616282a9d2a2ae521a92b1d2cf271c311344633ca6",
+      "size": 11638,
       "mode": "100644"
     },
     {
@@ -2955,8 +2955,8 @@
     },
     {
       "path": "scripts/sp.mjs",
-      "sha256": "cdec6e55bc2befbc145b870c9062dd6bb5c9f683b4d5351903f4a3c7ccb7f3ff",
-      "size": 15360,
+      "sha256": "db3aabdbae36f453bce1835d5189048d26fc419c4ad61fe4106d8a5f5504e74a",
+      "size": 16059,
       "mode": "100755"
     },
     {

@@ -96,23 +96,33 @@ export function compileBrief(opts = {}) {
     const byFile = new Map();
     for (const s of relatedSyms) {
       if (!byFile.has(s.file)) byFile.set(s.file, []);
-      if (byFile.get(s.file).length < 3) {
+      if (byFile.get(s.file).length < 2) {
         byFile.get(s.file).push(`${s.symbol}:${s.start}-${s.end}`);
       }
     }
     if (byFile.size > 0) {
-      for (const [f, syms] of [...byFile.entries()].slice(0, 4)) {
+      const rankFile = (f) => (f === idx.unit_file ? 0 : /Parts\.ts$/i.test(f) ? 1 : /Explanations\.ts$/i.test(f) ? 3 : 2);
+      const ranked = [...byFile.entries()].sort((a, b) => rankFile(a[0]) - rankFile(b[0]) || a[0].localeCompare(b[0]));
+      for (const [f, syms] of ranked.slice(0, 3)) {
         outLines.push(`SRC|${f} -> ${syms.join(', ')}`);
       }
-      if (byFile.size > 4) outLines.push(`SRC_MORE|+${byFile.size - 4} files in src/assemblies/${unitHintDir}/`);
+      if (ranked.length > 3) outLines.push(`SRC_MORE|+${ranked.length - 3} files in src/assemblies/${unitHintDir}/`);
     }
 
     // L1 compact group keys rollup (1 line)
     const l1Abs = path.join(rootAbs, idx.l1_file);
     if (fs.existsSync(l1Abs)) {
-      const l1Lines = fs.readFileSync(l1Abs, 'utf8').trim().split('\n').slice(1);
-      const grpNames = l1Lines.slice(0, 6).map((l) => l.split('\t')[0]).filter(Boolean);
-      outLines.push(`GROUPS(${l1Lines.length})|${grpNames.join(', ')}${l1Lines.length > 6 ? ` (+${l1Lines.length - 6})` : ''}|l1=${idx.l1_file}`);
+      const l1Lines = fs.readFileSync(l1Abs, 'utf8').trim().split('\n').slice(1).filter((l) => l.trim());
+      const grpNames = l1Lines.slice(0, 8).map((l) => {
+        const m = l.match(/^\[([^\]]+)\]/);
+        if (m) {
+          const rest = l.slice(m[0].length).trim();
+          const cnt = rest ? (rest.match(/,\s*/g)?.length || 0) + 1 : 0;
+          return cnt > 0 ? `${m[1]}(${cnt})` : m[1];
+        }
+        return l.split('\t')[0].slice(0, 28);
+      }).filter(Boolean);
+      outLines.push(`GROUPS(${l1Lines.length})|${grpNames.join(', ')}${l1Lines.length > 8 ? ` (+${l1Lines.length - 8})` : ''}|l1=${idx.l1_file}`);
     }
 
     // Spatial/Material compact top buckets (1 line)
@@ -130,7 +140,7 @@ export function compileBrief(opts = {}) {
       outLines.push(`MATS(${l2Rows.length}p)|${topMats || '-'}|l2=${idx.l2_file}`);
     }
 
-    outLines.push(`CMD|read: flow inspect ${idx.unit_file}#<Sym> | heal: flow heal --unit=${mode} --apply`);
+    outLines.push(`CMD|read: node scripts/flow_os/flow.mjs inspect ${idx.unit_file}#<Sym> | heal: node scripts/flow_os/flow.mjs heal --unit=${mode} --apply`);
   }
 
   // 2. Part-focused capsule
@@ -239,7 +249,7 @@ export function compileBrief(opts = {}) {
 
   // Scope Guard summary from .flowrc.json (fallback .bgrc.json)
   const prot = policy.protectedPaths || [];
-  const protStr = prot.length > 0 ? `${prot.length}globs(${prot.slice(0, 4).join(',')}...)` : 'none';
+  const protStr = prot.length > 0 ? `${prot.length}globs` : 'none';
   outLines.push(
     `POLICY|${policyName}|protected=${protStr}|checks=${(policy.checks || []).join(' && ') || 'none'}`
   );

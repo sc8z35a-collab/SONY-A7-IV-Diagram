@@ -365,6 +365,8 @@ async function runInternalScaffoldUnit(ctx, agent, args) {
 
 const MACRO_FAIL_LINE_RX = /\b(?:FAIL|ERROR|ERR|SEC_BLOCK|BLOCKED|FATAL)\b|error TS\d+:|TS\d+:|Error:|AssertionError|SyntaxError|TypeError|DOC_FAIL|SEC_FAIL|\[FAIL\]/;
 const MACRO_BANNER_RX = /^(?:npm notice|=+\s|-{4,}|\*{4,}|_{4,})/;
+const FLOW_WRAPPER_HEADER_RX = /^FLOW1\|cmd=[^|]+\|(?:status=(?:OK|PASS)|ok=1|unit=|query=|part=)/;
+const SUBSTANTIVE_PAYLOAD_RX = /^(?:TLX11?_CERT_STATUS|UNIT|RX_SUM|HEALTH|V11_CERT_VERIFY|PHASE_STATE|TOOL|\[sp )/;
 
 function extractStepSummaryLine(stdout, stderr, status) {
   const errLines = String(stderr || '').split('\n').map((l) => l.trim()).filter((l) => l && !MACRO_BANNER_RX.test(l));
@@ -372,6 +374,15 @@ function extractStepSummaryLine(stdout, stderr, status) {
   if (status !== 0) {
     const hit = outLines.find((l) => MACRO_FAIL_LINE_RX.test(l)) || errLines.find((l) => MACRO_FAIL_LINE_RX.test(l)) || errLines[0] || outLines[0];
     return redactSecrets(hit || `exit=${status}`).slice(0, 140);
+  }
+  if (outLines.length >= 2 && FLOW_WRAPPER_HEADER_RX.test(outLines[0])) {
+    const payload = outLines.slice(1).find((l) => !l.startsWith('SPILL|') && !l.startsWith('... ('));
+    if (payload) {
+      const fieldCount = outLines[0].split('|').length - 1;
+      if (fieldCount <= 3 || SUBSTANTIVE_PAYLOAD_RX.test(payload)) {
+        return redactSecrets(payload).slice(0, 140);
+      }
+    }
   }
   return redactSecrets(outLines[0] || errLines[0] || 'OK').slice(0, 140);
 }

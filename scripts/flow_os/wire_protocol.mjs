@@ -8,10 +8,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteSync } from './kernel_config.mjs';
 
-const TOKEN_SEGMENT_RX =
+export const TOKEN_SEGMENT_RX =
   /([ \t]+)|(\r?\n+)|([0-9]+)|([A-Za-z_][A-Za-z0-9_]*)|([ぁ-んァ-ヶー]+)|([一-龯々〆ヵヶ]+)|([、。「」『』（）【】・＆：；！？％±×÷＝〜～]+)|([{}[\]():;,.'"=<>!+\-*/\\|&^%$#@~`?]+)|(\S)/g;
 
-function countAsciiIdentTokens(word) {
+export function countAsciiIdentTokens(word) {
   if (word.length <= 4) return 1;
   const parts = word
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -66,14 +66,15 @@ export function formatRecord(tag, fields) {
   return `${tag}|${pairs.join('|')}`;
 }
 
-const PRIORITY_TIER1_RX = /^(?:FLOW1\||TLX11?\||V11_SEAL\||V11_CERT\||X_SUM\||RX_SUM\||RX_STEP1\||FORGE_SLOT\||FORGE_NEXT\||CHAIN\||S\|)/;
+const PRIORITY_TIER1_RX = /^(?:FLOW1\||TLX11?\||V11_SEAL\||V11_CERT\||X_SUM\||RX_SUM\||RX_STEP1\||FORGE_SLOT\||FORGE_NEXT\||CHAIN\||S\||STEP\|[^\n]*\bst=(?:FAIL|WARN|ERR|SEC_BLOCK)\b|PASS_SUM\||SEC_FAIL\||DOC_FAIL\||TOOL\||USAGE\|)/;
 const PRIORITY_TIER2_RX = /^(?:RX\||RX_CODE(?:_REF)?\||RX_SNIP\||RX_FIX\||RX_MORE\||X\|)/;
+const SPILL_GRACE_TOKENS = 45;
 
 /**
  * Enforce hard BPE token budget on stdout text with priority-aware head+tail preservation.
  * Preserves critical wire headers/prescriptions/tails (`FLOW1|`, `TLX1|`, `V11_SEAL|`, `X_SUM|`,
- * `RX_*|`, `FORGE_SLOT|`, `CHAIN|`, `S|`) first, spilling verbose middle `P|`/`E|`/`F|` lines
- * to `<agentWs>/spill_<cmd>_<ts>.log` with exact `flow slice` retrieval pointers.
+ * `RX_*|`, `FORGE_SLOT|`, `CHAIN|`, `S|`, failing `STEP|`, `TOOL|`, `USAGE|`) first, spilling
+ * verbose middle lines to `<agentWs>/spill_<cmd>_<ts>.log` with a runnable `node ... slice` pointer.
  */
 export function enforceFlowBudget(text, {
   cmd = 'exec',
@@ -83,10 +84,12 @@ export function enforceFlowBudget(text, {
 } = {}) {
   const fullText = String(text ?? '');
   const fullTokens = estimateTokens(fullText);
-  if (budgetTokens <= 0 || fullTokens <= budgetTokens) {
+  // Grace band avoids counterproductive micro-spills whose ~42-tok SPILL footer costs more than the overflow.
+  if (budgetTokens <= 0 || fullTokens <= budgetTokens + SPILL_GRACE_TOKENS) {
     return {
       text: fullText,
       emittedTokens: fullTokens,
+      actualRawTokens: fullTokens,
       rawTokens: rawBaselineTokens ?? fullTokens,
       spilled: false,
       spillPath: null,
@@ -99,17 +102,29 @@ export function enforceFlowBudget(text, {
   try { fs.chmodSync(spillPath, 0o600); } catch {}
 
   const lines = fullText.split('\n');
-  const reserve = 42; // space for spill footer + optional omission marker
+  const reserve = 46; // space for runnable spill footer + omission marker
   const target = Math.max(60, budgetTokens - reserve);
   const lineToks = lines.map((l) => estimateTokens(l + '\n'));
+  const clampedLines = new Map();
 
   const selected = new Set();
   let accTok = 0;
 
-  const tryAdd = (idx) => {
+  const tryAdd = (idx, { allowClampFirst = false } = {}) => {
     if (selected.has(idx)) return true;
     const lt = lineToks[idx];
-    if (accTok + lt > target && selected.size >= 2) return false;
+    if (accTok + lt > target) {
+      if (allowClampFirst && selected.size === 0) {
+        const maxChars = Math.max(80, target * 3);
+        const rawL = lines[idx];
+        const clamped = rawL.length > maxChars ? `${rawL.slice(0, maxChars)}...` : rawL;
+        clampedLines.set(idx, clamped);
+        selected.add(idx);
+        accTok += estimateTokens(clamped + '\n');
+        return true;
+      }
+      return false;
+    }
     selected.add(idx);
     accTok += lt;
     return true;
@@ -119,8 +134,8 @@ export function enforceFlowBudget(text, {
   const hasPriorityRecords = lines.some((l) => PRIORITY_TIER1_RX.test(l) || PRIORITY_TIER2_RX.test(l));
 
   if (hasPriorityRecords) {
-    // Pass 1: Always preserve Tier-1 anchors (FLOW1|, TLX1|, V11_SEAL|, X_SUM|, RX_SUM|, RX_STEP1|, FORGE_SLOT|, CHAIN|, S|)
-    if (lines.length > 0) tryAdd(0);
+    // Pass 1: Always preserve Tier-1 anchors
+    if (lines.length > 0) tryAdd(0, { allowClampFirst: true });
     for (let i = 0; i < lines.length; i++) {
       if (PRIORITY_TIER1_RX.test(lines[i])) tryAdd(i);
     }
@@ -152,17 +167,17 @@ export function enforceFlowBudget(text, {
       i++;
     }
 
-    // Pass 3: Fill any remaining budget sequentially from head (skipping middle P|/E|/F| only when full)
+    // Pass 3: Fill remaining budget sequentially from head — BREAK on first overflow (no Swiss-cheese skipping)
     for (let k = 0; k < lines.length; k++) {
       if (selected.has(k)) continue;
-      if (accTok + lineToks[k] > target) continue;
+      if (accTok + lineToks[k] > target) break;
       selected.add(k);
       accTok += lineToks[k];
     }
   } else {
-    // Plain output: preserve head lines sequentially (and final tail line if it fits)
+    // Plain output: preserve head lines sequentially
     for (let k = 0; k < lines.length; k++) {
-      if (!tryAdd(k)) break;
+      if (!tryAdd(k, { allowClampFirst: k === 0 })) break;
     }
   }
 
@@ -182,18 +197,33 @@ export function enforceFlowBudget(text, {
     if (prev >= 0 && idx > prev + 1) {
       kept.push(`... (${idx - prev - 1} lines spilled: L${prev + 2}-${idx}) ...`);
     }
-    kept.push(lines[idx]);
+    kept.push(clampedLines.has(idx) ? clampedLines.get(idx) : lines[idx]);
     prev = idx;
   }
 
   const omittedCount = Math.max(0, lines.length - orderedIdx.length);
   const readStart = firstOmitted > 0 ? firstOmitted : Math.min(lines.length, orderedIdx.length + 1);
   const readEnd = Math.min(lines.length, Math.max(readStart, Math.min(lastOmitted > 0 ? lastOmitted : lines.length, readStart + 79)));
-  const footer = `SPILL|omitted_lines=${omittedCount}|full_tok=${fullTokens}|budget=${budgetTokens}|read=flow slice ${spillPath} ${readStart}-${readEnd}`;
+  const footer = `SPILL|omitted_lines=${omittedCount}|full_tok=${fullTokens}|budget=${budgetTokens}|read=node scripts/flow_os/flow.mjs slice ${spillPath} ${readStart}-${readEnd}`;
+
+  // Final post-ellipsis guard: trim trailing non-Tier1 kept lines if omission markers pushed over budget+grace
+  while (kept.length > 2 && estimateTokens([...kept, footer].join('\n')) > budgetTokens + SPILL_GRACE_TOKENS) {
+    let dropAt = -1;
+    for (let idx = kept.length - 1; idx >= 1; idx--) {
+      if (!PRIORITY_TIER1_RX.test(kept[idx]) && !kept[idx].startsWith('... (')) {
+        dropAt = idx;
+        break;
+      }
+    }
+    if (dropAt < 0) break;
+    kept.splice(dropAt, 1);
+  }
+
   const finalText = [...kept, footer].join('\n');
   return {
     text: finalText,
     emittedTokens: estimateTokens(finalText),
+    actualRawTokens: fullTokens,
     rawTokens: rawBaselineTokens ?? fullTokens,
     spilled: true,
     spillPath,
@@ -216,14 +246,17 @@ export function purgeAgentSpillLogs(agentWs) {
 
 /**
  * Record cumulative token telemetry to `.git/flow_os/telemetry.json` for `flow human-report`.
+ * Tracks honest measured `actualRawTokens` vs `emittedTokens` (real compression/spill savings).
  */
 export function recordTokenTelemetry(stateDir, entry) {
   const fp = path.join(stateDir, 'telemetry.json');
   let data = {
-    schema: 'flow-telemetry/v1',
+    schema: 'flow-telemetry/v2',
     updatedAt: null,
     totalCommands: 0,
     totalEmittedTokens: 0,
+    totalActualRawTokens: 0,
+    totalActualSavedTokens: 0,
     totalEstimatedLegacyTokens: 0,
     totalSavedTokens: 0,
     healRuns: 0,
@@ -240,14 +273,19 @@ export function recordTokenTelemetry(stateDir, entry) {
   }
 
   const emitted = Math.max(0, Number(entry.emittedTokens || 0));
-  const legacy = Math.max(emitted, Number(entry.legacyTokens || entry.rawTokens || emitted));
-  const saved = Math.max(0, legacy - emitted);
+  const actualRaw = Math.max(emitted, Number(entry.actualRawTokens ?? emitted));
+  const actualSaved = Math.max(0, actualRaw - emitted);
+  const legacy = Math.max(actualRaw, Number(entry.legacyTokens || entry.rawTokens || actualRaw));
+  const legacySaved = Math.max(0, legacy - emitted);
 
+  data.schema = 'flow-telemetry/v2';
   data.updatedAt = new Date().toISOString();
   data.totalCommands += 1;
   data.totalEmittedTokens += emitted;
+  data.totalActualRawTokens = Number(data.totalActualRawTokens || 0) + actualRaw;
+  data.totalActualSavedTokens = Number(data.totalActualSavedTokens || 0) + actualSaved;
   data.totalEstimatedLegacyTokens += legacy;
-  data.totalSavedTokens += saved;
+  data.totalSavedTokens += legacySaved;
   if (entry.healAutoSolvedParts) {
     data.healRuns += 1;
     data.healAutoSolvedParts += Number(entry.healAutoSolvedParts || 0);
@@ -255,10 +293,12 @@ export function recordTokenTelemetry(stateDir, entry) {
   }
 
   const c = entry.cmd || 'unknown';
-  if (!data.byCommand[c]) data.byCommand[c] = { count: 0, emitted: 0, saved: 0 };
+  if (!data.byCommand[c]) data.byCommand[c] = { count: 0, emitted: 0, actualRaw: 0, actualSaved: 0, saved: 0 };
   data.byCommand[c].count += 1;
   data.byCommand[c].emitted += emitted;
-  data.byCommand[c].saved += saved;
+  data.byCommand[c].actualRaw = Number(data.byCommand[c].actualRaw || 0) + actualRaw;
+  data.byCommand[c].actualSaved = Number(data.byCommand[c].actualSaved || 0) + actualSaved;
+  data.byCommand[c].saved += legacySaved;
 
   atomicWriteSync(fp, JSON.stringify(data, null, 2) + '\n');
   return data;

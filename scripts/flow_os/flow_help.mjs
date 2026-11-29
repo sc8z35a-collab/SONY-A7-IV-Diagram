@@ -48,7 +48,7 @@ const ERROR_KB = Object.freeze({
   EX01: { cause: 'Solid mesh interference > 0.001mm', fix: `Run \`${FLOW_CLI} heal --unit=<U> --apply [--bake]\` (0-tok) or inspect via \`flow diagnose\`.` },
   EX02: { cause: 'Unseated/floating gap > 0.08mm (causes 200+ downstream cascades!)', fix: `Fix EX02 FIRST via \`${FLOW_CLI} heal --unit=<U> --apply [--bake]\`.` },
   EX34: { cause: 'Galvanic corrosion pair |dV| > 0.25V between touching metals', fix: 'Match anodic index (|dV|<=0.25V) or insert >=0.15mm polymer/ceramic spacer.' },
-  EX47: { cause: 'Hertzian contact yield exceeded (often pc_abs_fr 65 MPa bottleneck)', fix: 'Replace touching polymer load face with metal boss (a6061_t6/sus304) or add clearance.' },
+  EX47: { cause: 'Hertzian contact yield exceeded (often polymer load face e.g. ptfe_washer 23MPa / pmma_lgp 65MPa)', fix: 'Replace touching polymer load face with metal boss (a6061_t6/sus304) or add clearance.' },
   EX48: { cause: 'Fastener-to-PCB AABB pierce OR disconnected igraph unibody island', fix: 'Shorten/offset fastener outside PCB AABB, or seat disconnected part within <=0.08mm.' },
 });
 
@@ -125,12 +125,12 @@ function adviseNext(ctx, agent) {
 
   const actions = [];
   if (quarantined) {
-    actions.push('1. [SEC-10 QUARANTINED] Clean unintended edits, then run: npm run flow -- security recover --allow-dirty');
+    actions.push(`1. [SEC-10 QUARANTINED] Clean unintended edits, then run: ${FLOW_CLI} security recover --allow-dirty`);
   }
   if (git.branch === 'main' || git.branch === 'master') {
     actions.push('1. [ON MAIN] Branch before any edit: git checkout -b feat/<short-slug>');
   } else if (!permitActive) {
-    const rec = dirty.length > 0 ? recommendPermitForPaths(ctx, dirty) : { cmd: 'npm run flow -- permit issue --unit=<U>' };
+    const rec = dirty.length > 0 ? recommendPermitForPaths(ctx, dirty) : { cmd: `${FLOW_CLI} permit issue --unit=<U>` };
     actions.push(`1. [NO PERMIT] Issue minimum permit: ${rec.cmd}`);
   } else if (dirty.length > 0) {
     const rec = recommendPermitForPaths(ctx, dirty);
@@ -139,33 +139,33 @@ function adviseNext(ctx, agent) {
     }
   }
   if (!books.ok) {
-    actions.push('*. [DOC DRIFT] Sync SSOT manuals: npm run flow -- doc sync && npm run flow -- doc audit --strict');
+    actions.push(`*. [DOC DRIFT] Sync SSOT manuals: ${FLOW_CLI} doc sync && ${FLOW_CLI} doc audit --strict`);
   }
   if (solvers < 48) {
-    actions.push(`*. [SOLVERS=${solvers}/48] Install 48 EXAM solvers before certification: npm run flow -- exec exam setup`);
+    actions.push(`*. [SOLVERS=${solvers}/48] Install 48 EXAM solvers before certification: ${FLOW_CLI} exec exam setup`);
   }
   if (rxSummary) {
     const s = rxSummary.summary;
     const step = s.step1Cmd ? `${s.step1Cmd} -> ` : '';
-    actions.push(`*. [LAST EXAM ${rxSummary.runId} (${rxSummary.unitId})] ${s.rootClusterCount} root clusters (${s.tierATests} Tier-A, ${s.tierBTests} Tier-B): ${step}npm run flow -- diagnose ${rxSummary.runId}`);
+    actions.push(`*. [LAST EXAM ${rxSummary.runId} (${rxSummary.unitId})] ${s.rootClusterCount} root clusters (${s.tierATests} Tier-A, ${s.tierBTests} Tier-B): ${step}${FLOW_CLI} diagnose ${rxSummary.runId}`);
   }
   if (actions.length === 0) {
     const rows = readUnitHealthRows(ctx.repoRoot).filter((r) => !r.certified && r.stage === 1).sort((a, b) => a.totalDefects - b.totalDefects);
     const topU = rows[0];
     if (dirty.length > 0) {
-      actions.push(`1. [DIRTY=${dirty.length}] Verify build: npm run flow -- verify --parallel --suite=build`);
-      actions.push(`2. [FINISH] Uncached gate & PR: npm run flow -- finish --policy=${permit?.role || 'worker'} --pr`);
+      actions.push(`1. [DIRTY=${dirty.length}] Verify build: ${FLOW_CLI} verify --parallel --suite=build`);
+      actions.push(`2. [FINISH] Uncached gate & PR: ${FLOW_CLI} finish --policy=${permit?.role || 'worker'} --pr`);
     } else if (topU) {
-      actions.push(`1. [HIGHEST ROI CERT] ${topU.unit} (defects=${topU.totalDefects}, bake=${topU.feederForStage2 ? 1 : 0}): npm run flow -- heal --unit=${topU.unit} --apply${topU.feederForStage2 ? ' --bake' : ''}`);
-      actions.push('2. [NEW PHASE/EXHIBIT] Inspect live phase before creating: npm run flow -- forge inspect --phase=original|mirai_2028|sensor_fab|standalone');
+      actions.push(`1. [HIGHEST ROI CERT] ${topU.unit} (defects=${topU.totalDefects}, bake=${topU.feederForStage2 ? 1 : 0}): ${FLOW_CLI} heal --unit=${topU.unit} --apply${topU.feederForStage2 ? ' --bake' : ''}`);
+      actions.push(`2. [NEW PHASE/EXHIBIT] Inspect live phase before creating: ${FLOW_CLI} forge inspect --phase=original|mirai_2028|sensor_fab|standalone`);
     } else {
-      actions.push('1. [READY] Use `flow forge inspect --phase=<P>` to add new content or `flow help priority` for certification targets.');
+      actions.push(`1. [READY] Use \`${FLOW_CLI} forge inspect --phase=<P>\` to add new content or \`${FLOW_CLI} help priority\` for certification targets.`);
     }
   }
 
   const ms = Math.round(performance.now() - t0);
   return [
-    `FLOW1|cmd=help:next|br=${git.branch}|dirty=${dirty.length}|perm=${permitActive ? `${permit.role}(${ttlMin}m)` : 'NONE'}|quar=${quarantined ? 1 : 0}|sv=${solvers}/48|books=${books.ok ? 'PASS' : 'DRIFT'}|ms=${ms}`,
+    `FLOW1|cmd=help:next|br=${git.branch}|dirty=${dirty.length}|perm=${permitActive ? `${permit.role}(${ttlMin}m)` : 'NONE'}|quar=${quarantined ? 1 : 0}|solvers=${solvers}/48|books=${books.ok ? 'PASS' : 'DRIFT'}|ms=${ms}`,
     ...actions.slice(0, 4).map((a) => `ADVICE|${a}`),
   ];
 }
@@ -192,7 +192,7 @@ function adviseError(codeRaw) {
     return [
       `FLOW1|cmd=help:error|query=${eng.id}|status=FOUND|pillar=${eng.pillar}`,
       `CAUSE|${eng.name} (solvers=${(eng.solvers || []).join('+')})`,
-      `FIX|Run \`npm run flow -- diagnose --latest --engine=${eng.id}\` for exact failing part file:line + code prescription.`,
+      `FIX|Run \`${FLOW_CLI} diagnose --latest --engine=${eng.id}\` for exact failing part file:line + code prescription.`,
     ];
   }
   const lk = CROSS_SOLVER_LOCKS.find((x) => x.id.toUpperCase() === cleanKey);
@@ -200,7 +200,7 @@ function adviseError(codeRaw) {
     return [
       `FLOW1|cmd=help:error|query=${lk.id}|status=FOUND|max_rel_err=${lk.maxRelErrPct}%`,
       `CAUSE|Cross-solver conservation lock: ${lk.name}`,
-      `FIX|Run \`npm run flow -- diagnose --latest --tier=B\` and fix geometry/material discrepancy between solvers.`,
+      `FIX|Run \`${FLOW_CLI} diagnose --latest --tier=B\` and fix geometry/material discrepancy between solvers.`,
     ];
   }
   return [
@@ -216,7 +216,7 @@ function advisePermit(ctx, arg, flags) {
   if (paths.length === 0) {
     return [
       'FLOW1|cmd=help:permit|status=EMPTY|hint=Pass comma-separated paths or `--from-diff`',
-      'EX|npm run flow -- help permit src/engine/CadViewport.ts,src/data/original.json',
+      `EX|${FLOW_CLI} help permit src/engine/CadViewport.ts,src/data/original.json`,
     ];
   }
   const rec = recommendPermitForPaths(ctx, paths);
@@ -232,69 +232,69 @@ function adviseIntent(queryRaw) {
   if (/original|展示|exhibit|hotaru|riimos|subview/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=ADD_ORIGINAL_EXHIBIT',
-      'STEP1|Inspect live original phase: npm run flow -- forge inspect --phase=original',
-      'STEP2|Issue integrator permit: npm run flow -- permit issue --role=integrator --elevate-integrator --reason="Add original exhibit"',
-      'STEP3|Auto-scaffold 3D CAD space + UI + JSON + schematics: npm run flow -- forge create --phase=original --slug=<slug> --title="<Title>"',
-      'STEP4|Edit ONLY returned @FLOW_SLOTs, then certify independently: npm run flow -- ship --unit=original --subview=<N> --policy=integrator --full-exam',
+      `STEP1|Inspect live original phase: ${FLOW_CLI} forge inspect --phase=original`,
+      `STEP2|Issue integrator permit: ${FLOW_CLI} permit issue --role=integrator --elevate-integrator --reason="Add original exhibit"`,
+      `STEP3|Auto-scaffold 3D CAD space + UI + JSON + schematics: ${FLOW_CLI} forge create --phase=original --slug=<slug> --title="<Title>"`,
+      `STEP4|Edit ONLY returned @FLOW_SLOTs, then certify independently: ${FLOW_CLI} ship --unit=original --subview=<N> --policy=integrator --full-exam`,
     ];
   }
   if (/mirai|fh2028|fh\d|未来/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=ADD_MIRAI_2028_VOLUME',
-      'STEP1|Inspect live MIRAI 2028 volumes: npm run flow -- forge inspect --phase=mirai_2028',
-      'STEP2|Issue integrator permit & forge: npm run flow -- forge create --phase=mirai_2028 --slug=<slug> --title="<Title>"',
-      'STEP3|Edit @FLOW_SLOT 3D/report, run `npm run mirai:content && npm run catalog -- --sync-registry`, then `flow finish --policy=integrator --pr`',
+      `STEP1|Inspect live MIRAI 2028 volumes: ${FLOW_CLI} forge inspect --phase=mirai_2028`,
+      `STEP2|Issue integrator permit & forge: ${FLOW_CLI} forge create --phase=mirai_2028 --slug=<slug> --title="<Title>"`,
+      `STEP3|Edit @FLOW_SLOT 3D/report, run \`npm run mirai:content && npm run catalog -- --sync-registry\`, then \`${FLOW_CLI} finish --policy=integrator --pr\``,
     ];
   }
   if (/fab|製造|semiconductor|wafer|工程/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=ADD_SENSOR_FAB_VOLUME',
-      'STEP1|Inspect live Sensor Fab volumes: npm run flow -- forge inspect --phase=sensor_fab',
-      'STEP2|Issue integrator permit & forge: npm run flow -- forge create --phase=sensor_fab --slug=<slug> --title="<Title>"',
+      `STEP1|Inspect live Sensor Fab volumes: ${FLOW_CLI} forge inspect --phase=sensor_fab`,
+      `STEP2|Issue integrator permit & forge: ${FLOW_CLI} forge create --phase=sensor_fab --slug=<slug> --title="<Title>"`,
       'STEP3|Edit @FLOW_SLOT 3D/overlay/schematics, then verify with `npm run validate && npm run build`',
     ];
   }
   if (/standalone|新規|new mode|独立|フェーズ/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=ADD_STANDALONE_MODE',
-      'STEP1|Inspect live modes: npm run flow -- forge inspect --phase=standalone',
-      'STEP2|Issue integrator permit & forge: npm run flow -- forge create --phase=standalone --slug=<slug> --title="<Title>"',
-      'STEP3|Edit returned @FLOW_SLOTs, then run `npm run flow -- ship --unit=<slug> --policy=integrator --full-exam`',
+      `STEP1|Inspect live modes: ${FLOW_CLI} forge inspect --phase=standalone`,
+      `STEP2|Issue integrator permit & forge: ${FLOW_CLI} forge create --phase=standalone --slug=<slug> --title="<Title>"`,
+      `STEP3|Edit returned @FLOW_SLOTs, then run \`${FLOW_CLI} ship --unit=<slug> --policy=integrator --full-exam\``,
     ];
   }
   if (/camera_body|integrated|stage\s*2|bake|伝播/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=STAGE2_COMPOSITE_PROPAGATION',
       'RULE|Stage-1 .pose.tsv (Layer G) DOES NOT propagate to camera_body/integrated!',
-      'FIX|For the 8 feeders (lens,mount,body,evf,shutter,sensor,mainboard,lcd), ALWAYS run `npm run flow -- heal --unit=<U> --bake --apply` or edit Layer M TS.',
+      `FIX|For the 8 feeders (lens,mount,body,evf,shutter,sensor,mainboard,lcd), ALWAYS run \`${FLOW_CLI} heal --unit=<U> --bake --apply\` or edit Layer M TS.`,
     ];
   }
   if (/exam|fail|不合格|warn|fix|治|診断|cert|証明|21/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=EXAM_DIAGNOSE_AND_CERTIFY',
-      'STEP1|Check ROI order: npm run flow -- help priority --top=5 (ensure sv=48/48 via `flow exec exam setup`)',
-      'STEP2|Fix Tier-A EX01/EX02 first (0-tok): npm run flow -- heal --unit=<U> --apply [--bake]',
-      'STEP3|Run EXAM & read auto-emitted TLX1_RX code prescriptions: npm run flow -- ship --unit=<U> --policy=integrator --full-exam',
-      'STEP4|Query detailed file:line + exact code fixes anytime: npm run flow -- diagnose --latest --unit=<U>',
+      `STEP1|Check ROI order: ${FLOW_CLI} help priority --top=5 (ensure solvers=48/48 via \`${FLOW_CLI} exec exam setup\`)`,
+      `STEP2|Fix Tier-A EX01/EX02 first (0-tok): ${FLOW_CLI} heal --unit=<U> --apply [--bake]`,
+      `STEP3|Run EXAM & read auto-emitted TLX1_RX code prescriptions: ${FLOW_CLI} ship --unit=<U> --policy=integrator --full-exam`,
+      `STEP4|Query detailed file:line + exact code fixes anytime: ${FLOW_CLI} diagnose --latest --unit=<U>`,
     ];
   }
   if (/quarantine|exit\s*6|permit|許可|sec-10/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=PERMIT_AND_QUARANTINE',
-      'STEP1|Pre-check exact permit before edits: npm run flow -- help permit --from-diff',
-      'STEP2|Recover quarantine: npm run flow -- security recover --allow-dirty && re-issue permit',
+      `STEP1|Pre-check exact permit before edits: ${FLOW_CLI} help permit --from-diff`,
+      `STEP2|Recover quarantine: ${FLOW_CLI} security recover --allow-dirty && re-issue permit`,
     ];
   }
   if (/doc|readme|agents|drift|説明書|同期/.test(q)) {
     return [
       'FLOW1|cmd=help:intent|match=SSOT_DOC_SYNC',
-      'STEP1|Auto-sync all 14 live @FLOW_AUTO blocks: npm run flow -- doc sync',
-      'STEP2|Verify 0 drift & 55k cap: npm run flow -- doc audit --strict',
+      `STEP1|Auto-sync all 14 live @FLOW_AUTO blocks: ${FLOW_CLI} doc sync`,
+      `STEP2|Verify 0 drift & 55k cap: ${FLOW_CLI} doc audit --strict`,
     ];
   }
   return [
     `FLOW1|cmd=help:intent|match=GENERAL|query=${String(queryRaw || '').slice(0, 40)}`,
-    'ROUTES|Run `flow help next` (live state) | `flow help priority` (cert ROI) | `flow help permit --from-diff` | `flow help error <EX/EXIT/SEC>` | `flow forge inspect --phase=<P>`',
+    `ROUTES|Run \`${FLOW_CLI} help next\` | \`help priority\` | \`help permit --from-diff\` | \`help error <EX/EXIT/SEC>\` | \`forge inspect --phase=<P>\``,
   ];
 }
 
@@ -308,7 +308,7 @@ function advisePriority(ctx, top = 5) {
   ];
   for (const r of s1Uncert.slice(0, top)) {
     const bake = r.feederForStage2 ? 'BAKE_FOR_S2' : 'INDEP';
-    lines.push(`PRIO|s1|u=${r.unit}|def=${r.totalDefects}(${r.clash}c/${r.gap08}g/${r.smt}s/${r.exp}e)|${bake}|cmd=npm run flow -- heal --unit=${r.unit} --apply${r.feederForStage2 ? ' --bake' : ''}`);
+    lines.push(`PRIO|s1|u=${r.unit}|def=${r.totalDefects}(${r.clash}c/${r.gap08}g/${r.smt}s/${r.exp}e)|${bake}|cmd=${FLOW_CLI} heal --unit=${r.unit} --apply${r.feederForStage2 ? ' --bake' : ''}`);
   }
   if (s2Uncert.length > 0) {
     lines.push(`STAGE2_WAIT|${s2Uncert.map((r) => `${r.unit}:${r.totalDefects}d`).join(', ')} (certify after Stage-1 feeders with --bake)`);
@@ -368,8 +368,9 @@ export function formatCliHelpLines() {
   return [
     `FLOW1_HELP|os=FLOW-OS-1.1(${FLOW_OS_VERSION})|cli=node scripts/flow_os/flow.mjs|exit=0:OK,1:ERR,2:BLOCK,3:WARN,4:XFAIL,5:NO_SOLVER,6:SEC`,
     'CMD|help [next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli|selftest]',
-    'CMD|diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10]',
+    'CMD|diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]',
     'CMD|forge <inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --title=T]',
+    'CMD|export --unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>',
     'CMD|status [--unit=U] [--subview=N] [--refresh-health] [--raw] | wake [slug] [--unit=U] [--role=P]',
     'CMD|permit <issue|status|verify|revoke|install-hooks> [--unit=U] [--role=integrator --elevate-integrator --reason=R]',
     'CMD|auto <bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--subview=N] [--dry-run]',
