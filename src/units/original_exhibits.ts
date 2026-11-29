@@ -4,6 +4,13 @@
  * Add new exhibits via `npm run flow -- forge create --phase=original --slug=<slug> --title="<Title>"`.
  */
 
+export interface OriginalExhibitExamConfig {
+  readonly domainProfile?: string;
+  readonly busVoltageV?: number;
+  readonly ambientC?: number;
+  readonly maxTjC?: number;
+}
+
 export interface OriginalExhibitSpec {
   readonly subView: number;
   readonly code: string;
@@ -15,6 +22,7 @@ export interface OriginalExhibitSpec {
   readonly certKey: string;
   readonly blueprintDir: string;
   readonly hasDynamicDemo: boolean;
+  readonly examConfig?: OriginalExhibitExamConfig;
 }
 
 export const ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
@@ -29,6 +37,24 @@ export const ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
     certKey: 'original',
     blueprintDir: 'blueprints/riimos_e1',
     hasDynamicDemo: true,
+  },
+  {
+    subView: 2,
+    code: '#02',
+    slug: 'kobot_m20',
+    buttonLabel: '#02 KOBOT M20',
+    title: 'KOBOT M20',
+    tooltip: 'KOBOT M20 — 20部品構成 クローラ型自律点検小型ロボット（20パーツ）',
+    idPrefix: 'orig-e2-',
+    certKey: 'original_sv2',
+    blueprintDir: 'blueprints/kobot_m20',
+    hasDynamicDemo: false,
+    examConfig: {
+      domainProfile: 'mechatronics',
+      busVoltageV: 18.5,
+      ambientC: 25,
+      maxTjC: 125,
+    },
   },
   // @FLOW_FORGE:ORIGINAL_EXHIBITS
 ];

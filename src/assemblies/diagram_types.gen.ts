@@ -1,4 +1,4 @@
-//@FLOW_MAP|file=src/assemblies/diagram_types.gen.ts|kind=AUTO_GENERATED_UNION|members=2209
+//@FLOW_MAP|file=src/assemblies/diagram_types.gen.ts|kind=AUTO_GENERATED_UNION|members=2213
 /** Auto-extracted from src/assemblies/types.ts by FLOW V1 OS so core types stay <150 lines. */
 export type DiagramType =
   // Sensor Macro Super-Dissection (34: 26 existing + 8 Phase 11 watchmaker parts)
@@ -2326,4 +2326,9 @@ export type DiagramType =
   | 'orig_e1_legs_xyz_mg996r'
   | 'orig_e1_safety_interlock'
   | 'orig_e1_power_3h_budget'
-  | 'orig_e1_colab_l4_rl';
+  | 'orig_e1_colab_l4_rl'
+  // Auto-synced by scripts/generate_catalogs.mjs (--sync-diagram-types)
+  | 'orig_e2_electronics_control'
+  | 'orig_e2_manipulator_optics'
+  | 'orig_e2_mobility_chassis'
+  | 'orig_e2_power_thermal';

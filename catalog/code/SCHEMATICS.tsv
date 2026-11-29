@@ -1707,6 +1707,10 @@ orig_e1_legs_xyz_mg996r	src/ui/originalHdSchematics/index.ts	renderOriginalHdSch
 orig_e1_mag_zerowaste	src/ui/originalHdSchematics/index.ts	renderOriginalHdSchematicSvg	166	216	original
 orig_e1_power_3h_budget	src/ui/originalHdSchematics/index.ts	renderOriginalHdSchematicSvg	465	504	original
 orig_e1_safety_interlock	src/ui/originalHdSchematics/index.ts	renderOriginalHdSchematicSvg	420	463	original
+orig_e2_electronics_control	src/ui/schematics/kobot_m20Schematics.ts	renderKobotM20SchematicSvg	111	140	original
+orig_e2_manipulator_optics	src/ui/schematics/kobot_m20Schematics.ts	renderKobotM20SchematicSvg	142	180	original
+orig_e2_mobility_chassis	src/ui/schematics/kobot_m20Schematics.ts	renderKobotM20SchematicSvg	28	68	original
+orig_e2_power_thermal	src/ui/schematics/kobot_m20Schematics.ts	renderKobotM20SchematicSvg	70	109	original
 pv2_16to1_cml_serializer	src/ui/phase29PixelV2DeepSchematics.ts	renderPhase29PixelV2DeepSchematicSvg	350	363	micro_v2
 pv2_200nm_w2w_hybrid_array	src/ui/phase29PixelV2DeepSchematics.ts	renderPhase29PixelV2DeepSchematicSvg	297	315	micro_v2
 pv2_2x2_shared_hybrid_gs	src/ui/phase28PixelV2Schematics.ts	renderPhase28PixelV2SchematicSvg	477	491	micro_v2
