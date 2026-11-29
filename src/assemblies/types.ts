@@ -133,6 +133,12 @@ export interface PartExplanation {
   references?: string[];
   /** Optional FH MIRAI 2028 dual-edition (やさしい / 専門) & 5-axis innovation metadata */
   mirai?: MiraiExplanationExtension;
+  /** Optional declarative cross-mode navigation links for standalone & custom 3D projects */
+  relatedModes?: ReadonlyArray<{
+    readonly mode: ScaleMode;
+    readonly label: string;
+    readonly isV2Target?: boolean;
+  }>;
   diagramType: DiagramType;
 }
 

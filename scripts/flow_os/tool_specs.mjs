@@ -3,36 +3,37 @@
  */
 
 export const FLOW_CLI_TABLE = Object.freeze([
-  { cmd: 'help', flags: '[next|error <C>|permit <csv|--from-diff>|intent "<q>"|priority|cli|selftest]', budgetKey: 'help', notes: '<150ms live state-aware decision router (next step, error/EX/X decoder, zero-quarantine permit pre-calc, JA/EN intent, Stage-1 ROI priority).' },
-  { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--part=P] [--top=10] | selftest', budgetKey: 'diagnose', notes: 'Zero-search EXAM root-cause & code-direct prescription (`TLX1_RX`): cascade collapse, Tier-A heal vs Tier-B exact `file:line`, active TS snippet, pose/JSON/Stage-1 trace.' },
-  { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --title=T --title-ja=J --parts-spec=P --dry-run]', budgetKey: 'forge', notes: 'Live phase introspection + 0-tok deterministic 3D CAD space & UI/JSON/schematic scaffolder with auto `tsc+validate+doc sync`, atomic rollback, and `@FLOW_SLOT` handoff.' },
-  { cmd: 'status', flags: '[--unit=U] [--subview=N] [--refresh-health] [--raw]', budgetKey: 'status', notes: '<250ms 1-shot cold start: Git/Permit/OIDC/Sandbox/Books + VM + 21u health + `SUBVIEWS`. `--refresh-health` rebuilds `UNIT_HEALTH.tsv`.' },
-  { cmd: 'wake', flags: '[slug] [--unit=U] [--role=worker|integrator] [--elevate-integrator --reason=R] [--brief] [--goal=G]', budgetKey: 'wake', notes: 'Boots `bg`, optional branch, unit lease, Edit Permit, `SYMBOLS.tsv`, solver probe (`EXIT 3`=orphan, `EXIT 5`=no solver).' },
-  { cmd: 'permit', flags: 'issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] | status | verify | revoke | install-hooks | selftest', budgetKey: 'permit', notes: '`SEC-10` Edit Permit Gate. Mandatory before edits (`main` blocked `EXIT 6`). Breach -> quarantine (`flow security recover`).' },
-  { cmd: 'auto', flags: '<bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--subview=N] [--target=T] [--workers=N] [--visual] [--no-cache] [--dry-run]', budgetKey: 'auto', notes: '6 built-in 14–30 step parallel DAG mega-pipelines. `bootstrap` & `certify` always uncached.' },
-  { cmd: 'inspect', flags: '<unit|partId|file#Sym|query> [--defect] [--unit=U] [--subview=N] [--run=ID] [--slice] [--budget=N]', budgetKey: 'inspect', notes: 'Minimal-token reader. `--defect --unit=U [--subview=N]` emits `<=250 tok` Tier-B capsule (AABB, vol, XY slice, AST).' },
-  { cmd: 'heal', flags: '[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] [--verify] [--run=ID] | selftest', budgetKey: 'heal', notes: '0-LLM-tok SciPy HiGHS LP + `<40ms` EX-DELTA for Tier-A defects -> `<U>.pose.tsv`; `--bake --apply` bakes into TS (required for Stage-2).' },
-  { cmd: 'verify', flags: '[--suite=build|selftest|all|<csv>] [--parallel] [--cached|--no-cache] [--concurrency=N]', budgetKey: 'verify', notes: '`build`=(catalog,dx_atlas,tsc,validate_parts); `selftest`=(bg,dx,sp,flow); `all`=all 8. Cache OFF on `finish`/`ship`/`V1.1証明`.' },
-  { cmd: 'cache', flags: 'status | clear', budgetKey: 'cache', notes: 'Inspect or clear `.git/flow_os/` content-hash test cache.' },
-  { cmd: 'ship', flags: '--unit=<U> [--subview=N] [--policy=worker|integrator] [--full-exam] [--visual] [--artifacts=DIR]', budgetKey: 'ship', notes: '**ALWAYS UNCACHED**: `catalog->atlas->tsc->validate->build->EXAM V1.1 (48e/1080t)->[pp]->health+doc sync->bg snap`. Records `TLX11-RECEIPT`.' },
-  { cmd: 'park', flags: '[--checkpoint] [--next="<text>"] [--artifacts=DIR]', budgetKey: 'park', notes: 'Stops Chrome `pp`, writes `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges `/tmp` spill logs.' },
-  { cmd: 'finish', flags: '[--policy=worker|integrator] [--unit=U] [--subview=N] [--require-exam] [--pr] [--merge] [--title=T] [--body=B]', budgetKey: 'finish', notes: '**ALWAYS UNCACHED**: permit -> 13-layer security -> `doc audit --strict` -> `TLX11-RECEIPT` -> `bg gate`/`land --pr` -> **`FLOW-RECEIPT`**.' },
-  { cmd: 'cert', flags: 'status | verify [--unit=U] [--subview=N] | selftest | regen', budgetKey: 'cert', notes: 'Lists all `V1.1証明` certs (incl. `original_sv2+`), verifies 0.0001mm 4-tier scene & auto-revokes on drift, runs 6-case selftest, or regens TS.' },
-  { cmd: 'swarm', flags: 'plan [--units=active|all|u1,u2] [--workers=N] | status | selftest', budgetKey: 'swarm', notes: 'LPT-balanced multi-agent unit sharding, leases/quarantine view, parallel isolation selftest.' },
-  { cmd: 'macro', flags: 'register (--spec=F | --name=ai-X --steps=JSON) | run|inspect|remove <n> [--dry-run] | list|verify|suggest|selftest', budgetKey: 'macro', notes: '`SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`). Only `ai-*` macros deletable.' },
-  { cmd: 'security', flags: 'audit [--full] [--policy=P] [--unit=U] | selftest | sandbox-selftest | recover [--allow-dirty] | attest-status | verify-oidc <f>', budgetKey: 'security', notes: '13-layer Security Fortress, 50-attack Red-Team Oracle, UserNS/NetNS/Docker sandbox proof, quarantine recovery, keyless OIDC/Sigstore.' },
-  { cmd: 'doc', flags: 'audit [--strict] | sync | tool <name|list> | section <1|2> <@TAG|toc>', budgetKey: 'doc', notes: 'Syncs all 14 `@FLOW_AUTO:*` live SSOT blocks; `audit --strict` enforces 2 books, `<=16k/39k/55k` ceilings, 0 drift (`EXIT 2`).' },
-  { cmd: 'slice', flags: '<path> <start>-<end>', budgetKey: 'raw', notes: '`SEC-05` confined line-range reader (repo + `/tmp/{flow_ws,flow_reports,dx_out,dx_logs,tlx_runs}`), auto-redacts secrets.' },
-  { cmd: 'exec', flags: '<exam|bg|pp|sokutei|sp|dx> [args...]', budgetKey: 'exec', notes: '`SEC-04` passthrough with `FLOW-BUDGET`; hard-blocks bypass flags (`--only`, `--force`, `--allow-main`, `--skip-*`, `human-report`).' },
-  { cmd: 'selftest', flags: 'flow selftest', budgetKey: 'selftest', notes: 'Complete FLOW OS 1.1 self-proof: `SEC-12/13` (50/50) + `permit` + `sandbox` + `oidc` + `swarm` + `macro` + `help` + `diagnose` + `forge` + 14-block 2-book audit.' },
-  { cmd: 'human-report', flags: '[--out=PATH] [--artifacts=DIR]', budgetKey: 'PATH', notes: '**`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. Live project/LOC/part report. **NEVER invoke autonomously!**' },
+  { cmd: 'help', flags: '[next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli]', budgetKey: 'help', notes: '<150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority.' },
+  { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10]', budgetKey: 'diagnose', notes: 'Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`file:line`, snip, pose/JSON).' },
+  { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --profile=P --bus-v=V --dry-run]', budgetKey: 'forge', notes: 'Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`.' },
+  { cmd: 'export', flags: '--unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>', budgetKey: 'export', notes: '`SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump).' },
+  { cmd: 'status', flags: '[--unit=U] [--subview=N] [--refresh-health] [--raw]', budgetKey: 'status', notes: '<250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`.' },
+  { cmd: 'wake', flags: '[slug] [--unit=U] [--role=worker|integrator] [--elevate-integrator --reason=R] [--brief]', budgetKey: 'wake', notes: 'Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`).' },
+  { cmd: 'permit', flags: 'issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] | status|verify|revoke', budgetKey: 'permit', notes: '`SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`).' },
+  { cmd: 'auto', flags: '<bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]', budgetKey: 'auto', notes: '6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached).' },
+  { cmd: 'inspect', flags: '<unit|partId|file#Sym|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]', budgetKey: 'inspect', notes: 'Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule).' },
+  { cmd: 'heal', flags: '[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] | selftest', budgetKey: 'heal', notes: '0-tok SciPy LP + EX-DELTA Tier-A repair -> `<U>.pose.tsv`; `--bake --apply` for Stage-2.' },
+  { cmd: 'verify', flags: '[--suite=build|selftest|all|<csv>] [--parallel] [--cached|--no-cache]', budgetKey: 'verify', notes: '`build`=(catalog,atlas,tsc,validate); `selftest`=(bg,dx,sp,flow); `all`=8. Cache OFF on finish/ship.' },
+  { cmd: 'cache', flags: 'status | clear', budgetKey: 'cache', notes: 'Inspect/clear `.git/flow_os/` content-hash test cache.' },
+  { cmd: 'ship', flags: '--unit=<U> [--subview=N] [--policy=worker|integrator] [--full-exam] [--visual]', budgetKey: 'ship', notes: '**UNCACHED**: catalog->atlas->tsc->validate->build->EXAM(48e/1080t)->health+doc sync->`TLX11-RECEIPT`.' },
+  { cmd: 'park', flags: '[--checkpoint] [--next="<text>"] [--artifacts=DIR]', budgetKey: 'park', notes: 'Stops `pp`, `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges spills.' },
+  { cmd: 'finish', flags: '[--policy=worker|integrator] [--unit=U] [--subview=N] [--require-exam] [--pr] [--merge]', budgetKey: 'finish', notes: '**UNCACHED**: permit->13L sec->`doc audit --strict`->`bg gate`/`land --pr`->**`FLOW-RECEIPT`**.' },
+  { cmd: 'cert', flags: 'status | verify [--unit=U] [--subview=N] | selftest | regen', budgetKey: 'cert', notes: 'Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen.' },
+  { cmd: 'swarm', flags: 'plan [--units=active|all|u1,u2] [--workers=N] | status | selftest', budgetKey: 'swarm', notes: 'LPT multi-agent unit sharding, leases/quarantine status, isolation selftest.' },
+  { cmd: 'macro', flags: 'register (--spec=F|--name=ai-X --steps=JSON) | run|inspect|remove <n> | list|verify|suggest', budgetKey: 'macro', notes: '`SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`).' },
+  { cmd: 'security', flags: 'audit [--full] [--policy=P] | selftest | sandbox-selftest | recover [--allow-dirty] | attest-status', budgetKey: 'security', notes: '13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC.' },
+  { cmd: 'doc', flags: 'audit [--strict] | sync | tool <name|list> | section <1|2> <@TAG|toc>', budgetKey: 'doc', notes: 'Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`).' },
+  { cmd: 'slice', flags: '<path> <start>-<end>', budgetKey: 'raw', notes: '`SEC-05` confined line reader (repo + `/tmp/{flow_ws,dx_out,tlx_runs}`), auto-redacts.' },
+  { cmd: 'exec', flags: '<exam|bg|pp|sokutei|sp|dx> [args...]', budgetKey: 'exec', notes: '`SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`).' },
+  { cmd: 'selftest', flags: 'flow selftest', budgetKey: 'selftest', notes: 'Full FLOW OS 1.1 proof: `SEC-12/13`+permit+sandbox+oidc+swarm+macro+help+diag+forge+cache+docs.' },
+  { cmd: 'human-report', flags: '[--out=PATH] [--artifacts=DIR]', budgetKey: 'PATH', notes: '**`HUMAN_REQUEST_ONLY` (`I09`/`SEC-13`)**. **NEVER invoke autonomously!**' },
 ]);
 
 export const TOOL_SPECS = Object.freeze({
   help: [
     'TOOL|help (FLOW OS 1.1 State-Aware AI Decision & Operations Advisory Center — <150ms, <=280 tok)',
-    'USAGE|flow help [next|error <EXIT/SEC/EX/X>|permit <csv|--from-diff>|intent "<goal>"|priority [--top=5]|cli|selftest]',
-    'NOTES|Live state machine inspecting git/permit/quarantine/48sv/doc-drift/latest EXAM run; zero-quarantine permit pre-calculator shares exact SEC-10 globs.',
+    'USAGE|flow help [next|error <EXIT/SEC/EX/X>|mat <key|preset|all>|permit <csv|--from-diff>|intent "<goal>"|priority [--top=5]|cli|selftest]',
+    'NOTES|Live state machine inspecting git/permit/quarantine/48sv/doc-drift/latest EXAM run; material DB lookup (`help mat`); zero-quarantine permit pre-calculator.',
   ].join('\n'),
 
   diagnose: [
@@ -44,8 +45,14 @@ export const TOOL_SPECS = Object.freeze({
   forge: [
     'TOOL|forge (Universal Phase Introspection & Deterministic 3D CAD Space Scaffolder)',
     'USAGE|flow forge inspect --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--unit=U]',
-    'USAGE|flow forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"] [--parts-spec="<csv|json>"] [--dry-run]',
-    'NOTES|0-LLM-tok deterministic boilerplate/UI/manifest/JSON/schematic/seated-3D-space scaffolder with automatic catalog/tsc/validate/doc sync, atomic rollback, and @FLOW_SLOT AI handoff.',
+    'USAGE|flow forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"] [--profile=mechanical_passive|mechatronics] [--bus-v=V] [--parts-spec="<csv|json>"] [--dry-run]',
+    'NOTES|0-LLM-tok deterministic boilerplate/UI/manifest/JSON/studio/schematic/seated-3D-space scaffolder with automatic catalog/tsc/validate/health/doc sync, atomic rollback, and @FLOW_SLOT AI handoff.',
+  ].join('\n'),
+
+  export: [
+    'TOOL|export (SEC-05 Confined Pure-Node STL / GLB / STEP CAD Manufacturing Exporter)',
+    'USAGE|flow export --unit=<U> [--subview=N] [--quality=ultra|high|standard|standard_lite] [--format=stl|glb|step] --out=<path>',
+    'NOTES|Exports world-space 3D CAD geometry directly to binary STL, glTF 2.0 binary GLB, or ISO-10303-21 AP214 STEP. Enforces SEC-05 realpath confinement (blocks .. traversal, symlinks, and .git/.env).',
   ].join('\n'),
 
   status: [
@@ -74,9 +81,9 @@ export const TOOL_SPECS = Object.freeze({
   ].join('\n'),
 
   security: [
-    'TOOL|security (FLOW Security 13-Layer Fortress + 50-Attack Red-Team Oracle + Keyless OIDC/Sigstore + Containment)',
+    'TOOL|security (FLOW Security 13-Layer Fortress + 53-Attack Red-Team Oracle + Keyless OIDC/Sigstore + Containment)',
     'USAGE|flow security audit [--full] [--policy=P] | selftest | recover [--agent=ID] [--allow-dirty] | sandbox-selftest | attest-status | verify-oidc <file> [--bundle=F]',
-    'LAYERS|SEC-01 Secrets+Entropy | SEC-02 Chained Receipt+OIDC/Sigstore+Ed25519 | SEC-03 PI/Bidi/TLX11-Spoof | SEC-04 Sandbox+env-i | SEC-05 Realpath | SEC-06 SupplyChain+.git/config+6-Bins | SEC-07 SAST | SEC-08 AntiCheat+Salami+CoreImmutable | SEC-09 AuditLedger | SEC-10 Permit+Quarantine | SEC-11 Hygiene | SEC-12 50-Attack Oracle | SEC-13 Macro+V11Cert Guard',
+    'LAYERS|SEC-01 Secrets+Entropy | SEC-02 Chained Receipt+OIDC/Sigstore+Ed25519 | SEC-03 PI/Bidi/TLX11-Spoof | SEC-04 Sandbox+env-i | SEC-05 Realpath | SEC-06 SupplyChain+.git/config+6-Bins | SEC-07 SAST | SEC-08 AntiCheat+Salami+CoreImmutable | SEC-09 AuditLedger | SEC-10 Permit+Quarantine | SEC-11 Hygiene | SEC-12 53-Attack Oracle | SEC-13 Macro+V11Cert Guard',
   ].join('\n'),
 
   exam: [

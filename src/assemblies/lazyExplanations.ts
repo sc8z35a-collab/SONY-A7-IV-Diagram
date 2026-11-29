@@ -265,6 +265,7 @@ function loadSubsystemExplanations(subsystem: SubsystemId): Promise<Record<strin
     case 'welcome':
     case 'mirai_2028':
     case 'original':
+    default:
       inflight = Promise.resolve(finish({}));
       break;
   }

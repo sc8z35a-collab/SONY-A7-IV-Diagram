@@ -17,31 +17,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { atomicWriteSync } from '../../flow_os/kernel_config.mjs';
+import {
+  COMPOSITE_DEPS,
+  EXCLUDED_EXAM_UNITS,
+  SUBVIEW_SPECS as FAST_SUBVIEW_SPECS,
+  UNIT_ASSEMBLY_SPEC,
+} from './project_topology.mjs';
 
+export { COMPOSITE_DEPS, EXCLUDED_EXAM_UNITS };
 export const HEALTH_TSV_REL = 'catalog/UNIT_HEALTH.tsv';
-
-export const EXCLUDED_EXAM_UNITS = Object.freeze(new Set(['mirai_2028', 'sensor_fab']));
-
-export const COMPOSITE_DEPS = Object.freeze({
-  camera_body: ['mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-  integrated: ['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-});
-
-const UNIT_ASSEMBLY_SPEC = Object.freeze({
-  mishoe: { dir: 'src/assemblies/mishoe' },
-  sensor_fab: { dir: 'src/assemblies/sensorFab' },
-  mirai_2028: { dir: 'src/assemblies/mirai2028' },
-  micro: { files: ['src/assemblies/sensor/microPixelParts.ts', 'src/assemblies/sensor/physicsOverlay.ts'] },
-  micro_v2: {
-    files: [
-      'src/assemblies/sensor/microPixelV2Parts.ts',
-      'src/assemblies/sensor/microPixelV2DeepParts.ts',
-      'src/assemblies/sensor/microPixelV2PhysicsOverlay.ts',
-    ],
-  },
-  camera_body: { files: ['src/units/camera_macro_shared.ts'] },
-  integrated: { files: ['src/units/camera_macro_shared.ts'] },
-});
 
 function readTsvRows(absPath) {
   if (!fs.existsSync(absPath)) return [];
@@ -253,13 +237,6 @@ function resolveUnitCertKey(unitId, subView = null) {
   if (sv !== null && sv > 1) return `${unitId}_sv${sv}`;
   return unitId;
 }
-
-const FAST_SUBVIEW_SPECS = Object.freeze({
-  original: { dataRel: 'src/data/original.json', field: 'originalSubView', defaultVal: 1 },
-  mirai_2028: { dataRel: 'src/data/mirai_2028.json', field: 'miraiSubView', defaultVal: 1 },
-  lens: { dataRel: 'src/data/lens.json', field: 'lensSection', defaultVal: 1 },
-  sensor_fab: { dataRel: 'src/data/sensor_fab.json', field: 'fabVolume', defaultVal: 0 },
-});
 
 /**
  * Fast (<2ms, zero Three.js import) sub-view discovery directly from `src/data/<U>.json`.
@@ -561,19 +538,19 @@ export function formatCompactHealthLines(summary, { unit = null, subView = null 
     `HEALTH|cert=${summary.certifiedUnits.length}/${examN}|s1=${summary.stage1Count}|s2=camera_body(7),integrated(8)|excl=${summary.excludedUnits.join(',')}|clean=${summary.cleanUnits.length}|clash0=${summary.clashZeroUnits.length}|stale=${summary.staleUnits.length}|pose=${summary.totals.poseRows}|tot=${summary.totals.clash}c${summary.totals.ex02Gap08}g${summary.totals.smt}s${summary.totals.explode}e`
   );
 
-  // Compact suffix notation: c=clash, g=ex02_gap>0.08mm, s=smt, e=explode (0=clean; +pN=pose, *C=cert, !S=stale)
+  // T5: Readable compact notation: shutter(c2194/e129), 0=(0), +pN=pose, *C=cert, !S=stale
   const cells = summary.examRows.map((r) => {
     const segs = [];
-    if (r.clash > 0) segs.push(`${r.clash}c`);
-    if (r.ex02Gap08 > 0) segs.push(`${r.ex02Gap08}g`);
-    if (r.smt > 0) segs.push(`${r.smt}s`);
-    if (r.explode > 0) segs.push(`${r.explode}e`);
-    const body = segs.length > 0 ? segs.join('') : '0';
+    if (r.clash > 0) segs.push(`c${r.clash}`);
+    if (r.ex02Gap08 > 0) segs.push(`g${r.ex02Gap08}`);
+    if (r.smt > 0) segs.push(`s${r.smt}`);
+    if (r.explode > 0) segs.push(`e${r.explode}`);
+    const body = segs.length > 0 ? `(${segs.join('/')})` : '(0)';
     const flags = `${r.poseRows > 0 ? `+p${r.poseRows}` : ''}${r.cert === 'CERTIFIED' ? '*C' : ''}${r.stale ? '!S' : ''}`;
-    return `${r.unit}:${body}${flags}`;
+    return `${r.unit}${body}${flags}`;
   });
   for (let i = 0; i < cells.length; i += 7) {
-    const prefix = i === 0 ? 'U(c/g08/s/e)|' : 'U|';
+    const prefix = i === 0 ? 'U(c/g/s/e)|' : 'U|';
     lines.push(`${prefix}${cells.slice(i, i + 7).join(' ')}`);
   }
   if (summary.subViewLine) lines.push(summary.subViewLine);

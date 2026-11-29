@@ -190,7 +190,7 @@ async function runSingleTarget({ ir, flags, runId, runDir, envCheck }) {
     fullRun: fullRun && !flags['skip-chrome'] && !flags['skip-repo'],
     solversReady: envCheck.ready,
     solversTotal: envCheck.total,
-    maxFails: flags['max-fails'] ? Number(flags['max-fails']) : 40,
+    maxFails: flags['max-fails'] !== undefined ? Number(flags['max-fails']) : undefined,
     verbose: Boolean(flags.verbose),
     certOutPath: flags['cert-out'] || null,
   });

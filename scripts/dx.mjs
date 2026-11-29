@@ -178,7 +178,7 @@ async function main() {
       case 'read': {
         const budget = resolveBudget(flags, 1200);
         if (flags.part) {
-          res = readPartSurgical(flags.part, { root, unit: flags.unit, budget });
+          res = readPartSurgical(flags.part, { root, unit: flags.unit, budget, prose: Boolean(flags.prose) });
         } else if (flags.schematic) {
           res = readSchematicSurgical(flags.schematic, { root, budget });
         } else if (flags.css) {
@@ -190,13 +190,13 @@ async function main() {
           const target = typeof flags.head === 'string' ? flags.head : positionals[0];
           res = readHeadFolded(target, { root, budget });
         } else if (positionals[0] && positionals[0].includes('#')) {
-          res = readAstSymbol(positionals[0], { root, budget });
+          res = readAstSymbol(positionals[0], { root, budget, raw: Boolean(flags.raw) });
         } else if (positionals[0]) {
           res = readFileOutline(positionals[0], { root, budget });
         } else {
           res = {
             exitCode: 2,
-            formatted: '[dx read] Usage: dx read <file>#<Symbol> | --outline <file> | --head <file> | --part=<id> | --schematic=<type> | --css="<sel>"',
+            formatted: '[dx read] Usage: dx read <file>#<Symbol> | --outline <file> | --head <file> | --part=<id> [--prose] | --schematic=<type> | --css="<sel>"',
           };
         }
         break;

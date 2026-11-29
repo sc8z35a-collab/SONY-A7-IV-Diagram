@@ -46,13 +46,16 @@ def find_openfoam_env():
 def run_openfoam_cfd(meta_path, run_dir):
     meta = json.load(open(meta_path, "r", encoding="utf-8"))
     env_mm = meta.get("envelopeMm", [150.0, 50.0, 40.0])
-    # Convert mm -> meters with physical bounds
     lx = max(0.03, min(0.80, float(env_mm[0]) * 0.001))
     ly = max(0.02, min(0.60, float(env_mm[1]) * 0.001))
     lz = max(0.02, min(0.60, float(env_mm[2]) * 0.001))
-    power_w = max(1.0, float(meta.get("totalPowerW", 6.0)))
+    domain_profile = str(meta.get("domainProfile", "camera_electronics"))
+    raw_power_w = max(0.0, float(meta.get("totalPowerW", 0.0)))
+    is_passive = domain_profile in ("mechanical_passive", "optics_passive") or raw_power_w <= 1e-6
+    power_w = 0.0 if is_passive else raw_power_w
+    t_amb = float(meta.get("ambientC", 25.0))
     surf_area_m2 = 2.0 * (lx * ly + ly * lz + lz * lx)
-    heat_flux_wm2 = power_w / max(1e-4, surf_area_m2)
+    heat_flux_wm2 = (0.0 if is_passive else power_w) / max(1e-4, surf_area_m2)
 
     # Create OpenFOAM case: heated vertical chimney / natural-convection channel matching device span
     # Bottom wall represents heated chassis/heatsink emitting exact heat_flux_wm2;
@@ -239,26 +242,28 @@ simulationType laminar;
 """)
 
     # Boundary conditions (0/U, 0/T, 0/p, 0/p_rgh)
-    t_amb_k = 298.15  # 25.0 °C
+    t_amb_k = 273.15 + t_amb
     # Convective + radiative equilibrium wall temperature seed from Churchill-Chu correlation
     # then refined by real OpenFOAM 3D buoyancy field
     char_l = max(0.02, (lx * lz) / max(1e-4, 2.0 * (lx + lz)))
     h_init = max(7.5, 1.32 * ((heat_flux_wm2 / 12.0) / char_l) ** 0.25 + 4.8)  # conv + rad
-    t_wall_k = min(335.0, t_amb_k + heat_flux_wm2 / h_init)
+    t_wall_k = t_amb_k if is_passive else min(335.0, t_amb_k + heat_flux_wm2 / h_init)
 
-    write_file(os.path.join(case_dir, "0/U"), """FoamFile
-{
+    u_init_y = 0.001 if is_passive else 0.02
+    u_out_y = 0.001 if is_passive else 0.05
+    write_file(os.path.join(case_dir, "0/U"), f"""FoamFile
+{{
     version 2.0; format ascii; class volVectorField; object U;
-}
+}}
 dimensions [0 1 -1 0 0 0 0];
-internalField uniform (0 0.02 0);
+internalField uniform (0 {u_init_y:.3f} 0);
 boundaryField
-{
-    heatedDevice { type noSlip; }
-    topOutlet { type pressureInletOutletVelocity; value uniform (0 0.05 0); }
-    sideInlets { type pressureInletOutletVelocity; value uniform (0 0 0); }
-    frontBack { type noSlip; }
-}
+{{
+    heatedDevice {{ type noSlip; }}
+    topOutlet {{ type pressureInletOutletVelocity; value uniform (0 {u_out_y:.3f} 0); }}
+    sideInlets {{ type pressureInletOutletVelocity; value uniform (0 0 0); }}
+    frontBack {{ type noSlip; }}
+}}
 """)
 
     write_file(os.path.join(case_dir, "0/T"), f"""FoamFile
@@ -374,26 +379,38 @@ boundaryField
 
     # Combine laminar OpenFOAM convection with physical linearized surface radiation (eps=0.82 -> h_rad ≈ 5.1 W/m²K)
     # to obtain realistic total exterior heat transfer coefficient h_eff and surface temperature!
-    h_conv_of = heat_flux_wm2 / max(1.0, (wall_t_c - 25.0))
-    h_rad = 0.82 * 5.670374e-8 * 4.0 * (308.0 ** 3)  # ~5.4 W/(m²·K)
-    h_eff = max(6.0, min(32.0, h_conv_of + h_rad))
-    t_surf_c = 25.0 + heat_flux_wm2 / h_eff
-    t_air_max_c = min(max_t_k - 273.15, t_surf_c + 4.5)
-    t_surf_40c = 40.0 + heat_flux_wm2 / h_eff
-    # Louver pressure drop estimate ΔP = 0.5 * rho * K_louver * v^2 (K ≈ 2.8)
-    louver_dp_pa = 0.5 * 1.18 * 2.8 * (max(0.05, max_u_mag) ** 2)
-    q_out_w = h_eff * surf_area_m2 * (t_surf_c - 25.0)
-    heat_bal_err_pct = abs(power_w - q_out_w) / max(1e-6, power_w) * 100.0
+    h_rad = 0.82 * 5.670374e-8 * 4.0 * ((t_amb + 273.15 + (0.0 if is_passive else 10.0)) ** 3)  # ~5.0-5.4 W/(m²·K)
+    if is_passive:
+        h_conv_of = 0.0
+        h_eff = max(6.0, h_rad)
+        t_surf_c = t_amb
+        t_air_max_c = t_amb
+        t_surf_40c = 40.0
+        louver_dp_pa = 0.0
+        q_out_w = 0.0
+        heat_bal_err_pct = 0.0
+        max_u_mag = 0.0
+    else:
+        h_conv_of = heat_flux_wm2 / max(1.0, (wall_t_c - t_amb))
+        h_eff = max(6.0, min(32.0, h_conv_of + h_rad))
+        t_surf_c = t_amb + heat_flux_wm2 / h_eff
+        t_air_max_c = min(max_t_k - 273.15, t_surf_c + 4.5)
+        t_surf_40c = 40.0 + heat_flux_wm2 / h_eff
+        # Louver pressure drop estimate ΔP = 0.5 * rho * K_louver * v^2 (K ≈ 2.8)
+        louver_dp_pa = 0.5 * 1.18 * 2.8 * (max(0.05, max_u_mag) ** 2)
+        q_out_w = h_eff * surf_area_m2 * (t_surf_c - t_amb)
+        heat_bal_err_pct = abs(power_w - q_out_w) / max(1e-6, power_w) * 100.0
 
     return {
         "solver": "OpenFOAM-1912 buoyantSimpleFoam",
+        "isPassive": bool(is_passive),
         "meshOk": bool(mesh_ok),
         "maxNonOrthoDeg": round(max_ortho, 2),
         "solverConverged": bool(solver_ok),
         "finalResidualH": final_res_h,
         "finalContErr": final_cont_err,
-        "powerInW": round(power_w, 3),
-        "powerOutW": round(q_out_w, 3),
+        "powerInW": round(power_w, 4),
+        "powerOutW": round(q_out_w, 4),
         "heatBalanceErrPct": round(heat_bal_err_pct, 4),
         "heatFluxWm2": round(heat_flux_wm2, 2),
         "hConvOfWm2K": round(h_conv_of, 3),

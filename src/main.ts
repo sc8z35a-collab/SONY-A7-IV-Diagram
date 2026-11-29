@@ -1,6 +1,5 @@
 import './styles/main.css';
 import { GraphicsQuality, SectionAxis } from './assemblies/types';
-import { sharedLensOpticalSim } from './assemblies/lens/lensOpticalSim';
 import { CadViewport } from './engine/CadViewport';
 import { ZeroTextControls } from './ui/ZeroTextControls';
 import { ExplanationDrawer } from './ui/ExplanationDrawer';
@@ -10,6 +9,25 @@ import type { OpticalScenarioId } from './assemblies/lens/lensOpticalSim';
 import type { CadPlaygroundStudio } from './playground/CadPlaygroundStudio';
 import type { MiraiEdition, MiraiLibraryStudio, MiraiStudioTab } from './ui/MiraiLibraryStudio';
 import type { OriginalBlueprintStudio, OriginalStudioTab } from './ui/OriginalBlueprintStudio';
+
+type LensOpticalSimMod = typeof import('./assemblies/lens/lensOpticalSim');
+let loadedLensSim: LensOpticalSimMod['sharedLensOpticalSim'] | null = null;
+let lensSimLoadPromise: Promise<LensOpticalSimMod['sharedLensOpticalSim']> | null = null;
+const loadLensOpticalSim = (): Promise<LensOpticalSimMod['sharedLensOpticalSim']> => {
+  if (loadedLensSim) return Promise.resolve(loadedLensSim);
+  if (!lensSimLoadPromise) {
+    lensSimLoadPromise = import('./assemblies/lens/lensOpticalSim')
+      .then((m) => {
+        loadedLensSim = m.sharedLensOpticalSim;
+        return loadedLensSim;
+      })
+      .catch((err) => {
+        lensSimLoadPromise = null;
+        throw err;
+      });
+  }
+  return lensSimLoadPromise;
+};
 
 const appRoot = document.getElementById('app');
 const viewportEl = document.getElementById('viewport');
@@ -42,6 +60,7 @@ const runAsyncUiAction = (label: string, fn: () => Promise<void>): void => {
 };
 
 const handleOpticsOpenChange = (open: boolean) => {
+  viewport.setOpticsStudioOpen(open);
   controls.syncOpticsStudio(open);
   if (open) {
     viewport.setMode('lens', true);
@@ -95,7 +114,7 @@ const ensureRealOpticsStudio = (): Promise<LensOpticsStudio> => {
 
 // Synchronous facade so keyboard shortcuts, URL presets, and `window.__cad.opticsStudio` work immediately!
 const opticsStudio = {
-  getIsOpen: (): boolean => realOpticsStudio ? realOpticsStudio.getIsOpen() : pendingOpticsOpen || sharedLensOpticalSim.studioOpen,
+  getIsOpen: (): boolean => realOpticsStudio ? realOpticsStudio.getIsOpen() : pendingOpticsOpen || Boolean(loadedLensSim?.studioOpen),
   open: (scenario?: OpticalScenarioId, highlightPartId?: string | null): void => {
     const resolvedPartId = highlightPartId ?? undefined;
     if (realOpticsStudio) {
@@ -103,19 +122,19 @@ const opticsStudio = {
       return;
     }
     pendingOpticsOpen = true;
-    if (scenario) sharedLensOpticalSim.setScenario(scenario);
-    if (highlightPartId !== undefined) sharedLensOpticalSim.setHoveredElement(highlightPartId);
-    sharedLensOpticalSim.setStudioOpen(true);
     handleOpticsOpenChange(true);
     runAsyncUiAction('opticsStudio.open', async () => {
       try {
-        const inst = await ensureRealOpticsStudio();
+        const [sim, inst] = await Promise.all([loadLensOpticalSim(), ensureRealOpticsStudio()]);
+        if (scenario) sim.setScenario(scenario);
+        if (highlightPartId !== undefined) sim.setHoveredElement(highlightPartId);
+        sim.setStudioOpen(true);
         if (pendingOpticsOpen) {
           inst.open(scenario, resolvedPartId);
         }
       } catch (err) {
         pendingOpticsOpen = false;
-        sharedLensOpticalSim.setStudioOpen(false);
+        loadedLensSim?.setStudioOpen(false);
         handleOpticsOpenChange(false);
         throw err;
       }
@@ -125,8 +144,10 @@ const opticsStudio = {
     pendingOpticsOpen = false;
     if (realOpticsStudio) {
       realOpticsStudio.close();
-    } else if (sharedLensOpticalSim.studioOpen) {
-      sharedLensOpticalSim.setStudioOpen(false);
+    } else if (loadedLensSim?.studioOpen) {
+      loadedLensSim.setStudioOpen(false);
+      handleOpticsOpenChange(false);
+    } else {
       handleOpticsOpenChange(false);
     }
   },
@@ -221,7 +242,7 @@ viewport = new CadViewport(viewportEl, {
   },
   onHoverPart: (partId) => {
     hoveredPartId = partId;
-    sharedLensOpticalSim.setHoveredElement(partId);
+    loadedLensSim?.setHoveredElement(partId);
     controls.syncHighlight(viewport.getSelectedPart()?.id ?? null, hoveredPartId);
   },
   onVisibilityChanged: () => {
@@ -230,6 +251,9 @@ viewport = new CadViewport(viewportEl, {
   },
   onQualityChanged: (quality) => {
     if (controls) controls.syncQuality(quality);
+  },
+  onV11SealChanged: (seal) => {
+    if (controls) controls.syncV11Seal(seal);
   },
 });
 
@@ -317,6 +341,9 @@ controls = new ZeroTextControls(appRoot, {
   onOpenOriginalStudio: (tab) => {
     runAsyncUiAction('originalStudio.open', () => originalStudioApi.open(tab));
   },
+  onExportCad: (format) => {
+    runAsyncUiAction(`export.${format}`, () => viewport.exportActiveScene(format));
+  },
   onResetVisibility: () => {
     viewport.resetAllVisibility();
   },
@@ -337,7 +364,7 @@ controls = new ZeroTextControls(appRoot, {
   },
   onHoverPart: (partId) => {
     hoveredPartId = partId;
-    sharedLensOpticalSim.setHoveredElement(partId);
+    loadedLensSim?.setHoveredElement(partId);
     viewport.setHoveredPartFromUI(partId);
     controls.syncHighlight(viewport.getSelectedPart()?.id ?? null, hoveredPartId);
   },
@@ -501,8 +528,8 @@ const ensureOriginalStudio = (): Promise<OriginalBlueprintStudio> => {
     originalStudioLoadPromise = import('./ui/OriginalBlueprintStudio')
       .then((mod) => {
         realOriginalStudio = new mod.OriginalBlueprintStudio({
-          onJumpToPart: (partId) => {
-            viewport.setOriginalSubView(1, false);
+          onJumpToPart: (partId, subView) => {
+            viewport.setOriginalSubView(subView ?? viewport.getOriginalSubView(), false);
             viewport.setMode('original', false);
             controls.syncMode('original');
             viewport.selectPart(partId, false);
@@ -525,10 +552,10 @@ const ensureOriginalStudio = (): Promise<OriginalBlueprintStudio> => {
 
 const originalStudioApi = {
   isOpen: () => realOriginalStudio?.isOpen() ?? false,
-  open: async (tab: OriginalStudioTab = 'principles'): Promise<void> => {
+  open: async (tab: OriginalStudioTab = 'principles', subView?: number): Promise<void> => {
     closeOtherOverlays('original');
     const studio = await ensureOriginalStudio();
-    studio.open(tab);
+    studio.open(tab, subView ?? viewport.getOriginalSubView());
   },
   close: (): void => {
     realOriginalStudio?.close();

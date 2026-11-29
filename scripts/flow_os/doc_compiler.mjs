@@ -35,6 +35,7 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
   const books = ctx.cfg.books || {};
   const envRel = books.envManual || 'AGENTS.md';
   const domRel = books.domainManual || 'README.md';
+  const maxEnvBytes = Number(books.maxEnvBytes || 0);
   const maxEnvTok = Number(books.maxEnvTokens || 16000);
   const maxDomTok = Number(books.maxDomainTokens || 39000);
   const maxTotalTok = Number(books.maxTotalTokens || 55000);
@@ -74,6 +75,9 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
   const violations = [];
   if (missingBooks.length > 0) violations.push(`MISSING_BOOKS:${missingBooks.join(',')}`);
   if (extraManuals.length > 0) violations.push(`EXTRA_MANUALS(${extraManuals.length}):${extraManuals.join(',')}`);
+  if (maxEnvBytes > 0 && stats[envRel].bytes > maxEnvBytes) {
+    violations.push(`ENV_BYTES_OVER:${stats[envRel].bytes}>${maxEnvBytes}`);
+  }
   if (stats[envRel].tokens > maxEnvTok) violations.push(`ENV_TOK_OVER:${stats[envRel].tokens}>${maxEnvTok}`);
   if (stats[domRel].tokens > maxDomTok) violations.push(`DOM_TOK_OVER:${stats[domRel].tokens}>${maxDomTok}`);
   if (totalTokens > maxTotalTok) violations.push(`TOTAL_TOK_OVER:${totalTokens}>${maxTotalTok}`);
@@ -99,6 +103,7 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
     stats,
     totalTokens,
     maxTotalTokens: maxTotalTok,
+    maxEnvBytes,
     totalBytes: stats[envRel].bytes + stats[domRel].bytes,
     violations,
   };
@@ -112,6 +117,7 @@ export function auditTwoBooksFast(ctx) {
   const books = ctx.cfg.books || {};
   const envRel = books.envManual || 'AGENTS.md';
   const domRel = books.domainManual || 'README.md';
+  const maxEnvBytes = Number(books.maxEnvBytes || 0);
   const maxEnvTok = Number(books.maxEnvTokens || 16000);
   const maxDomTok = Number(books.maxDomainTokens || 39000);
   const maxTotalTok = Number(books.maxTotalTokens || 55000);
@@ -128,10 +134,13 @@ export function auditTwoBooksFast(ctx) {
   if (!domExists) violations.push(`MISSING:${domRel}`);
 
   let envTok = 0;
+  let envBytes = 0;
   let domTok = 0;
   if (envExists) {
     const raw = fs.readFileSync(envAbs, 'utf8');
+    envBytes = Buffer.byteLength(raw, 'utf8');
     envTok = estimateTokens(raw);
+    if (maxEnvBytes > 0 && envBytes > maxEnvBytes) violations.push(`ENV_BYTES_OVER:${envBytes}>${maxEnvBytes}`);
     if (envTok > maxEnvTok) violations.push(`ENV_TOK_OVER:${envTok}>${maxEnvTok}`);
     for (const tok of requiredTokens) {
       if (!raw.includes(tok)) violations.push(`ENV_MISSING:${tok}`);
@@ -141,7 +150,7 @@ export function auditTwoBooksFast(ctx) {
     const raw = fs.readFileSync(domAbs, 'utf8');
     domTok = estimateTokens(raw);
     if (domTok > maxDomTok) violations.push(`DOM_TOK_OVER:${domTok}>${maxDomTok}`);
-    if (raw.includes('pending `npm run flow -- status --refresh-health`')) {
+    if (raw.includes('pending `npm run flow -- status --refresh-health`') || raw.includes('pending `node scripts/flow_os/flow.mjs status --refresh-health`')) {
       violations.push('DOC_DRIFT:UNIT_HEALTH_SUMMARY');
     }
   }
@@ -151,6 +160,7 @@ export function auditTwoBooksFast(ctx) {
   return {
     ok: violations.length === 0,
     bookCount,
+    envBytes,
     envTok,
     domTok,
     totalTokens,

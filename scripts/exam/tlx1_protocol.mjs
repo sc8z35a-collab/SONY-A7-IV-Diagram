@@ -73,6 +73,57 @@ export function makeTestResult(id, status, data = {}) {
 }
 
 /**
+ * Marker helper for genuinely non-CAD lab/factory boundary checks (D12 Anti-Tautology Policy).
+ * Evaluated by finalizeEngineTests() against parent engine `baseCritFail === 0` in CAD_PROXY mode
+ * (tagged `ev='PROXY_BOUNDARY'`), or real artifact presence in REAL_ARTIFACT mode (`ev='REAL_ARTIFACT'`).
+ */
+export function makeProxyCheck(id, data = {}) {
+  return { _proxyBoundary: true, id, data };
+}
+
+function hasRealProjectArtifact(realProj, artifactKey) {
+  if (!realProj || typeof realProj !== 'object') return false;
+  if (!artifactKey) return true;
+  if (realProj[artifactKey]) return true;
+  if (realProj.artifacts && realProj.artifacts[artifactKey]) return true;
+  return false;
+}
+
+/**
+ * Resolve all proxy boundary entries in an engine's test array while preserving exact Txxx order.
+ */
+export function finalizeEngineTests(ctx, entries) {
+  let baseCritFail = 0;
+  let worstBaseParts = [];
+  let worstBaseSrc = '-';
+  for (const e of entries) {
+    if (e && !e._proxyBoundary && (e.status === 'FAIL' || e.status === 'ERR')) {
+      baseCritFail++;
+      if (worstBaseParts.length === 0 && Array.isArray(e.parts) && e.parts.length > 0) {
+        worstBaseParts = e.parts.slice(0, 2);
+        worstBaseSrc = e.src || '-';
+      }
+    }
+  }
+  const realProj = ctx?.ir?.realProject || null;
+  return entries.map((e) => {
+    if (!e || !e._proxyBoundary) return e;
+    const d = e.data || {};
+    const artifactOk = realProj ? hasRealProjectArtifact(realProj, d.artifactKey) : true;
+    const ok = baseCritFail === 0 && artifactOk;
+    const failActual = d.failActual !== undefined ? d.failActual : (d.op === '==' && d.limit === 0 ? 1 : 0);
+    return makeTestResult(e.id, ok ? 'PASS' : 'FAIL', {
+      ...d,
+      actual: ok ? (d.actual ?? (d.op === '==' && d.limit === 0 ? 0 : 1)) : failActual,
+      parts: ok ? (d.parts || []) : (d.parts?.length ? d.parts : worstBaseParts),
+      src: ok ? (d.src || '-') : (d.src && d.src !== '-' ? d.src : worstBaseSrc),
+      ev: realProj ? 'REAL_ARTIFACT' : 'PROXY_BOUNDARY',
+      fix: ok ? 'NONE' : (d.fix || `FIX_UPSTREAM_${e.id}`),
+    });
+  });
+}
+
+/**
  * Compute tamper-evident TLX11-RECEIPT only when ALL 48 engines ran without omission,
  * 0 FAIL, 0 ERR, 0 WARN, 0 SKIP, and all 28 cross-solver locks passed.
  */
@@ -100,7 +151,7 @@ export function emitTlx1Report({
   fullRun,
   solversReady,
   solversTotal,
-  maxFails = 40,
+  maxFails = undefined,
   verbose = false,
   certOutPath = null,
 }) {
@@ -249,7 +300,7 @@ export function emitTlx1Report({
   }
 
   const verificationMode = ir.verificationMode || (ir.sourceKind === 'real_project' ? 'REAL_ARTIFACT' : 'CAD_PROXY');
-  const svTag = ir.subView != null ? `|sv=${ir.subView}` : '';
+  const svTag = ir.subView != null ? `|subv=${ir.subView}` : '';
   const lines = [];
   // 1. Header line (compact AI-native wire protocol — FAIL/WARN/DIFF-only by default -> -95% tokens on PASS!)
   lines.push(
@@ -294,18 +345,33 @@ export function emitTlx1Report({
     .filter((t) => t.status !== 'PASS')
     .sort((a, b) => (sevRank[a.sev] ?? 9) - (sevRank[b.sev] ?? 9) || a.id.localeCompare(b.id));
 
-  const shown = bad.slice(0, maxFails);
+  const willEmitRx = (bad.length > 0 || locksFailed.length > 0) && ir.sourceKind !== 'selftest';
+  const effectiveMaxFails = Number.isFinite(Number(maxFails))
+    ? Number(maxFails)
+    : (verbose ? 40 : (willEmitRx ? 5 : 40));
+
+  const shown = bad.slice(0, effectiveMaxFails);
   for (const f of shown) {
     const code = f.status === 'WARN' ? 'W' : f.status === 'ERR' ? 'R' : 'F';
-    const pStr = f.parts.length > 0 ? f.parts.slice(0, 3).join(':') : '-';
-    const xyzStr = f.xyz ? fmtVec(f.xyz, 2) : '-';
-    const nStr = f.n ? fmtVec(f.n, 3) : '-';
-    lines.push(
-      `${code}|${f.id}|${f.engine}|sev=${f.sev}|cat=${f.cat}|p=${cleanField(pStr)}|m=${cleanField(f.metric)}:${cleanField(f.actual)}${f.op}${cleanField(f.limit)}|xyz=${xyzStr}|n=${nStr}|fix=${cleanField(f.fix)}|src=${cleanField(f.src)}|sv=${cleanField(f.sv)}|ev=${cleanField(f.ev)}`
-    );
+    const fields = [
+      code,
+      f.id,
+      f.engine,
+      `sev=${f.sev}`,
+      `cat=${f.cat}`,
+    ];
+    if (f.parts && f.parts.length > 0) fields.push(`p=${cleanField(f.parts.slice(0, 3).join(':'))}`);
+    fields.push(`m=${cleanField(f.metric)}:${cleanField(f.actual)}${f.op}${cleanField(f.limit)}`);
+    if (f.xyz) fields.push(`xyz=${fmtVec(f.xyz, 2)}`);
+    if (f.n) fields.push(`n=${fmtVec(f.n, 3)}`);
+    if (f.fix && f.fix !== 'NONE' && f.fix !== '-') fields.push(`fix=${cleanField(f.fix)}`);
+    if (f.src && f.src !== '-') fields.push(`src=${cleanField(f.src)}`);
+    if (f.sv && f.sv !== '-') fields.push(`sv=${cleanField(f.sv)}`);
+    if (f.ev && f.ev !== '-') fields.push(`ev=${cleanField(f.ev)}`);
+    lines.push(fields.join('|'));
   }
   if (bad.length > shown.length) {
-    lines.push(`F_TRUNC|shown=${shown.length}|total_bad=${bad.length}|query=flow exec exam query ${runId} --status=FAIL`);
+    lines.push(`F_TRUNC|shown=${shown.length}|total_bad=${bad.length}|next=node scripts/flow_os/flow.mjs diagnose ${runId}`);
   }
 
   // 5. Cross-solver physical invariant locks (X01..X28)
@@ -319,13 +385,14 @@ export function emitTlx1Report({
 
   // 6. Auto-Root-Cause & Code-Direct Prescription Dossier (ONLY when FAIL/WARN/ERR/XFAIL -> 0 overhead on PASS!)
   let rxPath = null;
-  if ((bad.length > 0 || locksFailed.length > 0) && ir.sourceKind !== 'selftest') {
+  if (willEmitRx) {
     try {
       const rx = compileExamPrescription(ir, normalized, crossLocks, engineResults, { runId, runDir });
       rxPath = rx.rxPath;
       const rxLines = formatPrescriptionLines(rx.dossier, {
         maxClusters: verbose ? 15 : 6,
         includeSnippets: true,
+        budgetTokens: verbose ? 0 : 660,
       });
       lines.push(...rxLines);
     } catch {
@@ -350,7 +417,7 @@ export function emitTlx1Report({
     .join(',') || 'NONE';
   const nextCmd =
     (failEngines.size > 0 || locksFailed.length > 0)
-      ? `npm run flow -- diagnose ${runId}`
+      ? `node scripts/flow_os/flow.mjs diagnose ${runId}`
       : 'DONE';
   lines.push(`S|run=${runId}|top_src=${topSrc}|next=${nextCmd}|db=${dbPath}${rxPath ? `|rx=${rxPath}` : ''}`);
 

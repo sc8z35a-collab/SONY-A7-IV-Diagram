@@ -22,6 +22,12 @@ import { verifyAuditLedger } from './audit_ledger.mjs';
 import { computeKernelSeal, computeTreeFingerprint } from './receipt_chain.mjs';
 import { scrubEnv } from './solver_sandbox.mjs';
 import { verifyEd25519Attestation } from './crypto_attestation.mjs';
+import {
+  unitToDataRel,
+  unitToPoseRel,
+  unitToPrimaryAsmDirName,
+  unitToUnitRel,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const BINARY_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.pdf', '.zip', '.gz',
@@ -677,10 +683,10 @@ export function runSec10ParallelScope(ctx, dirtyFiles, { role = 'integrator', al
       findings.push({ layer: 'SEC-10', rule: 'WORKER_PROTECTED_PATH', file: rel, line: 1, msg: `Matches protected glob ${matched}` });
     }
     if (allowedUnit) {
-      const unitHint = allowedUnit === 'mishoe' ? 'mishoe' : allowedUnit === 'sensor_fab' ? 'sensorFab' : allowedUnit === 'mirai_2028' ? 'mirai2028' : allowedUnit;
-      const unitFile = allowedUnit === 'mishoe' ? 'src/units/mi_shoe.ts' : `src/units/${allowedUnit}.ts`;
-      const dataFile = allowedUnit === 'mishoe' ? 'src/data/mi_shoe.json' : `src/data/${allowedUnit}.json`;
-      const poseFile = `src/units/${allowedUnit}.pose.tsv`;
+      const unitHint = unitToPrimaryAsmDirName(allowedUnit);
+      const unitFile = unitToUnitRel(allowedUnit);
+      const dataFile = unitToDataRel(allowedUnit);
+      const poseFile = unitToPoseRel(allowedUnit);
       const allowed =
         rel === unitFile ||
         rel === dataFile ||

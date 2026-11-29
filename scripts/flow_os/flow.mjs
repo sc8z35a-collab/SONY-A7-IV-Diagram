@@ -100,7 +100,7 @@ import { detectSandboxCapabilities, runSandboxSelftest } from './solver_sandbox.
 import { signWithExternalEd25519 } from './crypto_attestation.mjs';
 import { inspectAttestationPolicy, runSigstoreSelftest, verifyKeylessAttestation } from './sigstore_attestation.mjs';
 import { runParallelChecks } from './parallel_runner.mjs';
-import { clearTestCache, readTestCache } from './test_cache.mjs';
+import { clearTestCache, readTestCache, validateSubsystemInputPaths } from './test_cache.mjs';
 import { formatCliHelpLines, runFlowHelp, runHelpSelftest } from './flow_help.mjs';
 import { createPhaseScaffold, inspectPhase, runForgeSelftest } from './phase_forge.mjs';
 import { loadAndFormatDiagnosis, runDiagnoseSelftest } from '../exam/exam_prescription.mjs';
@@ -432,6 +432,8 @@ async function main() {
           name: r.name,
           status: r.ok ? (r.cached ? 'CACHE_HIT' : 'PASS') : `FAIL(${r.exit ?? 1})`,
           ms: r.ms,
+          ...(!r.ok && r.summary ? { err: r.summary } : {}),
+          ...(!r.ok && r.spillLog ? { log: r.spillLog } : {}),
         })
       ),
     ];
@@ -439,7 +441,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // SECURITY: 13-Layer Fortress Audit, 46-Attack Red-Team, Sandbox & Recovery
+  // SECURITY: 13-Layer Fortress Audit, 50-Attack Red-Team, Sandbox & Recovery
   // -------------------------------------------------------------------------
   if (cmd === 'security') {
     const sub = pos[0] || 'audit';
@@ -588,7 +590,7 @@ async function main() {
         formatFlowHeader({ cmd: 'doc:section', status: sec.ok ? 'OK' : 'ERR', file: sec.file, span: sec.start ? `${sec.start}-${sec.end}` : 'toc' }),
         sec.text,
       ];
-      return finalizeOutput({ ctx, agent, cmd: 'doc', args: rawArgv, lines, exitCode: sec.ok ? EXIT_OK : EXIT_ERROR, flags, legacyTokens: 4500 });
+      return finalizeOutput({ ctx, agent, cmd: 'doc', args: rawArgv, lines, exitCode: sec.ok ? EXIT_OK : EXIT_ERROR, budgetKey: 'docSection', flags, legacyTokens: 4500 });
     }
     const res = await auditTwoBooks(ctx, { strict: Boolean(flags.strict) });
     const lines = [
@@ -731,10 +733,10 @@ async function main() {
       ...(adapterStatus.lines || []),
     ];
     if (refreshHealth && !doc.ok) {
-      lines.push('SYNC_HINT|run=npm run flow -- doc sync');
+      lines.push('SYNC_HINT|run=node scripts/flow_os/flow.mjs doc sync');
     }
     lines.push(
-      `NEXT|NO_INFRA_DIVE(${elapsedMs}ms): NEVER read scripts/flow_os/* or scripts/exam/*. Use README.md + flow wake/exam query.`
+      `NEXT|NO_INFRA_DIVE(${elapsedMs}ms): NEVER read scripts/flow_os/* or scripts/exam/*. Use README.md + flow help next / flow diagnose / flow forge inspect.`
     );
 
     return finalizeOutput({
@@ -826,8 +828,22 @@ async function main() {
       process.stdout.write('FLOW1|cmd=inspect|status=ERR|msg=specify unit, partId, symbol, or query\n');
       process.exit(EXIT_ERROR);
     }
+    const effectiveBudget = flags.budget !== undefined
+      ? Number(flags.budget)
+      : (flags.raw ? 0 : (ctx.cfg.budgets?.inspect ?? 300));
     const res = adapter?.onInspect
-      ? await adapter.onInspect({ target, defect: Boolean(flags.defect), unit: flags.unit, subView, runId: flags.run, slice: Boolean(flags.slice), agent })
+      ? await adapter.onInspect({
+          target,
+          defect: Boolean(flags.defect),
+          unit: flags.unit,
+          subView,
+          runId: flags.run,
+          slice: Boolean(flags.slice),
+          budget: effectiveBudget,
+          raw: Boolean(flags.raw),
+          prose: Boolean(flags.prose),
+          agent,
+        })
       : { exitCode: EXIT_OK, lines: [`INSPECT|target=${target}|adapter=none`], legacyTokens: 3000 };
     return finalizeOutput({ ctx, agent, cmd: 'inspect', args: rawArgv, lines: res.lines, exitCode: res.exitCode, flags, legacyTokens: res.legacyTokens || 8000 });
   }
@@ -844,7 +860,8 @@ async function main() {
     const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const res = await adapter.onHeal({
       selftest: sub === 'selftest',
-      bake: Boolean(flags.bake),
+      bake: Boolean(flags.bake) || Boolean(flags['bake-only']),
+      bakeOnly: Boolean(flags['bake-only']),
       unit: flags.unit || (sub && sub !== 'selftest' ? sub : 'welcome'),
       subView,
       apply: Boolean(flags.apply),
@@ -862,8 +879,37 @@ async function main() {
       lines: res.lines,
       exitCode: res.exitCode,
       flags,
-      legacyTokens: res.legacyTokens || 250000,
+      legacyTokens: res.legacyTokens || 18000,
       healStats: res.healStats,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // EXPORT: Pure Node.js SEC-05-confined binary STL / GLB / STEP CAD Exporter
+  // -------------------------------------------------------------------------
+  if (cmd === 'export') {
+    if (!adapter?.onExport) {
+      process.stdout.write('FLOW1|cmd=export|status=ERR|msg=no domain export adapter configured\n');
+      process.exit(EXIT_ERROR);
+    }
+    const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
+    const res = await adapter.onExport({
+      unit: flags.unit || pos[0] || 'welcome',
+      subView,
+      quality: flags.quality || 'ultra',
+      format: flags.format || 'stl',
+      out: flags.out || '',
+      agent,
+    });
+    return finalizeOutput({
+      ctx,
+      agent,
+      cmd: 'export',
+      args: rawArgv,
+      lines: res.lines,
+      exitCode: res.exitCode,
+      flags,
+      legacyTokens: res.legacyTokens || 4000,
     });
   }
 
@@ -897,7 +943,8 @@ async function main() {
         meta: res.meta || {},
       });
     }
-    return finalizeOutput({ ctx, agent, cmd: 'ship', args: rawArgv, lines: res.lines, exitCode: res.exitCode, flags, legacyTokens: 18000 });
+    const shipBudgetKey = res.exitCode !== EXIT_OK ? 'shipFail' : 'ship';
+    return finalizeOutput({ ctx, agent, cmd: 'ship', args: rawArgv, lines: res.lines, exitCode: res.exitCode, budgetKey: shipBudgetKey, flags, legacyTokens: 18000 });
   }
 
   // -------------------------------------------------------------------------
@@ -966,7 +1013,7 @@ async function main() {
     const docCheck = await auditTwoBooks(ctx, { strict: true });
     if (!docCheck.ok) {
       const lines = [
-        formatFlowHeader({ cmd: 'finish', status: 'DOC_DRIFT_BLOCKED', violations: docCheck.violations.length, fix: 'npm run flow -- doc sync' }),
+        formatFlowHeader({ cmd: 'finish', status: 'DOC_DRIFT_BLOCKED', violations: docCheck.violations.length, fix: 'node scripts/flow_os/flow.mjs doc sync' }),
         ...docCheck.violations.slice(0, 8).map((v) => `DOC_FAIL|${v}`),
       ];
       return finalizeOutput({ ctx, agent, cmd: 'finish', args: rawArgv, lines, exitCode: EXIT_BLOCKED, flags, legacyTokens: 4000 });
@@ -991,7 +1038,7 @@ async function main() {
           cmd: 'finish',
           status: 'BLOCKED',
           reason: matchedDom ? 'STALE_TLX11_RECEIPT_AFTER_EDIT' : 'MISSING_TLX11_RECEIPT',
-          fix: `npm run flow -- ship --unit=${unit || 'welcome'}${svFlag} --policy=${policy} --full-exam`,
+          fix: `node scripts/flow_os/flow.mjs ship --unit=${unit || 'welcome'}${svFlag} --policy=${policy} --full-exam`,
         }),
       ];
       return finalizeOutput({ ctx, agent, cmd: 'finish', args: rawArgv, lines, exitCode: EXIT_BLOCKED, flags, legacyTokens: 4000 });
@@ -1108,7 +1155,8 @@ async function main() {
       formatFlowHeader({ cmd: `exec:${tool}`, status: r.status === 0 ? 'OK' : `EXIT_${r.status}`, raw_tok: rawTok }),
       combined,
     ];
-    return finalizeOutput({ ctx, agent, cmd: 'exec', args: rawArgv, lines, exitCode: r.status ?? 1, flags, legacyTokens: rawTok });
+    const execBudgetKey = tool === 'exam' ? 'execExam' : 'exec';
+    return finalizeOutput({ ctx, agent, cmd: 'exec', args: rawArgv, lines, exitCode: r.status ?? 1, budgetKey: execBudgetKey, flags, legacyTokens: rawTok });
   }
 
   // -------------------------------------------------------------------------
@@ -1311,6 +1359,7 @@ async function main() {
     const topic = pos[0] || 'next';
     const arg = pos.slice(1).join(' ');
     const res = runFlowHelp(ctx, agent, { topic, arg, flags });
+    const helpBudgetKey = (topic === 'cli' || topic === 'commands') ? 'helpCli' : 'help';
     return finalizeOutput({
       ctx,
       agent,
@@ -1318,7 +1367,7 @@ async function main() {
       args: rawArgv,
       lines: res.lines,
       exitCode: res.exitCode,
-      budgetKey: 'help',
+      budgetKey: helpBudgetKey,
       flags,
       legacyTokens: 4000,
     });
@@ -1337,6 +1386,9 @@ async function main() {
       ];
       return finalizeOutput({ ctx, agent, cmd: 'diagnose', args: rawArgv, lines, exitCode: st.ok ? EXIT_OK : EXIT_BLOCKED, budgetKey: 'diagnose', flags, legacyTokens: 3000 });
     }
+    const diagBudget = flags.budget !== undefined
+      ? Number(flags.budget)
+      : (flags.raw ? 0 : (ctx.cfg.budgets?.diagnose ?? 900));
     const res = loadAndFormatDiagnosis({
       runId: sub && !sub.startsWith('--') ? sub : null,
       unitId: flags.unit || null,
@@ -1345,6 +1397,7 @@ async function main() {
       engine: flags.engine || null,
       part: flags.part || null,
       top: flags.top ? Number(flags.top) : 10,
+      budgetTokens: diagBudget > 0 ? Math.max(200, diagBudget - 35) : 0,
     });
     return finalizeOutput({
       ctx,
@@ -1385,6 +1438,8 @@ async function main() {
         subtitle: flags.subtitle || '',
         unitId: flags.unit || null,
         partsSpec: flags['parts-spec'] || flags.partsSpec || null,
+        profile: flags.profile || null,
+        busV: flags['bus-v'] !== undefined ? Number(flags['bus-v']) : (flags.busV !== undefined ? Number(flags.busV) : null),
         dryRun: Boolean(flags['dry-run']),
       });
       return finalizeOutput({ ctx, agent, cmd: 'forge', args: rawArgv, lines: res.lines, exitCode: res.exitCode, budgetKey: 'forge', flags, legacyTokens: 25000 });
@@ -1397,7 +1452,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // SELFTEST: FLOW OS 1.1 Complete Self-Proof (SEC-12/13 + Permit + Sandbox + OIDC + Swarm + Macro + Help + Diagnose + Forge + 2-Book)
+  // SELFTEST: FLOW OS 1.1 Complete Self-Proof (SEC-12/13 + Permit + Sandbox + OIDC + Swarm + Macro + Help + Diagnose + Forge + Cache + 2-Book)
   // -------------------------------------------------------------------------
   if (cmd === 'selftest') {
     const sec = runSecuritySelftest();
@@ -1409,8 +1464,9 @@ async function main() {
     const hlp = runHelpSelftest(ctx, agent);
     const diag = runDiagnoseSelftest(ctx.repoRoot);
     const frg = await runForgeSelftest(ctx, agent);
+    const cachePaths = validateSubsystemInputPaths(ctx.repoRoot);
     const doc = await auditTwoBooks(ctx, { strict: true });
-    const ok = sec.ok && perm.ok && sbx.ok && oidc.ok && sw.ok && mac.ok && hlp.ok && diag.ok && frg.ok && doc.ok;
+    const ok = sec.ok && perm.ok && sbx.ok && oidc.ok && sw.ok && mac.ok && hlp.ok && diag.ok && frg.ok && cachePaths.ok && doc.ok;
     const lines = [
       formatFlowHeader({
         cmd: 'selftest',
@@ -1424,6 +1480,7 @@ async function main() {
         help: `${hlp.passed}/${hlp.total}`,
         diag: `${diag.passed}/${diag.total}`,
         forge: `${frg.passed}/${frg.total}`,
+        cache_paths: `${cachePaths.checked - cachePaths.missing.length}/${cachePaths.checked}`,
         books: `${doc.bookCount}/2(${doc.totalTokens}tok,${doc.checkedAutoBlocks}auto)`,
       }),
       ...sec.failed.map((f) => `SEC_FAIL|${f.id}|${f.detail}`),
@@ -1435,6 +1492,7 @@ async function main() {
       ...hlp.checks.filter((c) => !c.ok).map((c) => `HELP_FAIL|${c.name}|${c.detail}`),
       ...diag.checks.filter((c) => !c.ok).map((c) => `DIAG_FAIL|${c.name}|${c.detail}`),
       ...frg.checks.filter((c) => !c.ok).map((c) => `FORGE_FAIL|${c.name}|${c.detail}`),
+      ...cachePaths.missing.map((m) => `CACHE_PATH_MISSING|${m}`),
       ...doc.violations.map((v) => `DOC_FAIL|${v}`),
     ];
     return finalizeOutput({ ctx, agent, cmd: 'selftest', args: rawArgv, lines, exitCode: ok ? EXIT_OK : EXIT_BLOCKED, flags, legacyTokens: 8000 });

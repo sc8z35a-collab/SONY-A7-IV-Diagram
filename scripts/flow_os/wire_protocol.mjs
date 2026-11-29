@@ -66,10 +66,14 @@ export function formatRecord(tag, fields) {
   return `${tag}|${pairs.join('|')}`;
 }
 
+const PRIORITY_TIER1_RX = /^(?:FLOW1\||TLX11?\||V11_SEAL\||V11_CERT\||X_SUM\||RX_SUM\||RX_STEP1\||FORGE_SLOT\||FORGE_NEXT\||CHAIN\||S\|)/;
+const PRIORITY_TIER2_RX = /^(?:RX\||RX_CODE(?:_REF)?\||RX_SNIP\||RX_FIX\||RX_MORE\||X\|)/;
+
 /**
- * Enforce hard BPE token budget on stdout text.
- * If text exceeds `budgetTokens`, writes full text to `<agentWs>/spill_<cmd>_<ts>.log`
- * and returns a deterministically truncated payload with exact `flow slice` retrieval instruction.
+ * Enforce hard BPE token budget on stdout text with priority-aware head+tail preservation.
+ * Preserves critical wire headers/prescriptions/tails (`FLOW1|`, `TLX1|`, `V11_SEAL|`, `X_SUM|`,
+ * `RX_*|`, `FORGE_SLOT|`, `CHAIN|`, `S|`) first, spilling verbose middle `P|`/`E|`/`F|` lines
+ * to `<agentWs>/spill_<cmd>_<ts>.log` with exact `flow slice` retrieval pointers.
  */
 export function enforceFlowBudget(text, {
   cmd = 'exec',
@@ -95,19 +99,97 @@ export function enforceFlowBudget(text, {
   try { fs.chmodSync(spillPath, 0o600); } catch {}
 
   const lines = fullText.split('\n');
-  const reserve = 36; // space for spill footer
+  const reserve = 42; // space for spill footer + optional omission marker
   const target = Math.max(60, budgetTokens - reserve);
+  const lineToks = lines.map((l) => estimateTokens(l + '\n'));
 
-  const kept = [];
+  const selected = new Set();
   let accTok = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const lt = estimateTokens(lines[i] + '\n');
-    if (accTok + lt > target && kept.length >= 2) break;
-    kept.push(lines[i]);
+
+  const tryAdd = (idx) => {
+    if (selected.has(idx)) return true;
+    const lt = lineToks[idx];
+    if (accTok + lt > target && selected.size >= 2) return false;
+    selected.add(idx);
     accTok += lt;
+    return true;
+  };
+
+  // Check if output contains structured priority wire records (EXAM / FORGE / FLOW1)
+  const hasPriorityRecords = lines.some((l) => PRIORITY_TIER1_RX.test(l) || PRIORITY_TIER2_RX.test(l));
+
+  if (hasPriorityRecords) {
+    // Pass 1: Always preserve Tier-1 anchors (FLOW1|, TLX1|, V11_SEAL|, X_SUM|, RX_SUM|, RX_STEP1|, FORGE_SLOT|, CHAIN|, S|)
+    if (lines.length > 0) tryAdd(0);
+    for (let i = 0; i < lines.length; i++) {
+      if (PRIORITY_TIER1_RX.test(lines[i])) tryAdd(i);
+    }
+
+    // Pass 2: Preserve Tier-2 records (`X|`, `RX|` cards atomically, `RX_MORE|`)
+    let i = 0;
+    while (i < lines.length) {
+      if (selected.has(i)) { i++; continue; }
+      if (lines[i].startsWith('RX|')) {
+        // Group complete RX card atomically (RX| -> RX_CODE*/RX_SNIP* -> RX_FIX|)
+        const card = [i];
+        let j = i + 1;
+        while (j < lines.length && /^(?:RX_CODE(?:_REF)?\||RX_SNIP\||RX_FIX\|)/.test(lines[j])) {
+          card.push(j);
+          if (lines[j].startsWith('RX_FIX|')) { j++; break; }
+          j++;
+        }
+        const cardTok = card.reduce((s, idx) => s + lineToks[idx], 0);
+        if (accTok + cardTok <= target) {
+          for (const idx of card) {
+            selected.add(idx);
+            accTok += lineToks[idx];
+          }
+        }
+        i = j;
+        continue;
+      }
+      if (PRIORITY_TIER2_RX.test(lines[i])) tryAdd(i);
+      i++;
+    }
+
+    // Pass 3: Fill any remaining budget sequentially from head (skipping middle P|/E|/F| only when full)
+    for (let k = 0; k < lines.length; k++) {
+      if (selected.has(k)) continue;
+      if (accTok + lineToks[k] > target) continue;
+      selected.add(k);
+      accTok += lineToks[k];
+    }
+  } else {
+    // Plain output: preserve head lines sequentially (and final tail line if it fits)
+    for (let k = 0; k < lines.length; k++) {
+      if (!tryAdd(k)) break;
+    }
   }
 
-  const footer = `SPILL|omitted_lines=${Math.max(0, lines.length - kept.length)}|full_tok=${fullTokens}|budget=${budgetTokens}|read=flow slice ${spillPath} ${kept.length + 1}-${Math.min(lines.length, kept.length + 80)}`;
+  const orderedIdx = [...selected].sort((a, b) => a - b);
+  const kept = [];
+  let firstOmitted = -1;
+  let lastOmitted = -1;
+  for (let idx = 0; idx < lines.length; idx++) {
+    if (!selected.has(idx)) {
+      if (firstOmitted < 0) firstOmitted = idx + 1;
+      lastOmitted = idx + 1;
+    }
+  }
+
+  let prev = -1;
+  for (const idx of orderedIdx) {
+    if (prev >= 0 && idx > prev + 1) {
+      kept.push(`... (${idx - prev - 1} lines spilled: L${prev + 2}-${idx}) ...`);
+    }
+    kept.push(lines[idx]);
+    prev = idx;
+  }
+
+  const omittedCount = Math.max(0, lines.length - orderedIdx.length);
+  const readStart = firstOmitted > 0 ? firstOmitted : Math.min(lines.length, orderedIdx.length + 1);
+  const readEnd = Math.min(lines.length, Math.max(readStart, Math.min(lastOmitted > 0 ? lastOmitted : lines.length, readStart + 79)));
+  const footer = `SPILL|omitted_lines=${omittedCount}|full_tok=${fullTokens}|budget=${budgetTokens}|read=flow slice ${spillPath} ${readStart}-${readEnd}`;
   const finalText = [...kept, footer].join('\n');
   return {
     text: finalText,
@@ -125,7 +207,7 @@ export function purgeAgentSpillLogs(agentWs) {
   if (!agentWs || !fs.existsSync(agentWs)) return 0;
   let removed = 0;
   for (const fn of fs.readdirSync(agentWs)) {
-    if (fn.startsWith('spill_') || fn.startsWith('dag_')) {
+    if (fn.startsWith('spill_') || fn.startsWith('dag_') || fn.startsWith('dx_')) {
       try { fs.unlinkSync(path.join(agentWs, fn)); removed++; } catch {}
     }
   }

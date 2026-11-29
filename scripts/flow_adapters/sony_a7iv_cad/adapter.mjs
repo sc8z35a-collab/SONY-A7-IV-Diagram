@@ -255,7 +255,7 @@ export function createAdapter(ctx) {
     /**
      * `flow inspect`: auto-routes to defect capsule, pose.tsv row, dx read, or semantic find
      */
-    async onInspect({ target, defect, unit, subView = null, runId, agent }) {
+    async onInspect({ target, defect, unit, subView = null, runId, budget = null, raw = false, prose = false, agent }) {
       // Defect capsule route (Phase 1 module if available)
       if (defect) {
         const capModPath = path.join(root, 'scripts/flow_adapters/sony_a7iv_cad/defect_capsule.mjs');
@@ -269,13 +269,14 @@ export function createAdapter(ctx) {
       const units = listUnits();
       const matchedUnit = units.find((u) => u.unitId === target);
       if (matchedUnit) {
-        const r = runNode('scripts/dx.mjs', ['brief', `--unit=${target}`, '--budget=240'], agent, 30_000);
+        // Outer flow.mjs enforces token budget; disable inner dx double-firewall (--budget=0)
+        const r = runNode('scripts/dx.mjs', ['brief', `--unit=${target}`, '--budget=0'], agent, 30_000);
         const poseCnt = countPoseOverrides(root, target);
         return {
           exitCode: r.status ?? 0,
           lines: [
             formatFlowHeader({ cmd: 'inspect:unit', unit: target, parts: matchedUnit.partCount, pose_overrides: poseCnt }),
-            ...(r.stdout || '').trim().split('\n'),
+            ...(r.stdout || '').trim().split('\n').filter(Boolean),
           ],
           legacyTokens: 12000,
         };
@@ -283,30 +284,54 @@ export function createAdapter(ctx) {
 
       // Check if target is a symbol `file#Symbol`
       if (target.includes('#')) {
-        const r = runNode('scripts/dx.mjs', ['read', target, '--budget=260'], agent, 30_000);
+        const dxArgs = ['read', target, '--budget=0'];
+        if (raw) dxArgs.push('--raw');
+        const r = runNode('scripts/dx.mjs', dxArgs, agent, 30_000);
         return {
           exitCode: r.status ?? 0,
-          lines: [formatFlowHeader({ cmd: 'inspect:symbol', target }), ...(r.stdout || '').trim().split('\n')],
+          lines: [formatFlowHeader({ cmd: 'inspect:symbol', target }), ...(r.stdout || '').trim().split('\n').filter(Boolean)],
           legacyTokens: 9000,
         };
       }
 
-      // Check if target looks like a partId (exists in ALL_NAMES or spatial TSV)
-      const allNamesPath = path.join(root, 'catalog/ALL_NAMES.txt');
-      if (fs.existsSync(allNamesPath) && fs.readFileSync(allNamesPath, 'utf8').includes(target)) {
-        const r = runNode('scripts/dx.mjs', ['read', `--part=${target}`, '--budget=240'], agent, 30_000);
+      // T11: Exact part_id membership check against catalog/code/DEFECT_MAP.tsv col 1
+      // (with clean fallback to catalog/spatial/*.tsv if atlas is not yet built)
+      const isKnownPartId = (candidate) => {
+        if (!candidate || /\s/.test(candidate)) return false;
+        const defectMapPath = path.join(root, 'catalog/code/DEFECT_MAP.tsv');
+        if (fs.existsSync(defectMapPath)) {
+          const rawMap = fs.readFileSync(defectMapPath, 'utf8');
+          if (rawMap.includes(`\n${candidate}\t`)) return true;
+        } else {
+          const spatialDir = path.join(root, 'catalog/spatial');
+          if (fs.existsSync(spatialDir)) {
+            for (const f of fs.readdirSync(spatialDir)) {
+              if (!f.endsWith('.tsv')) continue;
+              const txt = fs.readFileSync(path.join(spatialDir, f), 'utf8');
+              if (txt.includes(`\n${candidate}\t`)) return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      if (isKnownPartId(target)) {
+        const dxArgs = ['read', `--part=${target}`, '--budget=0'];
+        if (unit) dxArgs.push(`--unit=${unit}`);
+        if (prose) dxArgs.push('--prose');
+        const r = runNode('scripts/dx.mjs', dxArgs, agent, 30_000);
         return {
           exitCode: r.status ?? 0,
-          lines: [formatFlowHeader({ cmd: 'inspect:part', part: target }), ...(r.stdout || '').trim().split('\n')],
+          lines: [formatFlowHeader({ cmd: 'inspect:part', part: target }), ...(r.stdout || '').trim().split('\n').filter(Boolean)],
           legacyTokens: 14000,
         };
       }
 
       // Default: cross-domain semantic search
-      const r = runNode('scripts/dx.mjs', ['find', target, '--top=8', '--budget=250'], agent, 30_000);
+      const r = runNode('scripts/dx.mjs', ['find', target, '--top=8', '--budget=0'], agent, 30_000);
       return {
         exitCode: r.status ?? 0,
-        lines: [formatFlowHeader({ cmd: 'inspect:find', query: target }), ...(r.stdout || '').trim().split('\n')],
+        lines: [formatFlowHeader({ cmd: 'inspect:find', query: target }), ...(r.stdout || '').trim().split('\n').filter(Boolean)],
         legacyTokens: 10000,
       };
     },
@@ -324,11 +349,17 @@ export function createAdapter(ctx) {
       }
       const mod = await import(`file://${bridgePath}`);
       if (opts.selftest) return mod.runHealSelftest(ctx);
-      if (opts.bake) return mod.bakePoseToSource(ctx, opts.unit, { apply: opts.apply });
-      const res = await mod.runFlowHeal(ctx, opts);
+      const res = opts.bake
+        ? await mod.bakePoseToSource(ctx, opts.unit, {
+            apply: opts.apply,
+            bakeOnly: opts.bakeOnly,
+            subView: opts.subView,
+            maxIter: opts.maxIter,
+          })
+        : await mod.runFlowHeal(ctx, opts);
 
       // Keep catalog/UNIT_HEALTH.tsv fresh ONLY under integrator privilege (respecting SEC-10 worker confinement!)
-      if (opts.apply && res.exitCode !== 6 && fs.existsSync(path.join(root, 'catalog/UNIT_HEALTH.tsv'))) {
+      if (opts.apply && res.exitCode === 0 && fs.existsSync(path.join(root, 'catalog/UNIT_HEALTH.tsv'))) {
         const activePerm = opts.agent?.agentId ? readPermit(ctx.stateDir, opts.agent.agentId) : null;
         const canEditCatalog = opts.role === 'integrator' || (activePerm && !activePerm.corrupted && activePerm.role === 'integrator');
         if (canEditCatalog) {
@@ -338,7 +369,7 @@ export function createAdapter(ctx) {
             res.lines = [...(res.lines || []), `HEALTH_SYNC|unit=${opts.unit}${opts.subView != null ? `|sv=${opts.subView}` : ''}|ms=${ref.elapsedMs}|books=synced`];
           }
         } else {
-          res.lines = [...(res.lines || []), `HEALTH_HINT|worker_isolated=1|integrator_sync=npm run flow -- status --refresh-health --unit=${opts.unit}${opts.subView != null ? ` --subview=${opts.subView}` : ''}`];
+          res.lines = [...(res.lines || []), `HEALTH_HINT|worker_isolated=1|integrator_sync=node scripts/flow_os/flow.mjs status --refresh-health --unit=${opts.unit}${opts.subView != null ? ` --subview=${opts.subView}` : ''}`];
         }
       }
       return res;
@@ -389,15 +420,33 @@ export function createAdapter(ctx) {
         const mRcpt = tlxHeader.match(/rcpt=(TLX11?-RECEIPT:[^\s|]+)/);
         if (mRcpt) domainReceipt = mRcpt[1];
         if (ex.status !== 0) {
-          const fails = outLines.filter((l) => l.startsWith('F|') || l.startsWith('X|') || l.startsWith('S|')).slice(0, 12);
+          // T18: Forward full TLX1_RX prescription + cross-solver lock + summary lines
+          const hasRx = outLines.some((l) => l.startsWith('RX_SUM|'));
+          const forwarded = outLines.filter((l) =>
+            l.startsWith('X_SUM|') ||
+            l.startsWith('X|') ||
+            l.startsWith('RX_SUM|') ||
+            l.startsWith('RX_STEP1|') ||
+            l.startsWith('RX|') ||
+            l.startsWith('RX_CODE|') ||
+            l.startsWith('RX_CODE_REF|') ||
+            l.startsWith('RX_SNIP|') ||
+            l.startsWith('RX_FIX|') ||
+            l.startsWith('RX_MORE|') ||
+            l.startsWith('S|')
+          );
+          if (!hasRx) {
+            const fallbackFails = outLines.filter((l) => l.startsWith('F|') || l.startsWith('W|')).slice(0, 8);
+            forwarded.unshift(...fallbackFails);
+          }
           return {
             exitCode: ex.status,
             domainReceipt: 'NONE',
             lines: [
               formatFlowHeader({ cmd: 'ship', status: `EXAM_EXIT_${ex.status}`, unit, ...(subView != null ? { sv: subView } : {}), policy }),
-              tlxHeader,
+              ...(tlxHeader ? [tlxHeader] : []),
               ...(v11CertLine ? [v11CertLine] : []),
-              ...fails,
+              ...forwarded,
             ],
           };
         }
@@ -552,9 +601,18 @@ export function createAdapter(ctx) {
         totalPartEntries: uniqueParts + compositeParts,
         parityOk,
         subProjects: ['Play Ground 2.1', 'RIIMOS E1', 'FH MIRAI 2028', 'Sensor Fab 6巻', 'Android APK'],
-        toolSummary: `FLOW V1.1 OS (13層セキュリティ46攻撃 + Edit Permit Gate + 0トークン自動修復 flow heal) / THE LAST EXAM V1.1 (12柱・48エンジン・1,080固定テスト・28クロスロック・外部ソルバ ${solversStr}) / bg v1 / pp1.1 / sokutei / sp / dx`,
+        toolSummary: `FLOW V1.1 OS (13層セキュリティ53攻撃 + Edit Permit Gate + 0トークン自動修復 flow heal + CAD出力 flow export) / THE LAST EXAM V1.1 (12柱・48エンジン・1,080固定テスト・28クロスロック・外部ソルバ ${solversStr}) / bg v1 / pp1.1 / sokutei / sp / dx`,
         units: detailed,
       };
+    },
+
+    /**
+     * `flow export`: pure Node.js SEC-05-confined binary STL / GLB 2.0 / AP214 STEP manufacturing export
+     */
+    async onExport(opts) {
+      const expPath = path.join(root, 'scripts/flow_adapters/sony_a7iv_cad/cad_exporter.mjs');
+      const mod = await import(`file://${expPath}`);
+      return mod.exportCadUnit(ctx, opts);
     },
   };
 }

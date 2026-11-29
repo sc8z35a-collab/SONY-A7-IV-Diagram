@@ -6,11 +6,14 @@
  * backed by `test_cache.mjs` during intermediate development runs and strictly uncached on final gates!
  */
 
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { EXIT_BLOCKED, EXIT_OK } from './kernel_config.mjs';
 import { lookupCachedPass, recordCachedPass } from './test_cache.mjs';
 import { scrubEnv } from './solver_sandbox.mjs';
+import { redactSecrets } from './security_fortress.mjs';
 import { formatFlowHeader, formatRecord } from './wire_protocol.mjs';
 
 const CHECK_SPECS = Object.freeze({
@@ -24,6 +27,19 @@ const CHECK_SPECS = Object.freeze({
   sp_selftest: { bin: 'node', args: ['scripts/sp.mjs', 'selftest', '--ai'], mutates: false },
   exam_selftest: { bin: 'node', args: ['scripts/exam.mjs', 'selftest'], mutates: false },
 });
+
+const FAIL_LINE_RX = /\b(?:FAIL|ERROR|ERR|SEC_BLOCK|BLOCKED|FATAL)\b|error TS\d+:|TS\d+:|Error:|AssertionError|SyntaxError|TypeError|DOC_FAIL|SEC_FAIL|\[FAIL\]/;
+const BANNER_LINE_RX = /^(?:npm notice|=+\s|-{4,}|\*{4,}|_{4,})/;
+
+function extractDiagnosticLine(stdout, stderr, exitCode, ok) {
+  const errLines = String(stderr || '').split('\n').map((l) => l.trim()).filter((l) => l && !BANNER_LINE_RX.test(l));
+  const outLines = String(stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !BANNER_LINE_RX.test(l));
+  if (!ok) {
+    const hit = outLines.find((l) => FAIL_LINE_RX.test(l)) || errLines.find((l) => FAIL_LINE_RX.test(l)) || errLines[0] || outLines[0];
+    return redactSecrets(hit || `exit=${exitCode}`).slice(0, 140);
+  }
+  return redactSecrets(outLines[0] || errLines[0] || 'OK').slice(0, 120);
+}
 
 function spawnStepAsync(bin, args, { cwd, env, timeoutMs = 300_000 }) {
   return new Promise((resolve) => {
@@ -50,22 +66,34 @@ export async function runParallelChecks(ctx, agent, jobNames, { allowCache = fal
   const queue = jobNames.filter((n) => CHECK_SPECS[n]);
   const results = [];
   const env = scrubEnv(agent?.envOverlay || {});
+  const agentWs = agent?.agentWs || '/tmp/flow_ws/default';
 
   const runOne = async (name) => {
     const spec = CHECK_SPECS[name];
     const hit = lookupCachedPass(ctx.stateDir, ctx.repoRoot, name, { allowCache });
     if (hit.hit) {
-      return { name, ok: true, cached: true, ms: 1, summary: `CACHE_HIT(${hit.sha.slice(0, 8)},age=${hit.ageSec}s)` };
+      return { name, ok: true, cached: true, ms: 1, summary: `CACHE_HIT(${hit.sha.slice(0, 8)},age=${hit.ageSec}s)`, spillLog: null };
     }
     const st0 = performance.now();
     const r = await spawnStepAsync(spec.bin, spec.args, { cwd: ctx.repoRoot, env });
     const ms = Math.round(performance.now() - st0);
-    const summary = (r.stdout || r.stderr || '').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('npm notice')) || `exit=${r.status}`;
     const ok = r.status === 0;
+    const summary = extractDiagnosticLine(r.stdout, r.stderr, r.status, ok);
+    let spillLog = null;
     if (ok) {
       recordCachedPass(ctx.stateDir, ctx.repoRoot, name, { summary, ms, sha: hit.sha });
+    } else {
+      try {
+        fs.mkdirSync(agentWs, { recursive: true, mode: 0o700 });
+        spillLog = path.join(agentWs, `spill_verify_${name}_${Date.now()}.log`);
+        const full = redactSecrets(`# VERIFY FAIL: ${name} (exit=${r.status}, ${ms}ms)\n${r.stdout || ''}\n--- STDERR ---\n${r.stderr || ''}\n`);
+        fs.writeFileSync(spillLog, full, { encoding: 'utf8', mode: 0o600 });
+        try { fs.chmodSync(spillLog, 0o600); } catch {}
+      } catch {
+        spillLog = null;
+      }
     }
-    return { name, ok, cached: false, exit: r.status, ms, summary: summary.slice(0, 120) };
+    return { name, ok, cached: false, exit: r.status, ms, summary, spillLog };
   };
 
   let cursor = 0;
@@ -92,7 +120,13 @@ export async function runParallelChecks(ctx, agent, jobNames, { allowCache = fal
       ms: elapsedMs,
     }),
     ...results.map((r) =>
-      formatRecord('JOB', { name: r.name, st: r.ok ? (r.cached ? 'HIT' : 'PASS') : 'FAIL', ms: r.ms, out: r.summary })
+      formatRecord('JOB', {
+        name: r.name,
+        st: r.ok ? (r.cached ? 'HIT' : 'PASS') : 'FAIL',
+        ms: r.ms,
+        out: r.summary,
+        ...(r.spillLog ? { log: r.spillLog } : {}),
+      })
     ),
   ];
 

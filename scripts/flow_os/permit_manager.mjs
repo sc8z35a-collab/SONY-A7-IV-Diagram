@@ -30,6 +30,14 @@ import { isAgentQuarantined, quarantineAgent } from './security_fortress.mjs';
 import { releaseAllAgentLeases } from './lease_manager.mjs';
 import { computeTreeFingerprint } from './receipt_chain.mjs';
 import { formatFlowHeader, formatRecord } from './wire_protocol.mjs';
+import {
+  asmDirNameToUnit,
+  dataOrUnitStemToUnit,
+  unitToDataRel,
+  unitToPoseRel,
+  unitToPrimaryAsmDirName,
+  unitToUnitRel,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const PERMIT_SCHEMA = 'flow-permit/v1.1';
 const MAX_TTL_SEC = 1800;
@@ -78,10 +86,10 @@ export function buildScopeGlobs(ctx, { role, unit }) {
     '.env.*',
   ];
   if (unit) {
-    const unitHint = unit === 'mishoe' ? 'mishoe' : unit === 'sensor_fab' ? 'sensorFab' : unit === 'mirai_2028' ? 'mirai2028' : unit;
-    const unitFile = unit === 'mishoe' ? 'src/units/mi_shoe.ts' : `src/units/${unit}.ts`;
-    const dataFile = unit === 'mishoe' ? 'src/data/mi_shoe.json' : `src/data/${unit}.json`;
-    const poseFile = `src/units/${unit}.pose.tsv`;
+    const unitHint = unitToPrimaryAsmDirName(unit);
+    const unitFile = unitToUnitRel(unit);
+    const dataFile = unitToDataRel(unit);
+    const poseFile = unitToPoseRel(unit);
     return {
       allowedGlobs: [unitFile, dataFile, poseFile, `src/assemblies/${unitHint}/**`],
       forbiddenGlobs,
@@ -124,7 +132,7 @@ export function recommendPermitForPaths(ctx, relPaths = []) {
       role: 'integrator',
       unit: null,
       protectedHits: triggers,
-      cmd: 'npm run flow -- permit issue --role=integrator --elevate-integrator --reason="<6+ char justification>"',
+      cmd: 'node scripts/flow_os/flow.mjs permit issue --role=integrator --elevate-integrator --reason="<6+ char justification>"',
     };
   }
 
@@ -134,14 +142,10 @@ export function recommendPermitForPaths(ctx, relPaths = []) {
     const mData = p.match(/^src\/data\/([a-z0-9_]+)\.json$/);
     const mUnit = p.match(/^src\/units\/([a-z0-9_]+)(?:\.pose\.tsv|\.ts)$/);
     const mAsm = p.match(/^src\/assemblies\/([^/]+)\//);
-    if (mData) inferredUnits.add(mData[1] === 'mi_shoe' ? 'mishoe' : mData[1]);
-    else if (mUnit) inferredUnits.add(mUnit[1] === 'mi_shoe' ? 'mishoe' : mUnit[1]);
-    else if (mAsm) {
-      const d = mAsm[1];
-      inferredUnits.add(d === 'sensorFab' ? 'sensor_fab' : d === 'mirai2028' ? 'mirai_2028' : d);
-    } else {
-      inferredUnits.add('*');
-    }
+    if (mData) inferredUnits.add(dataOrUnitStemToUnit(mData[1]));
+    else if (mUnit) inferredUnits.add(dataOrUnitStemToUnit(mUnit[1]));
+    else if (mAsm) inferredUnits.add(asmDirNameToUnit(mAsm[1]));
+    else inferredUnits.add('*');
   }
 
   if (inferredUnits.size === 1 && !inferredUnits.has('*')) {

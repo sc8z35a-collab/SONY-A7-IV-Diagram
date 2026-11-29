@@ -26,6 +26,7 @@ import {
 } from '../spatial_engine/scene_extractor.mjs';
 import { resolveMaterialPhysics } from './shared/material_physics_db.mjs';
 import { buildUnitSourceIndex, resolvePartSourceFromIndex } from './source_tracer.mjs';
+import { unitToAsmDirNames } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const ROOT = process.cwd();
 
@@ -41,6 +42,49 @@ export const PART_FLAGS = Object.freeze({
   MOVABLE:     1 << 8,
   SMT:         1 << 9,
 });
+
+export const PASSIVE_DOMAIN_PROFILES = new Set(['mechanical_passive', 'optics_passive']);
+
+export function resolveUnitExamConfig(unitId, subView, rawJson = {}, opts = {}) {
+  const activeSv = subView ?? 1;
+  const baseDefault =
+    unitId === 'welcome' ? { domainProfile: 'mechatronics', busVoltageV: 12.0, ambientC: 25.0, maxTjC: 85.0 }
+    : unitId === 'original' && activeSv === 1 ? { domainProfile: 'mechatronics', busVoltageV: 18.5, ambientC: 25.0, maxTjC: 85.0 }
+    : unitId === 'drybox' ? { domainProfile: 'mechatronics', busVoltageV: 24.0, ambientC: 25.0, maxTjC: 85.0 }
+    : { domainProfile: 'camera_electronics', busVoltageV: 7.2, ambientC: 25.0, maxTjC: 85.0 };
+
+  const jsonCfg = (rawJson?.examConfig && typeof rawJson.examConfig === 'object') ? rawJson.examConfig : {};
+  const svCfg = (rawJson?.examConfigBySubView && typeof rawJson.examConfigBySubView === 'object')
+    ? (rawJson.examConfigBySubView[String(activeSv)] || {})
+    : {};
+  const optCfg = (opts?.examConfig && typeof opts.examConfig === 'object') ? opts.examConfig : {};
+
+  for (const cfg of [jsonCfg, svCfg, optCfg]) {
+    for (const k of Object.keys(cfg)) {
+      if (/^(skip|disable|bypass|ignore|allowSkip|noExam|noChecks)/i.test(k)) {
+        throw new Error(`SEC-08_EXAM_CONFIG_BYPASS: forbidden examConfig key '${k}'`);
+      }
+    }
+  }
+
+  const explicit = { ...jsonCfg, ...svCfg, ...optCfg };
+  const domainProfile = String(explicit.domainProfile || baseDefault.domainProfile);
+  const isPassive = PASSIVE_DOMAIN_PROFILES.has(domainProfile);
+  const hasExplicitV = explicit.busVoltageV != null && Number.isFinite(Number(explicit.busVoltageV));
+  const busVoltageV = hasExplicitV
+    ? Math.max(0, Number(explicit.busVoltageV))
+    : (isPassive ? 0.0 : baseDefault.busVoltageV);
+  return {
+    domainProfile,
+    isPassive,
+    busVoltageV,
+    ambientC: Number.isFinite(Number(explicit.ambientC)) ? Number(explicit.ambientC) : baseDefault.ambientC,
+    maxTjC: Number.isFinite(Number(explicit.maxTjC)) ? Number(explicit.maxTjC) : baseDefault.maxTjC,
+    nominalPowerW: explicit.nominalPowerW != null && Number.isFinite(Number(explicit.nominalPowerW))
+      ? Math.max(0, Number(explicit.nominalPowerW))
+      : null,
+  };
+}
 
 function inferPartFlags(part, sceneMinY, meta) {
   const hay = `${part.id} ${part.title || ''} ${meta?.subtitle || ''} ${meta?.category || ''} ${part.role || ''}`.toLowerCase();
@@ -59,10 +103,10 @@ function inferPartFlags(part, sceneMinY, meta) {
   if (/pcb|board|mainboard|mcpcb|substrate|fpc|flex/.test(hay) && !/shield|can/.test(hay)) {
     flags |= PART_FLAGS.PCB;
   }
-  if (/led-array|led|bionz|isp|npu|mcu|cortex|pmic|charger|amp|dac|driver|sensor-die|cmos|laser|heater|motor|servo/.test(hay)) {
+  if (/led-array|(?:^|[-_\s])(?:led|amp|dac)(?:$|[-_\s\d])|bionz|isp|npu|mcu|cortex|pmic|charger|driver|sensor-die|cmos|laser|heater|motor|servo/.test(hay)) {
     flags |= PART_FLAGS.HEAT_SOURCE;
   }
-  if (/gasket|seal|oring|o-ring|rubber|boot|damper|foam|elastomer|tim|thermal-pad|foot|feet|eyecup|grip/.test(hay)) {
+  if (/gasket|seal|oring|o-ring|rubber|boot|damper|foam|elastomer|(?:^|[-_\s])tim(?:$|[-_\s\d])|thermal-pad|foot|feet|eyecup|grip/.test(hay)) {
     flags |= PART_FLAGS.ELASTOMER;
   }
   if (/lens|glass|quartz|sapphire|prism|lgp|diffuser|window|filter|olpf|mirror|bef|polarizer|optical|ed-|xa-|led-array/.test(hay)) {
@@ -74,15 +118,22 @@ function inferPartFlags(part, sceneMinY, meta) {
   if (/shutter-blade|dial|ring|hinge|tilt|lever|button|switch|toggle|leg|joint|servo|rotor|gear|focus-group|ibis-stage|actuator/.test(hay)) {
     flags |= PART_FLAGS.MOVABLE;
   }
-  if (/ic|mcu|pmic|canfd|dac|amp|sensor|tof|lux|tcxo|rtc|eeprom|flash|esd|tvs|shunt|fuse|mlcc|inductor|resistor|capacitor|diode|mosfet|regulator|ferrite|transceiver/.test(hay)) {
+  if (/(?:^|[-_\s])(?:ic|mcu|pmic|canfd|dac|amp|tof|lux|tcxo|rtc|esd|tvs)(?:$|[-_\s\d])|sensor-die|eeprom|flash|shunt|fuse|mlcc|inductor|resistor|capacitor|diode|mosfet|regulator|ferrite|transceiver/.test(hay)) {
     if (!(flags & PART_FLAGS.PCB) && !(flags & PART_FLAGS.CHASSIS)) {
       flags |= PART_FLAGS.SMT;
     }
   }
+  if (Number.isInteger(meta?.examMeta?.flags)) {
+    flags = meta.examMeta.flags;
+  }
   return flags;
 }
 
-function inferPartPowerW(part, flags, unitId) {
+function inferPartPowerW(part, flags, unitId, meta, examCfg) {
+  if (meta?.examMeta?.powerW != null && Number.isFinite(Number(meta.examMeta.powerW))) {
+    return Math.max(0, Number(meta.examMeta.powerW));
+  }
+  if (examCfg?.isPassive) return 0.0;
   const hay = `${part.id} ${part.title || ''}`.toLowerCase();
   if (!(flags & PART_FLAGS.HEAT_SOURCE)) return 0.0;
   if (unitId === 'welcome') {
@@ -90,7 +141,7 @@ function inferPartPowerW(part, flags, unitId) {
     if (/pmic|pd-controller|charger/.test(hay)) return 0.85;
     if (/cortex-m7|mcu/.test(hay)) return 0.65;
     if (/pwm-driver|led-driver/.test(hay)) return 0.25;
-    if (/amp|dac/.test(hay)) return 0.20;
+    if (/(?:^|[-_\s])(?:amp|dac)(?:$|[-_\s\d])/.test(hay)) return 0.20;
     return 0.12;
   }
   if (/bionz|isp|npu|soc/.test(hay)) return 3.2;
@@ -98,7 +149,7 @@ function inferPartPowerW(part, flags, unitId) {
   if (/pmic|charger|power/.test(hay)) return 0.9;
   if (/oled|lcd|backlight/.test(hay)) return 0.7;
   if (/servo|motor|actuator/.test(hay)) return 1.2;
-  if (/led/.test(hay)) return 0.5;
+  if (/led-array|(?:^|[-_\s])led(?:$|[-_\s\d])/.test(hay)) return 0.5;
   return 0.15;
 }
 
@@ -108,16 +159,7 @@ function inferPartPowerW(part, flags, unitId) {
  */
 function buildSourceLineMap(unitId) {
   const map = new Map();
-  const dirMap = {
-    mishoe: ['mishoe'],
-    sensor_fab: ['sensorFab'],
-    mirai_2028: ['mirai2028'],
-    micro: ['sensor'],
-    micro_v2: ['sensor'],
-    camera_body: ['mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-    integrated: ['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-  };
-  const asmDirs = dirMap[unitId] || [unitId];
+  const asmDirs = unitToAsmDirNames(unitId);
   const searchDirs = [
     path.join(ROOT, 'src/units'),
     ...asmDirs.map((d) => path.join(ROOT, 'src/assemblies', d)),
@@ -239,6 +281,7 @@ export async function compileUnitIr(unitId, opts = {}) {
   const rawJson = fs.existsSync(unitInfo.jsonPath)
     ? JSON.parse(fs.readFileSync(unitInfo.jsonPath, 'utf8'))
     : { unitId, declaredPartCount: unitInfo.declaredPartCount, parts: [] };
+  const examCfg = resolveUnitExamConfig(unitId, subView, rawJson, opts);
   const metaById = new Map((rawJson.parts || []).map((p) => [p.id, p]));
   const srcIndex = buildUnitSourceIndex(unitId, ROOT);
 
@@ -272,12 +315,15 @@ export async function compileUnitIr(unitId, opts = {}) {
     const meta = metaById.get(p.id) || {};
     const firstMesh = scene.meshes[p.meshStart];
     const matKey = firstMesh?.matKey || firstMesh?.materialKey || '';
-    const mat = resolveMaterialPhysics(matKey, p.id, p.title || meta.title || '');
+    const mat = resolveMaterialPhysics(matKey, p.id, p.title || meta.title || '', {
+      physicsPreset: meta?.physicsPreset,
+      examMeta: meta?.examMeta,
+    });
     const flags = inferPartFlags(p, gMinY, meta);
     // Real physics mass from signed volume (mm³ -> cm³ = /1000) * authentic material density (g/cm³)
     const volMm3 = Math.max(0.01, Math.abs(p.volumeMm3 || 0));
     const massG = Math.max(0.05, (volMm3 / 1000.0) * mat.rho);
-    const powerW = inferPartPowerW(p, flags, unitId);
+    const powerW = inferPartPowerW(p, flags, unitId, meta, examCfg);
     const explodeVec = Array.isArray(p.explodeOffset) && p.explodeOffset.length === 3
       ? p.explodeOffset.map((v) => (Number.isFinite(v) ? v : 0))
       : [0, 0, 0];
@@ -340,15 +386,22 @@ export async function compileUnitIr(unitId, opts = {}) {
     ? rawJson.parts.filter((p) => isPartMatchingSubView(unitId, p, p, subView)).length
     : (rawJson.declaredPartCount ?? unitInfo.declaredPartCount);
 
-  // Nominal electrical bus voltage per unit domain
-  const busVoltageV =
-    unitId === 'welcome' ? 12.0
-    : unitId === 'original' ? 7.4
-    : unitId === 'drybox' ? 24.0
-    : 7.2;
-
+  // Unify totalPowerW === sum(part.powerW) across CFD, Thermal FEA, and SPICE (honest 0W on passive profiles!)
+  const busVoltageV = examCfg.busVoltageV;
   const totalMassG = parts.reduce((s, p) => s + p.massG, 0);
-  const totalPowerW = Math.max(1.5, parts.reduce((s, p) => s + p.powerW, 0));
+  let sumPowerW = parts.reduce((s, p) => s + p.powerW, 0);
+  if (!examCfg.isPassive && sumPowerW <= 1e-6 && parts.length > 0) {
+    const nominalW = examCfg.nominalPowerW != null ? examCfg.nominalPowerW : 1.5;
+    if (nominalW > 0) {
+      const host = parts.find((p) => p.flags & PART_FLAGS.HEAT_SOURCE)
+        || parts.find((p) => p.flags & PART_FLAGS.PCB)
+        || parts.find((p) => p.flags & PART_FLAGS.CHASSIS)
+        || parts[0];
+      host.powerW = nominalW;
+      sumPowerW = nominalW;
+    }
+  }
+  const totalPowerW = Number(sumPowerW.toFixed(4));
 
   const ir = {
     unitId,
@@ -362,6 +415,10 @@ export async function compileUnitIr(unitId, opts = {}) {
     maxDrawCallsBudget: rawJson.maxDrawCallsBudget ?? 48,
     unitJson: rawJson,
     unitInfo,
+    examConfig: examCfg,
+    domainProfile: examCfg.domainProfile,
+    ambientC: examCfg.ambientC,
+    maxTjC: examCfg.maxTjC,
     bbox: [gMinX, gMinY, gMinZ, gMaxX, gMaxY, gMaxZ],
     envelopeMm: [gMaxX - gMinX, gMaxY - gMinY, gMaxZ - gMinZ],
     totalMassG,
@@ -389,6 +446,9 @@ export async function compileUnitIr(unitId, opts = {}) {
     irSha,
     primaryTier,
     declaredPartCount: ir.declaredPartCount,
+    domainProfile: ir.domainProfile,
+    ambientC: ir.ambientC,
+    maxTjC: ir.maxTjC,
     bbox: ir.bbox,
     envelopeMm: ir.envelopeMm,
     totalMassG: ir.totalMassG,
@@ -425,6 +485,7 @@ export async function compileUnitIr(unitId, opts = {}) {
 export async function compilePlaygroundIr(blueprintPath, opts = {}) {
   const raw = JSON.parse(fs.readFileSync(blueprintPath, 'utf8'));
   const unitId = raw.name || 'playground_custom';
+  const examCfg = resolveUnitExamConfig(unitId, null, raw, opts);
   const runDir = opts.runDir || path.join('/tmp/tlx_runs', `ir_pg_${Date.now()}`);
   fs.mkdirSync(runDir, { recursive: true });
 
@@ -480,7 +541,10 @@ export async function compilePlaygroundIr(blueprintPath, opts = {}) {
       triCount: Math.floor(finalTris.length / 9),
     });
 
-    const mat = resolveMaterialPhysics(rp.materialKey || '', rp.id || rp.partId || '', rp.title || '');
+    const mat = resolveMaterialPhysics(rp.materialKey || '', rp.id || rp.partId || '', rp.title || '', {
+      physicsPreset: rp.physicsPreset,
+      examMeta: rp.examMeta,
+    });
     const isV11Blueprint = raw.schema === 'TLX11-PLAYGROUND-BLUEPRINT-V1.1';
     const volMm3 = Number.isFinite(rp.volumeMm3) ? rp.volumeMm3 : Math.max(0.05, (maxX - minX) * (maxY - minY) * (maxZ - minZ));
     const massG = Number.isFinite(rp.massG) ? rp.massG : Math.max(0.05, (volMm3 / 1000.0) * mat.rho);
@@ -518,11 +582,21 @@ export async function compilePlaygroundIr(blueprintPath, opts = {}) {
 
   for (const p of parts) {
     p.flags = inferPartFlags(p, gMinY, p.meta);
-    if (!p.powerW) p.powerW = inferPartPowerW(p, p.flags, unitId);
+    if (!p.powerW) p.powerW = inferPartPowerW(p, p.flags, unitId, p.meta, examCfg);
   }
   if (!parts.some((p) => p.flags & PART_FLAGS.GROUNDED) && parts.length > 0) {
     parts[0].flags |= PART_FLAGS.GROUNDED;
   }
+
+  let pgPowerW = parts.reduce((s, p) => s + p.powerW, 0);
+  if (!examCfg.isPassive && pgPowerW <= 1e-6 && parts.length > 0) {
+    const nominalW = examCfg.nominalPowerW != null ? examCfg.nominalPowerW : 1.5;
+    if (nominalW > 0) {
+      parts[0].powerW = nominalW;
+      pgPowerW = nominalW;
+    }
+  }
+  const pgBusV = raw.busVoltageV != null ? Number(raw.busVoltageV) : examCfg.busVoltageV;
 
   const hash = crypto.createHash('sha256').update(JSON.stringify(rawParts.map((p) => p.id))).digest('hex').slice(0, 12);
   const pseudoScene = { unitId, quality: 'ultra', parts, meshes };
@@ -538,11 +612,15 @@ export async function compilePlaygroundIr(blueprintPath, opts = {}) {
     maxDrawCallsBudget: 64,
     unitJson: { unitId, declaredPartCount: parts.length, parts: parts.map((p) => ({ id: p.id, title: p.title, subtitle: p.subtitle, category: p.category, summary: p.title, specs: [], references: ['PG-V2.1', 'TLX11', 'IEC62368'] })) },
     unitInfo: null,
+    examConfig: examCfg,
+    domainProfile: examCfg.domainProfile,
+    ambientC: examCfg.ambientC,
+    maxTjC: examCfg.maxTjC,
     bbox: [gMinX, gMinY, gMinZ, gMaxX, gMaxY, gMaxZ],
     envelopeMm: [gMaxX - gMinX, gMaxY - gMinY, gMaxZ - gMinZ],
     totalMassG: parts.reduce((s, p) => s + p.massG, 0),
-    totalPowerW: Math.max(1.5, parts.reduce((s, p) => s + p.powerW, 0)),
-    busVoltageV: raw.busVoltageV || 7.2,
+    totalPowerW: Number(pgPowerW.toFixed(4)),
+    busVoltageV: pgBusV,
     parts,
     partById: new Map(parts.map((p) => [p.id, p])),
     meshes,
@@ -559,6 +637,7 @@ export async function compilePlaygroundIr(blueprintPath, opts = {}) {
   const metaJsonPath = path.join(runDir, 'ir_meta.json');
   fs.writeFileSync(metaJsonPath, JSON.stringify({
     unitId, irSha: hash, primaryTier: 'ultra', declaredPartCount: parts.length,
+    domainProfile: ir.domainProfile, ambientC: ir.ambientC, maxTjC: ir.maxTjC,
     bbox: ir.bbox, envelopeMm: ir.envelopeMm, totalMassG: ir.totalMassG,
     totalPowerW: ir.totalPowerW, busVoltageV: ir.busVoltageV, tlxmPath: ir.tlxmPath,
     parts: parts.map((p) => ({

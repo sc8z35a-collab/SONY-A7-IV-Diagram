@@ -391,9 +391,9 @@ function extractSchematicsIndex(rootAbs, uiTsFiles) {
       if (ts.isCaseClause(node) && ts.isStringLiteral(node.expression)) {
         const dt = node.expression.text;
         const { start, end } = getLineSpan(sf, node);
-        // Prefer specific schematic file over schematicsRegistry.ts fallback
+        // Prefer specific schematic file over legacy fallback
         const existing = implByDiagram.get(dt);
-        if (!existing || existing.file === 'src/ui/schematicsRegistry.ts') {
+        if (!existing || existing.file === 'src/ui/schematicsRegistry.ts' || existing.file === 'src/ui/schematics/legacyInlineSchematics.ts') {
           implByDiagram.set(dt, { file: rel, func: fnName || '-', start, end });
         }
       } else if (
@@ -404,7 +404,7 @@ function extractSchematicsIndex(rootAbs, uiTsFiles) {
         if (declaredTypes.has(key) || diagramToUnits.has(key)) {
           const { start, end } = getLineSpan(sf, node);
           const existing = implByDiagram.get(key);
-          if (!existing || existing.file === 'src/ui/schematicsRegistry.ts') {
+          if (!existing || existing.file === 'src/ui/schematicsRegistry.ts' || existing.file === 'src/ui/schematics/legacyInlineSchematics.ts') {
             implByDiagram.set(key, { file: rel, func: fnName || '-', start, end });
           }
         }

@@ -182,6 +182,41 @@ export const MATERIAL_PRESETS = Object.freeze({
     k: 4.5, cp: 1050, cte: 20.0, eps: 0.85, rhoE: 1e6, er: 4, ebd: 5, n: 0,
     eGalv: -0.80, tMaxC: 60, tmlPct: 0.20, cvcmPct: 0.01, mu: 0.35, brittle: false, mfgClass: 'composite',
   },
+  aramid_kevlar: {
+    name: 'Aramid / Kevlar Woven Fabric', rho: 1.44, E: 70000, nu: 0.35, sy: 2700, su: 3000, se: 900,
+    k: 0.04, cp: 1420, cte: -2.0, eps: 0.90, rhoE: 1e14, er: 3.4, ebd: 25, n: 0,
+    eGalv: null, tMaxC: 250, tmlPct: 0.40, cvcmPct: 0.02, mu: 0.35, brittle: false, mfgClass: 'composite',
+  },
+  conductive_foam: {
+    name: 'Conductive Ni-Cu Plated EMI Foam', rho: 0.35, E: 8, nu: 0.42, sy: 1.5, su: 2.5, se: 0.8,
+    k: 0.80, cp: 1200, cte: 120.0, eps: 0.70, rhoE: 1e-2, er: 1, ebd: 0, n: 0,
+    eGalv: -0.25, tMaxC: 110, tmlPct: 0.55, cvcmPct: 0.04, mu: 0.55, brittle: false, mfgClass: 'elastomer',
+  },
+  optical_flock: {
+    name: 'Velvet Optical Light-Trap Flock', rho: 0.45, E: 50, nu: 0.38, sy: 8, su: 14, se: 4,
+    k: 0.06, cp: 1350, cte: 60.0, eps: 0.98, rhoE: 1e12, er: 2.5, ebd: 15, n: 0,
+    eGalv: null, tMaxC: 120, tmlPct: 0.45, cvcmPct: 0.03, mu: 0.65, brittle: false, mfgClass: 'polymer',
+  },
+  porous_pad: {
+    name: 'Porous Oil-Trap Felt / Capillary Pad', rho: 0.30, E: 15, nu: 0.40, sy: 3, su: 5, se: 1.5,
+    k: 0.08, cp: 1400, cte: 80.0, eps: 0.92, rhoE: 1e12, er: 2.2, ebd: 12, n: 0,
+    eGalv: null, tMaxC: 125, tmlPct: 0.50, cvcmPct: 0.04, mu: 0.60, brittle: false, mfgClass: 'elastomer',
+  },
+  working_fluid: {
+    name: 'Vapor Chamber Working Fluid (DI Water)', rho: 1.00, E: 2200, nu: 0.49, sy: 1, su: 1, se: 1,
+    k: 0.60, cp: 4184, cte: 210.0, eps: 0.95, rhoE: 1e5, er: 78, ebd: 10, n: 1.33,
+    eGalv: null, tMaxC: 120, tmlPct: 0.00, cvcmPct: 0.00, mu: 0.01, brittle: false, mfgClass: 'composite',
+  },
+  dielectric_oxide: {
+    name: 'Silicon Dioxide / FTI Dielectric Oxide', rho: 2.20, E: 72000, nu: 0.17, sy: 50, su: 110, se: 30,
+    k: 1.40, cp: 740, cte: 0.55, eps: 0.88, rhoE: 1e16, er: 3.9, ebd: 500, n: 1.46,
+    eGalv: null, tMaxC: 900, tmlPct: 0.00, cvcmPct: 0.00, mu: 0.40, brittle: true, mfgClass: 'optical_glass',
+  },
+  threadlock_resin: {
+    name: 'Anaerobic Acrylic Threadlocker Resin', rho: 1.08, E: 2400, nu: 0.37, sy: 35, su: 45, se: 15,
+    k: 0.20, cp: 1500, cte: 80.0, eps: 0.90, rhoE: 1e13, er: 3.5, ebd: 20, n: 0,
+    eGalv: null, tMaxC: 150, tmlPct: 0.60, cvcmPct: 0.04, mu: 0.35, brittle: false, mfgClass: 'polymer',
+  },
 });
 
 // Direct mapping from src/core/v2_material_catalog.ts keys to presets
@@ -247,6 +282,7 @@ const CATALOG_KEY_TO_PRESET = {
   evfAntiFogGlass: 'bk7_ed_glass',
   evfGlassEdgeRim: 'bk7_ed_glass',
   evfMlaGlass: 'bk7_ed_glass',
+  evfDichroicMirror: 'bk7_ed_glass',
   microlensGlass: 'bk7_ed_glass',
   sswfGlass: 'fused_silica',
   irCutGlass: 'bk7_ed_glass',
@@ -309,12 +345,34 @@ const CATALOG_KEY_TO_PRESET = {
   mountPpsInsulator: 'pa66_gf30',
   bodyBatteryCell: 'lifepo4_cell',
   tantalumCapYellow: 'alumina_ceramic',
+  // D15: Explicitly mapped non-aluminum engineering materials
+  aramidKevlarWeave: 'aramid_kevlar',
+  conductiveNiCuFoam: 'conductive_foam',
+  velvetFlockTrap: 'optical_flock',
+  oilTrapPorousPad: 'porous_pad',
+  vcWorkingFluidCyan: 'working_fluid',
+  ftiOxide: 'dielectric_oxide',
+  mountThreadLockBlue: 'threadlock_resin',
 };
 
 /**
- * Resolve complete physical material record from catalog key + semantic part ID/title fallback.
+ * Resolve complete physical material record from optional explicit override, catalog key,
+ * or semantic part ID/title fallback (with word-boundary anchoring on short tokens).
  */
-export function resolveMaterialPhysics(materialKey = '', partId = '', title = '') {
+export function resolveMaterialPhysics(materialKey = '', partId = '', title = '', opts = {}) {
+  const explicit = opts?.physicsPreset || opts?.examMeta?.matKey || '';
+  if (explicit) {
+    if (MATERIAL_PRESETS[explicit]) {
+      return { key: materialKey || explicit, preset: explicit, ...MATERIAL_PRESETS[explicit] };
+    }
+    if (CATALOG_KEY_TO_PRESET[explicit]) {
+      const p = CATALOG_KEY_TO_PRESET[explicit];
+      return { key: explicit, preset: p, ...MATERIAL_PRESETS[p] };
+    }
+  }
+  if (materialKey && MATERIAL_PRESETS[materialKey]) {
+    return { key: materialKey, preset: materialKey, ...MATERIAL_PRESETS[materialKey] };
+  }
   if (materialKey && CATALOG_KEY_TO_PRESET[materialKey]) {
     return { key: materialKey, preset: CATALOG_KEY_TO_PRESET[materialKey], ...MATERIAL_PRESETS[CATALOG_KEY_TO_PRESET[materialKey]] };
   }
@@ -333,21 +391,24 @@ export function resolveMaterialPhysics(materialKey = '', partId = '', title = ''
   else if (/magnet|ndfeb|neodymium/.test(hay)) preset = 'ndfeb_n52';
   else if (/solder|sac305/.test(hay)) preset = 'sac305_solder';
   else if (/sapphire/.test(hay)) preset = 'sapphire_al2o3';
-  else if (/quartz|silica|olpf/.test(hay)) preset = 'fused_silica';
-  else if (/glass|lens|prism|window|ed-|xa-|filter/.test(hay)) preset = 'bk7_ed_glass';
+  else if (/quartz|silica|olpf|oxide/.test(hay)) preset = 'fused_silica';
+  else if (/glass|lens|prism|window|dichroic|ed-|xa-|filter/.test(hay)) preset = 'bk7_ed_glass';
   else if (/lgp|diffuser|pmma|bef|light-guide/.test(hay)) preset = 'pmma_lgp';
   else if (/silicon|die|cmos|sensor-die|wafer|bionz|isp|npu|dram/.test(hay)) preset = 'silicon_die';
   else if (/fpc|flex|kapton|ribbon/.test(hay)) preset = 'polyimide_fpc';
   else if (/pcb|board|mainboard|mcpcb|substrate/.test(hay)) preset = 'fr4_hdi_pcb';
-  else if (/tim|thermal-pad|thermal-sheet/.test(hay)) preset = 'tim_silicone_pad';
+  else if (/(?:^|[-_\s])tim(?:$|[-_\s0-9])|thermal-pad|thermal-sheet/.test(hay)) preset = 'tim_silicone_pad';
   else if (/graphite/.test(hay)) preset = 'pyro_graphite';
+  else if (/kevlar|aramid/.test(hay)) preset = 'aramid_kevlar';
+  else if (/velvet|flock/.test(hay)) preset = 'optical_flock';
+  else if (/threadlock/.test(hay)) preset = 'threadlock_resin';
   else if (/carbon|cfrp/.test(hay)) preset = 'cfrp_blade';
   else if (/ptfe|teflon/.test(hay)) preset = 'ptfe_washer';
   else if (/gasket|seal|oring|o-ring|rubber|boot|foot|feet|damper|foam|elastomer/.test(hay)) preset = 'epdm_gasket';
   else if (/lifepo4|battery|cell|supercap/.test(hay)) preset = 'lifepo4_cell';
   else if (/ceramic|fuse|alumina|piezo|ferrite|mlcc|inductor/.test(hay)) preset = 'alumina_ceramic';
-  else if (/ic|mcu|pmic|driver|amp|dac|canfd|sensor|tof|lux|wifi|ble|eeprom|flash|rtc|tcxo|tvs|esd/.test(hay)) preset = 'ic_emc_epoxy';
-  else if (/plastic|polymer|pa66|pom|abs|baffle|insulator|connector|bezel|radome/.test(hay)) preset = 'pa66_gf30';
+  else if (/(?:^|[-_\s])(?:ic|amp|dac|esd|tvs|rtc|tof|lux)(?:$|[-_\s0-9])|mcu|pmic|driver|canfd|sensor|wifi|ble|eeprom|flash|tcxo/.test(hay)) preset = 'ic_emc_epoxy';
+  else if (/plastic|polymer|pa66|pom|abs|petg|pla|baffle|insulator|connector|bezel|radome/.test(hay)) preset = 'pa66_gf30';
   return { key: materialKey || preset, preset, ...MATERIAL_PRESETS[preset] };
 }
 
