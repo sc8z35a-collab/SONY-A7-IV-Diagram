@@ -19,9 +19,14 @@ import {
   scanConflictMarkers,
   scanSecrets,
 } from '../buchigire_guard/safety_scanners.mjs';
+import {
+  STAGE2_COMPOSITES as COMPOSITE_MODES,
+  unitToAsmDirRel as unitToAssemblyDir,
+  unitToDataRel,
+  unitToUnitRel as unitToUnitFileRel,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const CHECK_CACHE_REL = 'node_modules/.cache/dx_check_cache.json';
-const COMPOSITE_MODES = new Set(['integrated', 'camera_body']);
 const NON_MAT_PROPS = new Set([
   'dispose',
   'setRenderMode',
@@ -55,21 +60,6 @@ function readTsv(absPath) {
 
 function stripComments(code) {
   return code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-}
-
-function unitToDataRel(mode) {
-  return `src/data/${mode === 'mishoe' ? 'mi_shoe' : mode}.json`;
-}
-
-function unitToUnitFileRel(mode) {
-  return `src/units/${mode === 'mishoe' ? 'mi_shoe' : mode}.ts`;
-}
-
-function unitToAssemblyDir(mode) {
-  if (mode === 'sensor_fab') return 'src/assemblies/sensorFab';
-  if (mode === 'mirai_2028') return 'src/assemblies/mirai2028';
-  if (mode === 'micro' || mode === 'micro_v2') return 'src/assemblies/sensor';
-  return `src/assemblies/${mode}`;
 }
 
 function listTsInDir(rootAbs, relDir) {

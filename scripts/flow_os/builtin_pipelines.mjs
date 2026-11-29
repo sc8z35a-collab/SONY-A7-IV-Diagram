@@ -24,10 +24,11 @@ function detectSrcDirty() {
 
 export function buildBuiltinPipelines(vars = {}) {
   const unit = String(vars.unit || vars.target || 'welcome');
+  const subview = vars.subview !== undefined && vars.subview !== '' ? String(vars.subview) : '';
   const query = String(vars.query || vars.target || unit);
   const policy = String(vars.policy || 'worker');
   const workers = String(vars.workers || '4');
-  const unitsList = String(vars.units || 'welcome,mi_shoe,evf,shutter,battery').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
+  const unitsList = String(vars.units || 'welcome,mishoe,evf,shutter,battery').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
   const srcChanged = detectSrcDirty();
 
   return {
@@ -35,7 +36,7 @@ export function buildBuiltinPipelines(vars = {}) {
     bootstrap: {
       schema: MACRO_SCHEMA,
       name: 'auto-bootstrap',
-      description: '16-step full VM/repo environment bootstrap, 48-solver verification, catalog/atlas, and complete uncached selftest proof',
+      description: '16-step VM bootstrap: 48 solvers, catalog/atlas, and uncached selftest proof',
       mutates: true,
       concurrency: 4,
       defaults: { policy },
@@ -59,14 +60,14 @@ export function buildBuiltinPipelines(vars = {}) {
       ],
     },
 
-    // 2. RESEARCH — 14 Steps (100% Read-Only Parallel Dossier!)
+    // 2. RESEARCH — 14 Steps (100% Read-Only Parallel Dossier with zero duplicate inspect/brief/find!)
     research: {
       schema: MACRO_SCHEMA,
       name: 'auto-research',
-      description: '14-step massively parallel read-only dossier (git, AST, unit brief, semantic search, SP geometry, thermal CoG, V1.1 cert, security)',
+      description: '14-step parallel read-only dossier (git, help/diag, inspect, SP, thermal, cert, sec)',
       mutates: false,
       concurrency: 6,
-      defaults: { target: query, unit },
+      defaults: { target: query, unit, subview },
       steps: [
         { id: 'git_status', primitive: 'git.status', args: [] },
         { id: 'git_log', primitive: 'git.log', args: [] },
@@ -76,11 +77,11 @@ export function buildBuiltinPipelines(vars = {}) {
         { id: 'doc_audit', primitive: 'flow.doc', args: ['audit', '--strict', '--raw'], onFail: 'continue' },
         { id: 'exam_verify', primitive: 'exam.verify', args: [], onFail: 'continue' },
         { id: 'cert_status', primitive: 'flow.cert', args: ['status', '--raw'], onFail: 'continue' },
-        { id: 'inspect_target', primitive: 'flow.inspect', args: ['${vars.target}', '--raw'], onFail: 'continue' },
-        { id: 'dx_brief', primitive: 'dx.brief', args: ['--unit=${vars.unit}', '--budget=180'], onFail: 'continue' },
-        { id: 'dx_find', primitive: 'dx.find', args: ['${vars.target}', '--top=5', '--budget=160'], onFail: 'continue' },
-        { id: 'sp_inspect', primitive: 'sp.inspect', args: ['--unit=${vars.unit}', '--ai'], onFail: 'continue' },
-        { id: 'sp_thermal', primitive: 'sp.thermal', args: ['--unit=${vars.unit}', '--ai'], onFail: 'continue' },
+        { id: 'help_next', primitive: 'flow.help', args: ['next', '--raw'], onFail: 'continue' },
+        { id: 'diag_latest', primitive: 'flow.diagnose', args: ['--latest', '--unit=${vars.unit}', '--subview=${vars.subview}', '--top=4', '--raw'], onFail: 'continue' },
+        { id: 'inspect_target', primitive: 'flow.inspect', args: ['${vars.target}', '--subview=${vars.subview}', '--raw'], onFail: 'continue' },
+        { id: 'sp_inspect', primitive: 'sp.inspect', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--ai'], onFail: 'continue' },
+        { id: 'sp_thermal', primitive: 'sp.thermal', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--ai'], onFail: 'continue' },
         { id: 'sec_audit', primitive: 'flow.security', args: ['audit', '--raw'], deps: ['git_status', 'doc_audit', 'cert_status'], onFail: 'continue' },
       ],
     },
@@ -89,18 +90,18 @@ export function buildBuiltinPipelines(vars = {}) {
     dev: {
       schema: MACRO_SCHEMA,
       name: 'auto-dev',
-      description: '18-step diff-aware guarded dev cycle: boot -> snap -> inspect -> heal -> cached parallel build/validate -> conditional visual (src/** only) -> SEC-13 -> park',
+      description: '18-step diff-aware dev cycle: boot->snap->inspect->heal->build->visual->SEC-13->park',
       mutates: true,
       concurrency: 4,
-      defaults: { unit, policy, visual: srcChanged ? 'true' : 'false', heal: 'false', src_dirty: srcChanged ? 'true' : 'false' },
+      defaults: { unit, subview, policy, visual: srcChanged ? 'true' : 'false', heal: 'false', src_dirty: srcChanged ? 'true' : 'false' },
       steps: [
         { id: 'git_status', primitive: 'git.status', args: [] },
         { id: 'bg_boot', primitive: 'bg.boot', args: [], onFail: 'continue' },
         { id: 'sec_pre', primitive: 'flow.security', args: ['audit', '--raw'], onFail: 'continue' },
         { id: 'snap_pre', primitive: 'bg.snap', args: [], deps: ['bg_boot'] },
-        { id: 'inspect_u', primitive: 'flow.inspect', args: ['${vars.unit}', '--raw'], deps: ['snap_pre'], onFail: 'continue' },
+        { id: 'inspect_u', primitive: 'flow.inspect', args: ['${vars.unit}', '--subview=${vars.subview}', '--raw'], deps: ['snap_pre'], onFail: 'continue' },
         { id: 'cert_pre', primitive: 'flow.cert', args: ['status', '--raw'], deps: ['snap_pre'], onFail: 'continue' },
-        { id: 'heal_opt', primitive: 'flow.heal', args: ['--unit=${vars.unit}', '--apply', '--raw'], deps: ['inspect_u'], when: '${vars.heal}' },
+        { id: 'heal_opt', primitive: 'flow.heal', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--apply', '--raw'], deps: ['inspect_u'], when: '${vars.heal}' },
         { id: 'catalog', primitive: 'npm.catalog', args: [], deps: ['heal_opt'], when: '${vars.src_dirty}' },
         { id: 'atlas', primitive: 'dx.atlas', args: [], deps: ['catalog'], when: '${vars.src_dirty}' },
         { id: 'tsc', primitive: 'npm.tsc', args: [], deps: ['atlas'] },
@@ -119,27 +120,27 @@ export function buildBuiltinPipelines(vars = {}) {
     certify: {
       schema: MACRO_SCHEMA,
       name: 'auto-certify',
-      description: '24-step full THE LAST EXAM V1.1 certification campaign (48 solvers + 0-tok heal + full build + 48 engines/1,080 tests + V1.1証明 engraving + FLOW-RECEIPT)',
+      description: '24-step full EXAM V1.1 cert campaign (48sv + heal + build + 48e/1080t + V1.1証明)',
       mutates: true,
       concurrency: 4,
-      defaults: { unit, policy, visual: 'false', heal: 'true' },
+      defaults: { unit, subview, policy, visual: 'false', heal: 'true' },
       steps: [
         { id: 'git_status', primitive: 'git.status', args: [] },
         { id: 'bg_boot', primitive: 'bg.boot', args: [], onFail: 'continue' },
         { id: 'exam_verify', primitive: 'exam.verify', args: [] },
         { id: 'snap_pre', primitive: 'bg.snap', args: [], deps: ['bg_boot'] },
-        { id: 'inspect_u', primitive: 'flow.inspect', args: ['${vars.unit}', '--raw'], deps: ['snap_pre'] },
-        { id: 'sp_inspect', primitive: 'sp.inspect', args: ['--unit=${vars.unit}', '--ai'], deps: ['snap_pre'], onFail: 'continue' },
-        { id: 'sp_thermal', primitive: 'sp.thermal', args: ['--unit=${vars.unit}', '--ai'], deps: ['snap_pre'], onFail: 'continue' },
+        { id: 'inspect_u', primitive: 'flow.inspect', args: ['${vars.unit}', '--subview=${vars.subview}', '--raw'], deps: ['snap_pre'] },
+        { id: 'sp_inspect', primitive: 'sp.inspect', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--ai'], deps: ['snap_pre'], onFail: 'continue' },
+        { id: 'sp_thermal', primitive: 'sp.thermal', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--ai'], deps: ['snap_pre'], onFail: 'continue' },
         { id: 'cert_pre', primitive: 'flow.cert', args: ['status', '--raw'], deps: ['snap_pre'], onFail: 'continue' },
-        { id: 'heal_apply', primitive: 'flow.heal', args: ['--unit=${vars.unit}', '--apply', '--raw'], deps: ['inspect_u', 'sp_inspect', 'sp_thermal'], when: '${vars.heal}', onFail: 'continue' },
+        { id: 'heal_apply', primitive: 'flow.heal', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--apply', '--raw'], deps: ['inspect_u', 'sp_inspect', 'sp_thermal'], when: '${vars.heal}', onFail: 'continue' },
         { id: 'catalog', primitive: 'npm.catalog', args: [], deps: ['heal_apply'] },
         { id: 'atlas', primitive: 'dx.atlas', args: [], deps: ['catalog'] },
         { id: 'tsc', primitive: 'npm.tsc', args: [], deps: ['atlas'] },
         { id: 'validate', primitive: 'npm.validate', args: ['--ai'], deps: ['atlas'] },
         { id: 'build', primitive: 'npm.build', args: [], deps: ['tsc', 'validate'] },
-        { id: 'exam_v11', primitive: 'exam.run', args: ['--unit=${vars.unit}'], deps: ['build', 'exam_verify'], timeoutMs: 900_000 },
-        { id: 'cert_verify', primitive: 'flow.cert', args: ['verify', '--unit=${vars.unit}', '--raw'], deps: ['exam_v11'], onFail: 'continue' },
+        { id: 'exam_v11', primitive: 'exam.run', args: ['--unit=${vars.unit}', '--subview=${vars.subview}'], deps: ['build', 'exam_verify'], timeoutMs: 900_000 },
+        { id: 'cert_verify', primitive: 'flow.cert', args: ['verify', '--unit=${vars.unit}', '--subview=${vars.subview}', '--raw'], deps: ['exam_v11'], onFail: 'continue' },
         { id: 'cert_status', primitive: 'flow.cert', args: ['status', '--raw'], deps: ['cert_verify'] },
         { id: 'pp_vis', primitive: 'pp.capture', args: ['--warm', '--mode=cad', '--unit=${vars.unit}', '--quality=high', '--ortho-pack', '--contact-sheet=3', '--out=/tmp/flow_ws/pp_cert'], deps: ['exam_v11'], when: '${vars.visual}' },
         { id: 'pp_stop', primitive: 'pp.stop', args: [], deps: ['pp_vis'], when: '${vars.visual}', onFail: 'continue' },
@@ -147,7 +148,7 @@ export function buildBuiltinPipelines(vars = {}) {
         { id: 'sec_selftest', primitive: 'flow.security', args: ['selftest', '--raw'], deps: ['cert_status'] },
         { id: 'sec_full', primitive: 'flow.security', args: ['audit', '--full', '--raw'], deps: ['doc_audit', 'sec_selftest', 'pp_stop'] },
         { id: 'snap_post', primitive: 'bg.snap', args: [], deps: ['sec_full'] },
-        { id: 'finish_gate', primitive: 'flow.finish', args: ['--policy=${vars.policy}', '--unit=${vars.unit}', '--raw'], deps: ['snap_post'] },
+        { id: 'finish_gate', primitive: 'flow.finish', args: ['--policy=${vars.policy}', '--unit=${vars.unit}', '--subview=${vars.subview}', '--raw'], deps: ['snap_post'] },
       ],
     },
 
@@ -155,7 +156,7 @@ export function buildBuiltinPipelines(vars = {}) {
     fabricate: {
       schema: MACRO_SCHEMA,
       name: 'auto-fabricate',
-      description: '22-step new unit/feature end-to-end fabrication: scaffold Layer G -> validate -> heal -> catalog/atlas/tsc/build -> pp ortho -> EXAM V1.1 -> SEC-13 -> snap',
+      description: '22-step unit fabrication: forge scaffold -> heal -> build -> pp -> EXAM -> snap',
       mutates: true,
       concurrency: 4,
       defaults: { unit, policy, visual: 'false', exam: 'false' },
@@ -189,7 +190,7 @@ export function buildBuiltinPipelines(vars = {}) {
     factory: {
       schema: MACRO_SCHEMA,
       name: 'auto-factory',
-      description: '30-step parallel swarm factory orchestrator across multiple units: LPT sharding, batch spatial/thermal/brief audits, unified build, SEC-13, and snap',
+      description: '30-step multi-unit swarm factory: LPT sharding, parallel audits, build, SEC-13, snap',
       mutates: true,
       concurrency: 6,
       defaults: { workers, policy, units: unitsList.join(',') },

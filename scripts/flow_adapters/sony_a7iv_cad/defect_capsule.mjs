@@ -7,114 +7,61 @@
  *   - Comment- and Japanese-prose-stripped 15-line AST slice of ONLY the failing geometry builder
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { estimateTokens } from '../../flow_os/wire_protocol.mjs';
 import { loadSpatialScene } from '../../spatial_engine/scene_extractor.mjs';
+import { buildUnitSourceIndex, resolvePartSourceFromIndex } from '../../exam/source_tracer.mjs';
 
-const PROSE_FIELD_RX = /^\s*(?:title|subtitle|category|plainAnalogy|summary|nextGenInnovation|references|opticsAndPhysics)\s*:/;
+const _unitSourceIndexCache = new Map();
 
-function findPartSourceSpan(repoRoot, unitId, partId) {
-  const unitHint = unitId === 'mishoe' ? 'mishoe' : unitId === 'sensor_fab' ? 'sensorFab' : unitId === 'mirai_2028' ? 'mirai2028' : unitId;
-  const dirs = [path.join(repoRoot, 'src/units'), path.join(repoRoot, 'src/assemblies', unitHint)];
-  const files = [];
-  for (const d of dirs) {
-    if (!fs.existsSync(d)) continue;
-    for (const f of fs.readdirSync(d)) {
-      if (f.endsWith('.ts')) files.push(path.join(d, f));
-    }
+function getCachedUnitSourceIndex(repoRoot, unitId) {
+  const key = `${repoRoot}::${unitId}`;
+  if (!_unitSourceIndexCache.has(key)) {
+    _unitSourceIndexCache.set(key, buildUnitSourceIndex(unitId, repoRoot));
   }
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const needle = new RegExp(`['"\`]${esc(partId)}['"\`]`);
-  const partsSplit = partId.split('-');
-  const suffixNeedle = partsSplit.length >= 3
-    ? new RegExp(`${esc('-' + partsSplit.slice(-2).join('-'))}['"\`]`)
-    : null;
-
-  const extractAt = (fp, lines, i) => {
-    const rel = path.relative(repoRoot, fp);
-    const picked = [];
-    let skippingArray = false;
-    for (let j = Math.max(0, i - 2); j < Math.min(lines.length, i + 70) && picked.length < 15; j++) {
-      const raw = lines[j];
-      const tr = raw.trim();
-      if (!tr || tr.startsWith('//') || tr.startsWith('*') || tr.startsWith('/*')) continue;
-      if (PROSE_FIELD_RX.test(raw)) {
-        if (tr.endsWith('[')) skippingArray = true;
-        continue;
-      }
-      if (skippingArray) {
-        if (tr.startsWith(']')) skippingArray = false;
-        continue;
-      }
-      const compact = tr.replace(/['"`][^'"`]*[ぁ-んァ-ヶ一-龯][^'"`]*['"`]/g, '"<JA>"');
-      picked.push(`L${j + 1}: ${compact.slice(0, 96)}`);
-    }
-    return { file: rel, line: i + 1, snippet: picked };
-  };
-
-  for (const fp of files) {
-    const lines = fs.readFileSync(fp, 'utf8').split(/\r?\n/);
-    for (let i = 0; i < lines.length; i++) {
-      if (needle.test(lines[i])) return extractAt(fp, lines, i);
-    }
-  }
-  if (suffixNeedle) {
-    for (const fp of files) {
-      const lines = fs.readFileSync(fp, 'utf8').split(/\r?\n/);
-      for (let i = 0; i < lines.length; i++) {
-        if (suffixNeedle.test(lines[i])) return extractAt(fp, lines, i);
-      }
-    }
-  }
-  return { file: '-', line: 0, snippet: [] };
+  return _unitSourceIndexCache.get(key);
 }
 
-function renderAsciiSlice(scene, targetPart, otherPart) {
-  const b = targetPart.box;
-  const cx = 0.5 * (b[0] + b[3]);
-  const cy = 0.5 * (b[1] + b[4]);
-  const cz = 0.5 * (b[2] + b[5]);
-  const spanX = Math.max(4, (b[3] - b[0]) * 1.4);
-  const spanY = Math.max(4, (b[4] - b[1]) * 1.4);
-  const cols = 16;
-  const rows = 5;
-  const grid = [];
-  for (let r = rows - 1; r >= 0; r--) {
-    let line = '';
-    const y = cy - spanY * 0.5 + ((r + 0.5) / rows) * spanY;
-    for (let c = 0; c < cols; c++) {
-      const x = cx - spanX * 0.5 + ((c + 0.5) / cols) * spanX;
-      const inT = x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && cz >= b[2] && cz <= b[5];
-      let inO = false;
-      if (otherPart) {
-        const ob = otherPart.box;
-        inO = x >= ob[0] && x <= ob[3] && y >= ob[1] && y <= ob[4] && cz >= ob[2] && cz <= ob[5];
-      }
-      line += inT && inO ? 'X' : inT ? '!' : inO ? '#' : '.';
-    }
-    grid.push(line);
+function formatNumericGapLine(targetPart, otherPart) {
+  const a = targetPart.box;
+  if (!otherPart || !Array.isArray(otherPart.box)) {
+    const sz = [a[3] - a[0], a[4] - a[1], a[5] - a[2]].map((n) => Number(n).toFixed(2));
+    return `GAP|vs=-|size=[${sz.join(',')}]mm`;
   }
-  return `SLICE_XY(z=${cz.toFixed(1)},.=free,!=target,#=other,X=clash): ${grid.join('/')}`;
+  const b = otherPart.box;
+  // Positive = clearance gap; negative = overlap depth on that axis
+  const axisGap = (aMin, aMax, bMin, bMax) => {
+    const gap = Math.max(aMin - bMax, bMin - aMax);
+    if (gap > 0) return gap;
+    return -Math.min(aMax - bMin, bMax - aMin);
+  };
+  const gx = axisGap(a[0], a[3], b[0], b[3]);
+  const gy = axisGap(a[1], a[4], b[1], b[4]);
+  const gz = axisGap(a[2], a[5], b[2], b[5]);
+  const dist = Math.hypot(Math.max(0, gx), Math.max(0, gy), Math.max(0, gz));
+  const f = (n) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+  return `GAP|vs=${otherPart.id}|dist=${dist.toFixed(3)}mm|dxyz=[${f(gx)},${f(gy)},${f(gz)}]`;
 }
 
 export function formatTierBCapsuleFromScene(repoRoot, scene, unitId, defect) {
   const target = scene.parts.find((p) => p.id === defect.partId);
   const other = defect.otherId ? scene.parts.find((p) => p.id === defect.otherId) : null;
-  const src = findPartSourceSpan(repoRoot, unitId, defect.partId);
+  const idx = getCachedUnitSourceIndex(repoRoot, unitId);
+  const traced = resolvePartSourceFromIndex(idx, defect.partId);
+  const srcLoc = traced?.file && traced.file !== '-' ? `${traced.file}:${traced.line}` : '-:0';
+  const snippet = Array.isArray(traced?.snippet) ? traced.snippet : [];
 
   const lines = [
-    `FLOW_DEFECT|id=${defect.partId}|tier=B|kind=${defect.kind || 'SHAPE'}|reason=${defect.reason || 'REDESIGN'}|src=${src.file}:${src.line}`,
+    `FLOW_DEFECT|id=${defect.partId}|tier=B|kind=${defect.kind || 'SHAPE'}|reason=${defect.reason || 'REDESIGN'}|src=${srcLoc}${traced?.builderFn && traced.builderFn !== '-' ? `|fn=${traced.builderFn}` : ''}`,
   ];
   if (target) {
     const b = target.box.map((n) => Number(n).toFixed(2));
     lines.push(`GEOM|aabb=[${b.slice(0, 3).join(',')}..${b.slice(3, 6).join(',')}]|vol=${target.volumeMm3}mm3|tris=${target.meshCount}m`);
-    lines.push(renderAsciiSlice(scene, target, other));
+    lines.push(formatNumericGapLine(target, other));
   }
   if (defect.otherId || defect.residualMm) {
     lines.push(`CONFLICT|vs=${defect.otherId || '-'}|res_mm=${defect.residualMm ?? '-'}|open_edges=${defect.openEdges ?? 0}|self_x=${defect.selfIntersections ?? 0}`);
   }
-  for (const s of src.snippet.slice(0, 8)) lines.push(`AST|${s}`);
+  for (const s of snippet.slice(0, 6)) lines.push(`AST|${s}`);
 
   // Guarantee <= 250 tokens strictly
   let out = [...lines];

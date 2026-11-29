@@ -14,24 +14,24 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  STAGE2_COMPOSITES as STAGE2_COMPOSITE_UNITS,
+  UNIT_ASM_DIRS,
+  asmDirNameToUnit,
+  unitToAsmDirNames,
+  unitToDataFileName,
+  unitToUnitFileName,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const ROOT = process.cwd();
 
-export const UNIT_ASM_DIRS = Object.freeze({
-  mishoe: ['mishoe'],
-  sensor_fab: ['sensorFab'],
-  mirai_2028: ['mirai2028'],
-  micro: ['sensor'],
-  micro_v2: ['sensor'],
-  camera_body: ['mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-  integrated: ['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'],
-});
-
-export const STAGE2_COMPOSITE_UNITS = new Set(['camera_body', 'integrated']);
+export { UNIT_ASM_DIRS, STAGE2_COMPOSITE_UNITS };
 
 const PROSE_FIELD_RX = /^\s*(?:title|subtitle|category|plainAnalogy|summary|nextGenInnovation|references|opticsAndPhysics|beginnerSummary|scoreRationale)\s*:/;
 const EXPORT_FN_RX = /^\s*export\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(|^\s*export\s+const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(/;
 const LOCAL_FN_RX = /^\s*(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/;
+const GEOM_MAT_LINE_RX = /(?:Geometry|make[A-Za-z0-9_]*(?:Mesh|Box|Cyl|Ring|Tube|Disc|Plate|Bevel|Bar|Slab|Block|Frame|Prism|Lens|Pad|Screw|Nut|Pin)|mats\.[A-Za-z0-9_]+|new\s+THREE\.Mesh|ExtrudeGeometry|LatheGeometry|CylinderGeometry|BoxGeometry)/;
+const PRIOR_CALL_BOUNDARY_RX = /^\s*(?:add|finalize[A-Za-z0-9_]*Part|parts\.push)\s*\(/;
 
 function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,7 +50,66 @@ function findEnclosingFunction(lines, lineIdx) {
   return localHit || '-';
 }
 
-function extractCompactCadSnippet(lines, lineIdx, maxLines = 8) {
+function formatSnippetLine(idx, raw) {
+  const tr = raw.trim();
+  const compact = tr.replace(/['"`][^'"`]*[ぁ-んァ-ヶ一-龯][^'"`]*['"`]/g, '"<JA>"');
+  return `L${idx + 1}: ${compact.slice(0, 110)}`;
+}
+
+function extractCompactCadSnippet(lines, lineIdx, maxLines = 8, { tier = 1 } = {}) {
+  // Tier-2 HELPER_CALLSITE: geometry/material declarations (`BoxGeometry`, `make*Mesh`, `mats.*`)
+  // live ABOVE `add('id', ...)`. Scan UPWARD up to 14 lines to the prior `{` / `add(` boundary.
+  if (tier === 2) {
+    const minIdx = Math.max(0, lineIdx - 14);
+    let blockStart = lineIdx;
+    for (let j = lineIdx - 1; j >= minIdx; j--) {
+      const tr = lines[j].trim();
+      if (PRIOR_CALL_BOUNDARY_RX.test(lines[j])) {
+        blockStart = j + 1;
+        break;
+      }
+      if (tr === '{' || tr.endsWith('{') || tr === '}') {
+        blockStart = tr === '}' ? j + 1 : j + 1;
+        break;
+      }
+      blockStart = j;
+    }
+
+    const geomLines = [];
+    const otherAbove = [];
+    for (let j = blockStart; j < lineIdx; j++) {
+      const raw = lines[j];
+      const tr = raw.trim();
+      if (!tr || tr.startsWith('//') || tr.startsWith('*') || tr.startsWith('/*')) continue;
+      if (PROSE_FIELD_RX.test(raw)) continue;
+      if (GEOM_MAT_LINE_RX.test(tr)) {
+        geomLines.push({ idx: j, line: formatSnippetLine(j, raw) });
+      } else if (tr !== 'const g = new THREE.Group();' && tr !== '{' && tr !== '}') {
+        otherAbove.push({ idx: j, line: formatSnippetLine(j, raw) });
+      }
+    }
+
+    // Collect the add(...) call itself (1-2 lines if multi-line)
+    const callLines = [];
+    const callEnd = Math.min(lines.length, lineIdx + 6);
+    for (let j = lineIdx; j < callEnd && callLines.length < 2; j++) {
+      const tr = lines[j].trim();
+      if (!tr || tr.startsWith('//')) continue;
+      callLines.push({ idx: j, line: formatSnippetLine(j, lines[j]) });
+      if (tr.includes(');') || tr === '}') break;
+    }
+
+    const aboveBudget = Math.max(1, maxLines - callLines.length);
+    const chosenAbove = geomLines.length >= aboveBudget
+      ? geomLines.slice(-aboveBudget)
+      : [...geomLines, ...otherAbove].sort((a, b) => a.idx - b.idx).slice(-aboveBudget);
+
+    const combined = [...chosenAbove, ...callLines];
+    if (combined.length > 0) {
+      return combined.slice(0, maxLines).map((x) => x.line);
+    }
+  }
+
   const start = Math.max(0, lineIdx - 1);
   const end = Math.min(lines.length, lineIdx + 42);
   const picked = [];
@@ -67,8 +126,7 @@ function extractCompactCadSnippet(lines, lineIdx, maxLines = 8) {
       if (tr.startsWith(']')) skippingArray = false;
       continue;
     }
-    const compact = tr.replace(/['"`][^'"`]*[ぁ-んァ-ヶ一-龯][^'"`]*['"`]/g, '"<JA>"');
-    picked.push(`L${j + 1}: ${compact.slice(0, 110)}`);
+    picked.push(formatSnippetLine(j, raw));
   }
   return picked;
 }
@@ -76,14 +134,11 @@ function extractCompactCadSnippet(lines, lineIdx, maxLines = 8) {
 function inferStage1UnitFromRel(relPath) {
   const m = String(relPath || '').replace(/\\/g, '/').match(/^src\/assemblies\/([^/]+)\//);
   if (!m) return null;
-  const dir = m[1];
-  if (dir === 'sensorFab') return 'sensor_fab';
-  if (dir === 'mirai2028') return 'mirai_2028';
-  return dir;
+  return asmDirNameToUnit(m[1]);
 }
 
 function collectUnitTsFiles(repoRoot, unitId) {
-  const asmDirs = UNIT_ASM_DIRS[unitId] || [unitId];
+  const asmDirs = unitToAsmDirNames(unitId);
   const files = [];
   const seen = new Set();
 
@@ -103,8 +158,7 @@ function collectUnitTsFiles(repoRoot, unitId) {
     }
   }
 
-  const unitTs = unitId === 'mishoe' ? 'mi_shoe.ts' : `${unitId}.ts`;
-  addFile(path.join(repoRoot, 'src/units', unitTs));
+  addFile(path.join(repoRoot, 'src/units', unitToUnitFileName(unitId)));
   if (STAGE2_COMPOSITE_UNITS.has(unitId)) {
     addFile(path.join(repoRoot, 'src/units', 'camera_macro_shared.ts'));
   }
@@ -114,7 +168,7 @@ function collectUnitTsFiles(repoRoot, unitId) {
 
 function indexUnitJsonLines(repoRoot, unitId) {
   const map = new Map();
-  const dataFile = unitId === 'mishoe' ? 'mi_shoe.json' : `${unitId}.json`;
+  const dataFile = unitToDataFileName(unitId);
   const jsonAbs = path.join(repoRoot, 'src/data', dataFile);
   if (!fs.existsSync(jsonAbs)) return map;
   const rel = path.relative(repoRoot, jsonAbs).replace(/\\/g, '/');
@@ -270,7 +324,7 @@ export function resolvePartSourceFromIndex(index, partId, { maxSnippetLines = 8 
   const jsonLoc = index.jsonLines.get(partId) || '-';
 
   if (!hit) {
-    const fallbackFile = index.unitId === 'mishoe' ? 'src/units/mi_shoe.ts' : `src/units/${index.unitId}.ts`;
+    const fallbackFile = `src/units/${unitToUnitFileName(index.unitId)}`;
     return {
       partId,
       loc: poseEntry ? poseEntry.loc : `${fallbackFile}:1`,
@@ -291,7 +345,7 @@ export function resolvePartSourceFromIndex(index, partId, { maxSnippetLines = 8 
   const lines = index.fileContents.get(hit.file) || [];
   const lineIdx = Math.max(0, hit.line - 1);
   const fn = findEnclosingFunction(lines, lineIdx);
-  const snippet = extractCompactCadSnippet(lines, lineIdx, maxSnippetLines);
+  const snippet = extractCompactCadSnippet(lines, lineIdx, maxSnippetLines, { tier: hit.tier });
   const upstreamStage1Unit = index.isStage2 ? inferStage1UnitFromRel(hit.file) : null;
 
   return {

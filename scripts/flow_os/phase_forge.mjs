@@ -31,8 +31,55 @@ import { assertPathConfined } from './security_fortress.mjs';
 import { readPermit } from './permit_manager.mjs';
 import { syncTwoBooks } from './doc_sync.mjs';
 import { estimateTokens } from './wire_protocol.mjs';
+import {
+  unitToDataFileName,
+  unitToPrimaryAsmDirName,
+  unitToUnitRel,
+} from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const SAFE_SLUG_RX = /^[a-z0-9][a-z0-9_]{1,31}$/;
+
+/**
+ * T4: Compute exact `:start-end` 1-indexed line range for `@FLOW_SLOT:<NAME>_START..END`
+ * inside a freshly forged file so AI jumps directly to edit coordinates without scanning.
+ */
+function resolveFlowSlotLoc(repoRoot, relPath, slotName) {
+  const abs = path.join(repoRoot, relPath);
+  if (!fs.existsSync(abs)) return relPath;
+  const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
+  const startToken = `@FLOW_SLOT:${slotName}_START`;
+  const endToken = `@FLOW_SLOT:${slotName}_END`;
+  let s = -1;
+  let e = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (s < 0 && lines[i].includes(startToken)) s = i + 1;
+    else if (s >= 0 && lines[i].includes(endToken)) {
+      e = i + 1;
+      break;
+    }
+  }
+  if (s > 0 && e >= s) return `${relPath}:${s}-${e}`;
+  if (s > 0) return `${relPath}:${s}-${lines.length}`;
+  return `${relPath}:1-${lines.length}`;
+}
+
+function resolveJsonPrefixLoc(repoRoot, relPath, prefix) {
+  const abs = path.join(repoRoot, relPath);
+  if (!fs.existsSync(abs)) return relPath;
+  const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
+  let first = -1;
+  let last = -1;
+  const needle = `"id": "${prefix}`;
+  const needleCompact = `"id":"${prefix}`;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes(needle) || lines[i].includes(needleCompact)) {
+      if (first < 0) first = i + 1;
+      last = i + 1;
+    }
+  }
+  if (first > 0) return `${relPath}:${first}-${Math.min(lines.length, last + 20)}`;
+  return `${relPath}:1-${lines.length}`;
+}
 
 export function normalizePhaseName(raw) {
   const s = String(raw || '').trim().toLowerCase();
@@ -196,7 +243,7 @@ export function inspectPhase(ctx, { phase: rawPhase, unitId = null } = {}) {
         lines: ['FLOW1|cmd=forge:inspect|status=ERR|msg=--phase=existing requires --unit=<unitId>'],
       };
     }
-    const dataFile = u === 'mishoe' ? 'mi_shoe.json' : `${u}.json`;
+    const dataFile = unitToDataFileName(u);
     const j = readJsonSafe(path.join(ctx.repoRoot, 'src/data', dataFile));
     if (!j) {
       return {
@@ -205,7 +252,7 @@ export function inspectPhase(ctx, { phase: rawPhase, unitId = null } = {}) {
         lines: [`FLOW1|cmd=forge:inspect|status=ERR|msg=Unit '${u}' not found at src/data/${dataFile}`],
       };
     }
-    const asmDir = u === 'mishoe' ? 'mishoe' : u === 'sensor_fab' ? 'sensorFab' : u === 'mirai_2028' ? 'mirai2028' : u;
+    const asmDir = unitToPrimaryAsmDirName(u);
     const asmAbs = path.join(ctx.repoRoot, 'src/assemblies', asmDir);
     const tsFiles = fs.existsSync(asmAbs) ? fs.readdirSync(asmAbs).filter((f) => f.endsWith('.ts')).sort() : [];
     const lines = [
@@ -836,10 +883,10 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       atomicWriteSync(jsonAbs, JSON.stringify(origJson, null, 2) + '\n');
 
       slots.push(
-        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END (ResourceCache mats only)`,
-        `FORGE_SLOT|2|PARTS_JSON|src/data/original.json|Expand ${prefix}* parts (originalSubView=${sv})`,
-        `FORGE_SLOT|3|SCHEMATICS|${schemRel}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
-        `FORGE_SLOT|4|EXPLANATION|${bpRel}|Write BOM, physics & build documentation`
+        `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END (ResourceCache mats only)`,
+        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, 'src/data/original.json', prefix)}|Expand ${prefix}* parts (originalSubView=${sv})`,
+        `FORGE_SLOT|3|SCHEMATICS|${resolveFlowSlotLoc(repoRoot, schemRel, 'SCHEMATICS')}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
+        `FORGE_SLOT|4|EXPLANATION|${resolveFlowSlotLoc(repoRoot, bpRel, 'EXPLANATION')}|Write BOM, physics & build documentation`
       );
     } else if (phase === 'mirai_2028') {
       const info = parseManifestEntries(repoRoot, 'mirai_2028');
@@ -920,10 +967,10 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       atomicWriteSync(jsonAbs, JSON.stringify(mJson, null, 2) + '\n');
 
       slots.push(
-        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit watchmaker 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
-        `FORGE_SLOT|2|PARTS_JSON|src/data/mirai_2028.json|Expand ${prefix}* parts (miraiSubView=${sv})`,
-        `FORGE_SLOT|3|SCHEMATICS|${schemRel}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
-        `FORGE_SLOT|4|EXPLANATION|${repRel}|Write FH2028 research report & run npm run mirai:content`
+        `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit watchmaker 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
+        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, 'src/data/mirai_2028.json', prefix)}|Expand ${prefix}* parts (miraiSubView=${sv})`,
+        `FORGE_SLOT|3|SCHEMATICS|${resolveFlowSlotLoc(repoRoot, schemRel, 'SCHEMATICS')}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
+        `FORGE_SLOT|4|EXPLANATION|${resolveFlowSlotLoc(repoRoot, repRel, 'EXPLANATION')}|Write FH2028 research report & run npm run mirai:content`
       );
     } else if (phase === 'sensor_fab') {
       const info = parseManifestEntries(repoRoot, 'sensor_fab');
@@ -1017,10 +1064,10 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       atomicWriteSync(jsonAbs, JSON.stringify(fJson, null, 2) + '\n');
 
       slots.push(
-        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit semiconductor process stage 3D CAD inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
-        `FORGE_SLOT|2|PHYSICS_OV|${ovRel}|Add zero-GC process flow overlay animations`,
-        `FORGE_SLOT|3|PARTS_JSON|src/data/sensor_fab.json|Expand ${prefix}* parts (fabVolume=${vol})`,
-        `FORGE_SLOT|4|SCHEMATICS|${schemRel}|Draw bespoke process schematic SVGs`
+        `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit semiconductor process stage 3D CAD inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
+        `FORGE_SLOT|2|PHYSICS_OV|${resolveFlowSlotLoc(repoRoot, ovRel, 'PHYSICS_OVERLAY')}|Add zero-GC process flow overlay animations`,
+        `FORGE_SLOT|3|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, 'src/data/sensor_fab.json', prefix)}|Expand ${prefix}* parts (fabVolume=${vol})`,
+        `FORGE_SLOT|4|SCHEMATICS|${resolveFlowSlotLoc(repoRoot, schemRel, 'SCHEMATICS')}|Draw bespoke process schematic SVGs`
       );
     } else if (phase === 'standalone') {
       const prefix = `${toKebabCase(slug)}-`;
@@ -1094,14 +1141,14 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       );
 
       slots.push(
-        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit standalone 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
-        `FORGE_SLOT|2|PARTS_JSON|${jsonRel}|Expand parts metadata & technical explanations`,
-        `FORGE_SLOT|3|SCHEMATICS|${schemRel}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
-        `FORGE_SLOT|4|UNIT_ENTRY|${unitTsRel}|Optional heroSpecs, dynamic rig, or physics overlay`
+        `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit standalone 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
+        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, jsonRel, prefix)}|Expand parts metadata & technical explanations`,
+        `FORGE_SLOT|3|SCHEMATICS|${resolveFlowSlotLoc(repoRoot, schemRel, 'SCHEMATICS')}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
+        `FORGE_SLOT|4|UNIT_ENTRY|${resolveFlowSlotLoc(repoRoot, unitTsRel, 'UNIT_OPTIONS')}|Optional heroSpecs, dynamic rig, or physics overlay`
       );
     } else if (phase === 'existing') {
       if (!targetExistingUnit) throw new Error('--phase=existing requires --unit=<unitId>');
-      const asmDir = targetExistingUnit === 'mishoe' ? 'mishoe' : targetExistingUnit === 'sensor_fab' ? 'sensorFab' : targetExistingUnit === 'mirai_2028' ? 'mirai2028' : targetExistingUnit;
+      const asmDir = unitToPrimaryAsmDirName(targetExistingUnit);
       const camel = toCamelCase(slug);
       const partsTsRel = `src/assemblies/${asmDir}/${camel}Parts.ts`;
       const prefix = `${toKebabCase(targetExistingUnit)}-${toKebabCase(slug)}-`;
@@ -1122,7 +1169,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
 
       writeNewFileTracked(path.join(repoRoot, partsTsRel), generateStandalonePartsSource(targetExistingUnit, title, specs).replace(`unit=${targetExistingUnit}`, `unit=${targetExistingUnit}`).replace(`build${toPascalCase(targetExistingUnit)}Parts`, `build${toPascalCase(slug)}Parts`), tracker);
       slots.push(
-        `FORGE_SLOT|1|3D_CAD|${partsTsRel}|Edit part group 3D CAD geometry & import into src/units/${targetExistingUnit === 'mishoe' ? 'mi_shoe' : targetExistingUnit}.ts`
+        `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit part group 3D CAD geometry & import into ${unitToUnitRel(targetExistingUnit)}`
       );
     }
 
@@ -1141,8 +1188,8 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
 
     const svFlag = verifySubView != null ? ` --subview=${verifySubView}` : '';
     const nextVerify = certKey && certKey !== 'EXCL'
-      ? `npm run flow -- ship --unit=${verifyUnit}${svFlag} --policy=integrator --full-exam`
-      : `npm run flow -- exec sp inspect --unit=${verifyUnit}${svFlag} --ai`;
+      ? `node scripts/flow_os/flow.mjs ship --unit=${verifyUnit}${svFlag} --policy=integrator --full-exam`
+      : `node scripts/flow_os/flow.mjs exec sp inspect --unit=${verifyUnit}${svFlag} --ai`;
 
     return {
       ok: true,
@@ -1233,6 +1280,8 @@ export async function runForgeSelftest(ctx, agent) {
         phase: 'original', slug: 'hotaru_test', title: 'Ranper Hotaru 1', repoRootOverride: tmpRoot, skipVerify: true,
       });
       if (!r1.ok) throw new Error(`original forge failed: ${r1.lines.join(' ')}`);
+      const slot1 = r1.lines.find((l) => l.startsWith('FORGE_SLOT|1|3D_CAD|')) || '';
+      if (!/:\d+-\d+\|/.test(slot1)) throw new Error(`FORGE_SLOT missing :start-end range: ${slot1}`);
       const origJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/original.json'), 'utf8'));
       const sv2Parts = origJ.parts.filter((p) => p.originalSubView === 2);
       if (sv2Parts.length !== 3) throw new Error(`Expected 3 sv2 parts, got ${sv2Parts.length}`);
@@ -1255,7 +1304,7 @@ export async function runForgeSelftest(ctx, agent) {
         throw new Error('standalone unit TS not created');
       }
 
-      return 'original(sv2)+mirai(sv9)+fab(vol6)+standalone(gimbal_test) all wired cleanly';
+      return 'original(sv2)+mirai(sv9)+fab(vol6)+standalone(gimbal_test) wired cleanly with :start-end slots';
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

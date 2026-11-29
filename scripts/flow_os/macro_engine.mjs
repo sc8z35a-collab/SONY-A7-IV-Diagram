@@ -307,20 +307,53 @@ function spawnAsyncSafe(bin, args, { cwd, env, timeoutMs = 600_000 }) {
   });
 }
 
-function runInternalScaffoldUnit(ctx, args) {
+async function runInternalScaffoldUnit(ctx, agent, args) {
+  const phaseArg = args.find((a) => a.startsWith('--phase='))?.slice(8) || '';
+  const slugArg = args.find((a) => a.startsWith('--slug='))?.slice(7) || '';
   const unitArg = args.find((a) => a.startsWith('--unit='))?.slice(7) || '';
-  const unitId = unitArg.replace(/[^a-z0-9_]/g, '');
+  const titleArg = args.find((a) => a.startsWith('--title='))?.slice(8) || '';
+  const partsSpecArg = args.find((a) => a.startsWith('--parts-spec='))?.slice(13) || null;
+  const dryRun = args.includes('--dry-run');
+
+  const unitId = (slugArg || unitArg).replace(/[^a-z0-9_]/g, '');
   if (!unitId) {
-    return { status: EXIT_ERROR, stdout: 'SCAFFOLD|err=missing --unit=<slug>', stderr: '' };
+    return { status: EXIT_ERROR, stdout: 'SCAFFOLD|err=missing --unit=<slug> or --slug=<slug>', stderr: '' };
   }
-  const created = [];
+
+  // Delegate directly to FLOW OS 1.1 Universal Phase Forge (`phase_forge.mjs`)
+  if (phaseArg || slugArg) {
+    const { createPhaseScaffold } = await import('./phase_forge.mjs');
+    const res = await createPhaseScaffold(ctx, agent, {
+      phase: phaseArg || 'standalone',
+      slug: unitId,
+      title: titleArg || unitId,
+      unitId: unitArg || null,
+      partsSpec: partsSpecArg,
+      dryRun,
+    });
+    return { status: res.exitCode, stdout: (res.lines || []).join('\n'), stderr: '' };
+  }
+
+  // Legacy `--unit=<U>`: if unit does not exist yet, forge standalone via phase_forge; else ensure Layer G pose.tsv exists
+  const unitTsPath = path.join(ctx.repoRoot, 'src/units', `${unitId === 'mishoe' ? 'mi_shoe' : unitId}.ts`);
   const posePath = path.join(ctx.repoRoot, 'src/units', `${unitId}.pose.tsv`);
   const conf = assertPathConfined(posePath, [ctx.repoRoot]);
   if (!conf.ok) {
     return { status: EXIT_SECURITY_BLOCKED, stdout: '', stderr: 'SEC-05 path escape' };
   }
+  if (!fs.existsSync(unitTsPath) && fs.existsSync(path.join(ctx.repoRoot, 'src/units/registry.ts'))) {
+    const { createPhaseScaffold } = await import('./phase_forge.mjs');
+    const res = await createPhaseScaffold(ctx, agent, {
+      phase: 'standalone',
+      slug: unitId,
+      title: titleArg || unitId,
+      dryRun,
+    });
+    return { status: res.exitCode, stdout: (res.lines || []).join('\n'), stderr: '' };
+  }
+  const created = [];
   if (!fs.existsSync(posePath) && fs.existsSync(path.join(ctx.repoRoot, 'src/units'))) {
-    atomicWriteSync(posePath, `# FLOW V1.1 Layer G Pose Overrides for ${unitId}\n# partId\tdx\tdy\tdz\trx\try\trz\n`);
+    atomicWriteSync(posePath, `# FLOW OS 1.1 Layer G Pose Overrides for ${unitId}\n# partId\tdx\tdy\tdz\trx\try\trz\n`);
     created.push(`src/units/${unitId}.pose.tsv`);
   }
   return {
@@ -328,6 +361,19 @@ function runInternalScaffoldUnit(ctx, args) {
     stdout: `SCAFFOLD|unit=${unitId}|created=${created.join(',') || 'already_exists'}`,
     stderr: '',
   };
+}
+
+const MACRO_FAIL_LINE_RX = /\b(?:FAIL|ERROR|ERR|SEC_BLOCK|BLOCKED|FATAL)\b|error TS\d+:|TS\d+:|Error:|AssertionError|SyntaxError|TypeError|DOC_FAIL|SEC_FAIL|\[FAIL\]/;
+const MACRO_BANNER_RX = /^(?:npm notice|=+\s|-{4,}|\*{4,}|_{4,})/;
+
+function extractStepSummaryLine(stdout, stderr, status) {
+  const errLines = String(stderr || '').split('\n').map((l) => l.trim()).filter((l) => l && !MACRO_BANNER_RX.test(l));
+  const outLines = String(stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !MACRO_BANNER_RX.test(l));
+  if (status !== 0) {
+    const hit = outLines.find((l) => MACRO_FAIL_LINE_RX.test(l)) || errLines.find((l) => MACRO_FAIL_LINE_RX.test(l)) || errLines[0] || outLines[0];
+    return redactSecrets(hit || `exit=${status}`).slice(0, 140);
+  }
+  return redactSecrets(outLines[0] || errLines[0] || 'OK').slice(0, 140);
 }
 
 const SAFE_MACRO_VAR_RX = /^[A-Za-z0-9_.,:/-]{0,128}$/;
@@ -388,7 +434,7 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
 
   const stepOutputs = {};
   const stepResults = [];
-  const logChunks = [`# FLOW V1.1 DAG RUN: ${spec.name} (${new Date().toISOString()})`];
+  const logEntries = [{ stepId: null, text: `# FLOW OS 1.1 DAG RUN: ${spec.name} (${new Date().toISOString()})` }];
   let aborted = false;
   let finalExit = EXIT_OK;
 
@@ -399,7 +445,7 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
       env: { ...process.env, ...(agent?.envOverlay || {}) },
       timeoutMs: 60_000,
     });
-    logChunks.push(`## PRE_MUTATION_SNAP exit=${snapRes.status}\n${snapRes.stdout}`);
+    logEntries.push({ stepId: null, text: `## PRE_MUTATION_SNAP exit=${snapRes.status}\n${redactSecrets(snapRes.stdout || '')}` });
   }
 
   for (let wi = 0; wi < val.waves.length; wi++) {
@@ -437,7 +483,7 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
       if (st.primitive === 'noop') {
         res = { status: EXIT_OK, stdout: `NOOP|id=${st.id}|args=${resolvedArgs.join(' ')}`, stderr: '' };
       } else if (st.primitive === 'scaffold.unit') {
-        res = runInternalScaffoldUnit(ctx, resolvedArgs);
+        res = await runInternalScaffoldUnit(ctx, agent, resolvedArgs);
       } else {
         // Gracefully skip repo-specific tools when running on a portable non-CAD repo
         if (prim.bin === 'node' && prim.prefix[0]?.startsWith('scripts/') && !fs.existsSync(path.join(ctx.repoRoot, prim.prefix[0]))) {
@@ -453,12 +499,14 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
 
       // Optional self-healing retry if step declares `onFail: 'heal_and_retry'`
       if (res.status !== 0 && st.onFail === 'heal_and_retry' && vars.unit && fs.existsSync(path.join(ctx.repoRoot, 'scripts/flow_os/flow.mjs'))) {
+        const healArgs = ['scripts/flow_os/flow.mjs', 'heal', `--unit=${vars.unit}`, '--apply', '--raw'];
+        if (vars.subview) healArgs.push(`--subview=${vars.subview}`);
         const healRes = await spawnAsyncSafe(
           'node',
-          ['scripts/flow_os/flow.mjs', 'heal', `--unit=${vars.unit}`, '--apply', '--raw'],
+          healArgs,
           { cwd: ctx.repoRoot, env: { ...process.env, ...(agent?.envOverlay || {}) }, timeoutMs: 300_000 }
         );
-        logChunks.push(`## AUTO_HEAL_RETRY(${st.id}) exit=${healRes.status}\n${healRes.stdout}`);
+        logEntries.push({ stepId: null, text: `## AUTO_HEAL_RETRY(${st.id}) exit=${healRes.status}\n${redactSecrets(healRes.stdout || '')}` });
         if (healRes.status === 0 && !prim.internal) {
           res = await spawnAsyncSafe(prim.bin, [...prim.prefix, ...resolvedArgs], {
             cwd: ctx.repoRoot,
@@ -469,14 +517,12 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
       }
 
       const ms = Math.round(performance.now() - st0);
-      const firstLine = redactSecrets(
-        (res.stdout || res.stderr || '')
-          .split('\n')
-          .map((l) => l.trim())
-          .find((l) => l && !l.startsWith('npm notice')) || `exit=${res.status}`
-      ).slice(0, 140);
+      const firstLine = extractStepSummaryLine(res.stdout, res.stderr, res.status);
 
-      logChunks.push(`## STEP ${st.id} (${st.primitive}) exit=${res.status} ${ms}ms\n${redactSecrets(res.stdout || '')}\n${redactSecrets(res.stderr || '')}`);
+      logEntries.push({
+        stepId: st.id,
+        text: `## STEP ${st.id} (${st.primitive}) exit=${res.status} ${ms}ms\n${redactSecrets(res.stdout || '')}${res.stderr ? `\n${redactSecrets(res.stderr)}` : ''}`,
+      });
 
       const ok = res.status === 0;
       stepOutputs[st.id] = { ok, skipped: false, exit: res.status, summary: firstLine };
@@ -508,10 +554,29 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
     }
   }
 
+  // Compute exact 1-indexed line ranges for every step inside dag_<runId>.log
+  const stepSpans = new Map();
+  let curLine = 1;
+  const joinedParts = [];
+  for (let i = 0; i < logEntries.length; i++) {
+    const entry = logEntries[i];
+    const lineCount = entry.text.split('\n').length;
+    const startLine = curLine;
+    const endLine = curLine + lineCount - 1;
+    if (entry.stepId) stepSpans.set(entry.stepId, `${startLine}-${endLine}`);
+    joinedParts.push(entry.text);
+    // `\n\n` separator adds 1 blank line between entries
+    curLine = endLine + 2;
+  }
+
   const runId = `${spec.name}_${Date.now()}`;
   const spillLog = path.join(agent.agentWs, `dag_${runId}.log`);
-  atomicWriteSync(spillLog, logChunks.join('\n\n') + '\n');
+  atomicWriteSync(spillLog, joinedParts.join('\n\n') + '\n');
   try { fs.chmodSync(spillLog, 0o600); } catch {}
+
+  for (const r of stepResults) {
+    r.logSpan = stepSpans.get(r.id) || null;
+  }
 
   const elapsedMs = Math.round(performance.now() - t0);
   const passSteps = stepResults.filter((r) => r.status === 'PASS');
@@ -519,15 +584,41 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
   const failCnt = stepResults.filter((r) => r.status === 'FAIL' || r.status === 'SEC_BLOCK').length;
   const warnCnt = stepResults.filter((r) => r.status === 'WARN').length;
 
-  // Token-compressed output: collapse PASS steps into 1 rollup line by default (emit details for WARN/FAIL or --verbose)
-  const detailLines = verbose
-    ? stepResults.map((r) => formatRecord('STEP', { id: r.id, st: r.status, ms: r.ms, out: r.summary }))
-    : [
-        ...(passSteps.length > 0 ? [formatRecord('PASS_SUM', { count: passSteps.length, ids: passSteps.map((p) => p.id).join(',') })] : []),
-        ...stepResults
-          .filter((r) => r.status !== 'PASS' && r.status !== 'SKIP')
-          .map((r) => formatRecord('STEP', { id: r.id, st: r.status, ms: r.ms, out: r.summary })),
-      ];
+  // Output formatting:
+  //   - Read-only (`mutates === false`) DAGs emit a 1-line digest + exact dag log line range per step
+  //   - Mutating DAGs collapse PASS steps into 1 rollup line + emit exact line-range diagnostics for WARN/FAIL
+  let detailLines;
+  if (verbose) {
+    detailLines = stepResults.map((r) =>
+      formatRecord('STEP', { id: r.id, st: r.status, ms: r.ms, ...(r.logSpan ? { lines: r.logSpan } : {}), out: r.summary })
+    );
+  } else if (spec.mutates === false) {
+    detailLines = stepResults
+      .filter((r) => r.status !== 'SKIP')
+      .map((r) =>
+        formatRecord(r.status === 'PASS' ? 'DIGEST' : 'STEP', {
+          id: r.id,
+          ...(r.status !== 'PASS' ? { st: r.status } : {}),
+          ...(r.logSpan ? { L: r.logSpan } : {}),
+          out: r.summary,
+        })
+      );
+  } else {
+    detailLines = [
+      ...(passSteps.length > 0 ? [formatRecord('PASS_SUM', { count: passSteps.length, ids: passSteps.map((p) => p.id).join(',') })] : []),
+      ...stepResults
+        .filter((r) => r.status !== 'PASS' && r.status !== 'SKIP')
+        .map((r) =>
+          formatRecord('STEP', {
+            id: r.id,
+            st: r.status,
+            ms: r.ms,
+            ...(r.logSpan ? { slice: `${spillLog} ${r.logSpan}` } : {}),
+            out: r.summary,
+          })
+        ),
+    ];
+  }
 
   const lines = [
     formatFlowHeader({

@@ -18,9 +18,10 @@ import {
   STAGE2_COMPOSITE_UNITS,
 } from './source_tracer.mjs';
 import { TEST_BY_ID, ENGINES } from './test_registry.mjs';
+import { STAGE2_FEEDERS } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
+import { estimateTokens } from '../flow_os/wire_protocol.mjs';
 
 const ROOT = process.cwd();
-const STAGE2_FEEDERS = new Set(['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd']);
 const CASCADE_DOWNSTREAM_ENGINES = new Set([
   'EX03', 'EX05', 'EX06', 'EX07', 'EX08', 'EX09', 'EX10', 'EX14', 'EX15', 'EX46', 'EX48',
 ]);
@@ -260,7 +261,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
       ? `${t.engine}|_aggregate_count_`
       : pList.length > 0
         ? `${t.engine}|${pKey}`
-        : `${t.engine}|_global_|${t.metric || 'val'}`;
+        : `${t.engine}|_global_|${t.sev || 'MED'}`;
 
     if (!clusterMap.has(cKey)) {
       clusterMap.set(cKey, {
@@ -269,12 +270,14 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
         tier,
         sev: t.sev || 'MED',
         metric: t.metric || 'val',
+        metrics: new Set([t.metric || 'val']),
         parts: pList.slice(0, 2),
         tests: [t],
       });
     } else {
       const c = clusterMap.get(cKey);
       c.tests.push(t);
+      if (t.metric) c.metrics.add(t.metric);
       if (c.parts.length === 0 && pList.length > 0) c.parts = pList.slice(0, 2);
       if (tier === 'B' && c.tier === 'A') c.tier = 'B';
       const sevRank = { CRIT: 0, HIGH: 1, MED: 2 };
@@ -296,7 +299,10 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
     const primaryTest = c.tests[0];
     const partA = c.parts[0] ? partById.get(c.parts[0]) : null;
     const partB = c.parts[1] ? partById.get(c.parts[1]) : null;
-    const { mechanism, fix } = buildPhysicsMechanismAndFix(primaryTest, partA, partB, unitId, subView);
+    const baseRx = buildPhysicsMechanismAndFix(primaryTest, partA, partB, unitId, subView);
+    const extraMetrics = c.metrics.size > 1 ? ` (+${c.metrics.size - 1} other ${c.engine} ${c.sev} metrics)` : '';
+    const mechanism = `${baseRx.mechanism}${extraMetrics}`;
+    const fix = baseRx.fix;
 
     const codeTargets = [];
     for (const pid of c.parts) {
@@ -313,7 +319,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
           jsonLoc: sm.jsonLoc,
           upstreamStage1Unit: sm.upstreamStage1Unit,
           stage2BakeRequired: sm.stage2BakeRequired,
-          snippet: (sm.snippet || []).slice(0, 4),
+          snippet: (sm.snippet || []).slice(0, 6),
         });
       }
     }
@@ -382,7 +388,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
   const isStage2 = STAGE2_COMPOSITE_UNITS.has(unitId);
   const bakeFlag = STAGE2_FEEDERS.has(unitId) || isStage2 ? ' --bake' : '';
   const step1Cmd = tierACount > 0
-    ? `npm run flow -- heal --unit=${unitId}${svFlag} --apply${bakeFlag}`
+    ? `node scripts/flow_os/flow.mjs heal --unit=${unitId}${svFlag} --apply${bakeFlag}`
     : null;
 
   const dossier = {
@@ -416,10 +422,15 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
 
 /**
  * Format compact, zero-search AI wire lines (`TLX1_RX`) from a compiled prescription dossier.
+ * Enforces card-atomic budget cutoff (NEVER splits an RX card mid-way) and deduplicates repeated
+ * part code snippets into 1-line `RX_CODE_REF|part=<id>|see=RX01` references.
  */
-export function formatPrescriptionLines(dossier, { maxClusters = 6, tier = 'all', engine = null, part = null, includeSnippets = true } = {}) {
+export function formatPrescriptionLines(
+  dossier,
+  { maxClusters = 6, tier = 'all', engine = null, part = null, includeSnippets = true, budgetTokens = 0 } = {}
+) {
   const s = dossier.summary;
-  const svTag = dossier.subView != null ? `|sv=${dossier.subView}` : '';
+  const svTag = dossier.subView != null ? `|subv=${dossier.subView}` : '';
   const lines = [
     `RX_SUM|run=${dossier.runId}|u=${dossier.unitId}${svTag}|raw_bad=${s.rawBadCount}|clusters=${s.rootClusterCount}|tier_a=${s.tierATests}|tier_b=${s.tierBTests}|cascade_est=${s.cascadeDownstreamTests}|stage2=${dossier.isStage2 ? 1 : 0}`,
   ];
@@ -439,30 +450,60 @@ export function formatPrescriptionLines(dossier, { maxClusters = 6, tier = 'all'
     filtered = filtered.filter((c) => c.parts.some((p) => p.toLowerCase().includes(q)));
   }
 
-  const shown = filtered.slice(0, maxClusters);
-  for (const c of shown) {
+  const candidates = filtered.slice(0, maxClusters);
+  const seenCodeParts = new Map();
+  const moreReserve = budgetTokens > 0 ? 34 : 0;
+  let usedTokens = estimateTokens(lines.join('\n') + '\n');
+  let emittedCards = 0;
+
+  for (const c of candidates) {
+    const cardLines = [];
     const tRange = c.testIds.length <= 3 ? c.testIds.join(',') : `${c.testIds.slice(0, 2).join(',')}+${c.testIds.length - 2}`;
     const pStr = c.parts.length > 0 ? c.parts.join(':') : '-';
-    lines.push(
-      `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}|cause=${clean(c.mechanism)}`
+    const causeStr = String(c.mechanism || '').length > 120
+      ? `${String(c.mechanism).slice(0, 117)}...`
+      : String(c.mechanism || '');
+    cardLines.push(
+      `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}|cause=${clean(causeStr)}`
     );
-    for (const ct of (c.codeTargets || []).slice(0, 2)) {
+    const newlySeenInCard = [];
+    const targets = (c.codeTargets || []).slice(0, 2);
+    for (let ti = 0; ti < targets.length; ti++) {
+      const ct = targets[ti];
+      if (seenCodeParts.has(ct.partId)) {
+        cardLines.push(`RX_CODE_REF|part=${clean(ct.partId)}|see=${seenCodeParts.get(ct.partId)}`);
+        continue;
+      }
+      newlySeenInCard.push(ct.partId);
       const s1Tag = ct.upstreamStage1Unit ? `|stage1_src=${ct.upstreamStage1Unit}(USE_BAKE)` : '';
       const tplTag = ct.template ? `|tpl=${clean(ct.template)}` : '';
-      lines.push(
-        `RX_CODE|part=${clean(ct.partId)}|src=${clean(ct.loc)}|fn=${clean(ct.fn)}|conf=${ct.confidence}|pose=${clean(ct.poseLoc)}|json=${clean(ct.jsonLoc)}${s1Tag}${tplTag}`
+      const poseTag = ct.poseLoc && ct.poseLoc !== '-' ? `|pose=${clean(ct.poseLoc)}` : '';
+      const jsonTag = ct.jsonLoc && ct.jsonLoc !== '-' ? `|json=${clean(ct.jsonLoc)}` : '';
+      cardLines.push(
+        `RX_CODE|part=${clean(ct.partId)}|src=${clean(ct.loc)}|fn=${clean(ct.fn)}|conf=${ct.confidence}${poseTag}${jsonTag}${s1Tag}${tplTag}`
       );
-      if (includeSnippets && ct.snippet && ct.snippet.length > 0) {
-        for (const sl of ct.snippet.slice(0, 2)) {
-          lines.push(`RX_SNIP|${clean(sl)}`);
+      if (includeSnippets && ti === 0 && ct.snippet && ct.snippet.length > 0) {
+        for (const sl of ct.snippet.slice(0, 4)) {
+          cardLines.push(`RX_SNIP|${clean(sl)}`);
         }
       }
     }
-    lines.push(`RX_FIX|id=${c.rxId}|do=${clean(c.fix)}`);
+    cardLines.push(`RX_FIX|id=${c.rxId}|do=${clean(c.fix)}`);
+
+    const cardTok = estimateTokens(cardLines.join('\n') + '\n');
+    if (budgetTokens > 0 && emittedCards > 0 && usedTokens + cardTok + moreReserve > budgetTokens) {
+      // Card-atomic cutoff: stop cleanly BEFORE emitting a partial card!
+      break;
+    }
+
+    for (const pid of newlySeenInCard) seenCodeParts.set(pid, c.rxId);
+    lines.push(...cardLines);
+    usedTokens += cardTok;
+    emittedCards++;
   }
 
-  if (filtered.length > shown.length) {
-    lines.push(`RX_MORE|shown=${shown.length}|total=${filtered.length}|cmd=npm run flow -- diagnose ${dossier.runId} --top=${Math.min(25, filtered.length)}`);
+  if (filtered.length > emittedCards) {
+    lines.push(`RX_MORE|shown=${emittedCards}|total=${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${dossier.runId} --top=${Math.min(25, filtered.length)}`);
   }
   return lines;
 }
@@ -525,7 +566,7 @@ export function findLatestPrescriptionRun({ unitId = null, subView = null, runsR
 /**
  * Load an existing EXAM run prescription (or locate latest) and render for `flow diagnose`.
  */
-export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = null, tier = 'all', engine = null, part = null, top = 10, runsRoot = null } = {}) {
+export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = null, tier = 'all', engine = null, part = null, top = 10, budgetTokens = 860, runsRoot = null } = {}) {
   let targetPath = null;
   let resolvedRunId = runId;
 
@@ -549,7 +590,7 @@ export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = 
     return {
       ok: false,
       lines: [
-        `FLOW1|cmd=diagnose|status=NOT_FOUND|unit=${unitId || '*'}|hint=Run \`npm run flow -- ship --unit=<U> --full-exam\` or \`npm run flow -- exec exam --unit=<U>\` first`,
+        `FLOW1|cmd=diagnose|status=NOT_FOUND|unit=${unitId || '*'}|hint=Run \`node scripts/flow_os/flow.mjs ship --unit=<U> --full-exam\` or \`node scripts/flow_os/flow.mjs exec exam --unit=<U>\` first`,
       ],
     };
   }
@@ -561,6 +602,7 @@ export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = 
     engine,
     part,
     includeSnippets: true,
+    budgetTokens: Number(budgetTokens || 0),
   });
   return {
     ok: true,
@@ -568,15 +610,15 @@ export function loadAndFormatDiagnosis({ runId = null, unitId = null, subView = 
     rxPath: targetPath,
     dossier,
     lines: [
-      `FLOW1|cmd=diagnose|status=OK|run=${dossier.runId}|u=${dossier.unitId}${dossier.subView != null ? `|sv=${dossier.subView}` : ''}|clusters=${dossier.summary.rootClusterCount}`,
+      `FLOW1|cmd=diagnose|status=OK|run=${dossier.runId}|u=${dossier.unitId}${dossier.subView != null ? `|subv=${dossier.subView}` : ''}|clusters=${dossier.summary.rootClusterCount}`,
       ...rxLines,
     ],
   };
 }
 
 /**
- * Self-contained deterministic selftest proving 5-tier source tracing (literal + helper + template + Stage-2),
- * cascade collapse, and quantitative EX01/EX02/EX34/EX47/EX48 code prescriptions.
+ * Self-contained deterministic selftest proving 5-tier source tracing (literal + upward helper + template + Stage-2),
+ * cascade collapse, RX_CODE_REF dedup, card-atomic cutoff, and quantitative EX01/EX02/EX34/EX47/EX48 prescriptions.
  */
 export function runDiagnoseSelftest(repoRoot = ROOT) {
   const checks = [];
@@ -589,7 +631,7 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     }
   };
 
-  // 1. Real 5-tier source tracing on `original` (helper callsite `add('orig-e1-...')`!)
+  // 1. Real 5-tier source tracing on `original` (helper callsite `add('orig-e1-...')` + upward Geometry/mats scan!)
   check('1_helper_callsite_trace_original', () => {
     const idx = buildUnitSourceIndex('original', repoRoot);
     const res = resolvePartSourceFromIndex(idx, 'orig-e1-brain-g52j-body');
@@ -599,13 +641,16 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     if (!res.file.startsWith('src/assemblies/original/') || !res.fn.startsWith('buildRiimosE1')) {
       throw new Error(`Expected original builder function, got ${res.loc} (fn=${res.fn})`);
     }
-    return `${res.loc} (${res.confidence}, fn=${res.fn})`;
+    const snipText = (res.snippet || []).join('\n');
+    if (!/makeBoxMesh|mats\./.test(snipText)) {
+      throw new Error(`Upward Tier-2 snippet missed Geometry/mats above add(): ${snipText}`);
+    }
+    return `${res.loc} (${res.confidence}, fn=${res.fn}, upward_snip=${res.snippet.length}L)`;
   });
 
   // 2. Stage-2 composite (`camera_body`) traces back to Stage-1 assembly file with stage2BakeRequired=true
   check('2_stage2_upstream_attribution', () => {
     const idx = buildUnitSourceIndex('camera_body', repoRoot);
-    // Find any known ID inside camera_body's indexed exact/helper maps from a Stage-1 dir
     let sampleId = null;
     for (const [k, v] of idx.exactIdProp.entries()) {
       if (v.file.startsWith('src/assemblies/')) { sampleId = k; break; }
@@ -623,7 +668,7 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     return `${sampleId} -> ${res.loc} (stage1=${res.upstreamStage1Unit}, bake=1)`;
   });
 
-  // 3. Synthetic prescription compilation: EX02 cascade collapse + EX34 galvanic + EX47 Hertz + EX48 screw-pierce
+  // 3. Synthetic prescription compilation: EX02 cascade + global (engine,sev) collapse + RX_CODE_REF + card-atomic budget
   check('3_cascade_collapse_and_physics_rx', () => {
     const mockIr = {
       unitId: 'original',
@@ -670,10 +715,16 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
       { id: 'T612', engine: 'EX34', pillar: 'P06', sev: 'HIGH', status: 'FAIL', metric: 'galv_dv', actual: 0.55, op: '<=', limit: 0.25, parts: ['orig-e1-chassis-frame-main', 'orig-e1-power-busbar'], fix: 'ISOLATE' },
       { id: 'T990', engine: 'EX47', pillar: 'P12', sev: 'HIGH', status: 'FAIL', metric: 'hertz_sf', actual: 0.62, op: '>=', limit: 1.2, parts: ['orig-e1-mount-bracket', 'orig-e1-chassis-frame-main'], fix: 'UPGRADE' },
       { id: 'T1020', engine: 'EX48', pillar: 'P12', sev: 'CRIT', status: 'FAIL', metric: 'screw_pcb_pierce_mm', actual: 0.38, op: '<=', limit: 0, parts: ['orig-e1-bolt-m2', 'orig-e1-power-busbar'], fix: 'SHORTEN' },
+      { id: 'T301', engine: 'EX16', pillar: 'P06', sev: 'HIGH', status: 'FAIL', metric: 'pdn_ir_drop', actual: 9, op: '<=', limit: 5, parts: [], fix: 'PDN' },
+      { id: 'T302', engine: 'EX16', pillar: 'P06', sev: 'HIGH', status: 'FAIL', metric: 'pdn_ripple', actual: 8, op: '<=', limit: 3, parts: [], fix: 'PDN' },
     ];
     const { dossier } = compileExamPrescription(mockIr, mockTests, [], {}, { runId: 'RUN-SELFTEST', repoRoot });
-    if (dossier.summary.tierATests !== 1 || dossier.summary.tierBTests !== 4) {
-      throw new Error(`Expected tierA=1, tierB=4, got A=${dossier.summary.tierATests}, B=${dossier.summary.tierBTests}`);
+    if (dossier.summary.tierATests !== 1 || dossier.summary.tierBTests !== 6) {
+      throw new Error(`Expected tierA=1, tierB=6, got A=${dossier.summary.tierATests}, B=${dossier.summary.tierBTests}`);
+    }
+    const ex16Clusters = dossier.clusters.filter((c) => c.engine === 'EX16');
+    if (ex16Clusters.length !== 1 || ex16Clusters[0].testIds.length !== 2) {
+      throw new Error(`Expected global EX16 HIGH tests to collapse into 1 cluster, got ${ex16Clusters.length}`);
     }
     if (dossier.summary.cascadeDownstreamTests < 1) {
       throw new Error('Expected EX06 on EX02-floating part to be tagged as cascade downstream');
@@ -683,11 +734,17 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     if (!ex34?.mechanism.includes('0.55V') || !ex47?.mechanism.includes('65MPa')) {
       throw new Error(`Physics prescription missing exact numbers: ex34=${ex34?.mechanism} ex47=${ex47?.mechanism}`);
     }
-    const lines = formatPrescriptionLines(dossier, { maxClusters: 5 });
-    if (!lines.some((l) => l.startsWith('RX_STEP1|')) || !lines.some((l) => l.startsWith('RX_CODE|'))) {
-      throw new Error('Missing RX_STEP1 or RX_CODE lines in TLX1_RX output');
+    const lines = formatPrescriptionLines(dossier, { maxClusters: 6, budgetTokens: 360 });
+    const rxCount = lines.filter((l) => l.startsWith('RX|')).length;
+    const fixCount = lines.filter((l) => l.startsWith('RX_FIX|')).length;
+    if (rxCount !== fixCount) {
+      throw new Error(`Card-atomic violation: ${rxCount} RX| vs ${fixCount} RX_FIX|`);
     }
-    return `clusters=${dossier.clusters.length}, tierA=1, cascade=${dossier.summary.cascadeDownstreamTests}, lines=${lines.length}`;
+    const allLines = formatPrescriptionLines(dossier, { maxClusters: 6, budgetTokens: 0 });
+    if (!allLines.some((l) => l.startsWith('RX_STEP1|')) || !allLines.some((l) => l.startsWith('RX_CODE|')) || !allLines.some((l) => l.startsWith('RX_CODE_REF|'))) {
+      throw new Error('Missing RX_STEP1, RX_CODE, or RX_CODE_REF dedup lines in TLX1_RX output');
+    }
+    return `clusters=${dossier.clusters.length}, ex16_collapsed=2->1, atomic=${rxCount}/${fixCount}, dedup_ref=1`;
   });
 
   const passed = checks.filter((c) => c.ok).length;

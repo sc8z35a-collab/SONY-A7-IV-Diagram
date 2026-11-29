@@ -25,27 +25,28 @@ import { readPermit, recommendPermitForPaths } from './permit_manager.mjs';
 import { auditTwoBooksFast } from './doc_compiler.mjs';
 import { estimateTokens } from './wire_protocol.mjs';
 import { ENGINES, CROSS_SOLVER_LOCKS } from '../exam/test_registry.mjs';
+import { MATERIAL_PRESETS, resolveMaterialPhysics } from '../exam/shared/material_physics_db.mjs';
 import { findLatestPrescriptionRun } from '../exam/exam_prescription.mjs';
+import { STAGE2_COMPOSITES, STAGE2_FEEDERS } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
-const STAGE2_FEEDERS = new Set(['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd']);
-const STAGE2_COMPOSITES = new Set(['camera_body', 'integrated']);
+const FLOW_CLI = 'node scripts/flow_os/flow.mjs';
 
 const ERROR_KB = Object.freeze({
   EXIT0: { cause: 'PASS / OK', fix: 'All checks passed; receipts/V1.1証明 valid when uncached.' },
-  EXIT1: { cause: 'Runtime/syntax/bad CLI invocation error', fix: 'Check stderr, run `npx tsc --noEmit`, or run `npm run flow -- help cli`.' },
-  EXIT2: { cause: 'EXAM FAIL, gate block, or @FLOW_AUTO doc drift', fix: 'On doc drift run `npm run flow -- doc sync`; on EXAM FAIL run `npm run flow -- diagnose --latest`.' },
-  EXIT3: { cause: 'EXAM WARN (blocks V1.1証明!) or orphan bg vault', fix: 'On orphan vault run `npm run flow -- exec bg recover --mode=three-way`; on EXAM WARN run `npm run flow -- diagnose --latest`.' },
-  EXIT4: { cause: 'Cross-solver conservation lock X01..X28 tripped (physics mismatch)', fix: 'Run `npm run flow -- diagnose --latest --tier=B` and fix upstream EX01/EX02 geometry or material density.' },
-  EXIT5: { cause: 'Missing external EXAM solvers (sv<48/48)', fix: 'Run `npm run flow -- exec exam setup` (3-5m cold, <5s warm).' },
-  EXIT6: { cause: 'SEC-01..SEC-13 block, permit breach, bypass flag, or quarantine', fix: 'Clean disallowed edits, run `npm run flow -- security recover`, then `npm run flow -- help permit --from-diff`.' },
-  AGENT_QUARANTINED: { cause: 'Agent tripped SEC-10 permit/scope breach', fix: 'Clean unintended edits, then run `npm run flow -- security recover [--allow-dirty]` and re-issue permit.' },
-  WORKER_PROTECTED_PATH: { cause: 'Worker permit cannot edit 11 protected globs (core/engine/ui/main/registry/catalog/docs/exam/flow_os)', fix: 'Run `npm run flow -- permit issue --role=integrator --elevate-integrator --reason="<6+ chars>"`.' },
+  EXIT1: { cause: 'Runtime/syntax/bad CLI invocation error', fix: `Check stderr, run \`npx tsc --noEmit\`, or \`${FLOW_CLI} help cli\`.` },
+  EXIT2: { cause: 'EXAM FAIL, gate block, or @FLOW_AUTO doc drift', fix: `On doc drift run \`${FLOW_CLI} doc sync\`; on EXAM FAIL run \`${FLOW_CLI} diagnose --latest\`.` },
+  EXIT3: { cause: 'EXAM WARN (blocks V1.1証明!) or orphan bg vault', fix: `On orphan vault run \`${FLOW_CLI} exec bg recover --mode=three-way\`; on EXAM WARN run \`${FLOW_CLI} diagnose --latest\`.` },
+  EXIT4: { cause: 'Cross-solver conservation lock X01..X28 tripped (physics mismatch)', fix: `Run \`${FLOW_CLI} diagnose --latest --tier=B\` and fix upstream EX01/EX02 geometry or material density.` },
+  EXIT5: { cause: 'Missing external EXAM solvers (sv<48/48)', fix: `Run \`${FLOW_CLI} exec exam setup\` (3-5m cold, <5s warm).` },
+  EXIT6: { cause: 'SEC-01..SEC-13 block, permit breach, bypass flag, or quarantine', fix: `Clean disallowed edits, run \`${FLOW_CLI} security recover\`, then \`${FLOW_CLI} help permit --from-diff\`.` },
+  AGENT_QUARANTINED: { cause: 'Agent tripped SEC-10 permit/scope breach', fix: `Clean unintended edits, then run \`${FLOW_CLI} security recover [--allow-dirty]\` and re-issue permit.` },
+  WORKER_PROTECTED_PATH: { cause: 'Worker permit cannot edit 11 protected globs (core/engine/ui/main/registry/catalog/docs/exam/flow_os)', fix: `Run \`${FLOW_CLI} permit issue --role=integrator --elevate-integrator --reason="<6+ chars>"\`.` },
   SELF_ELEVATION_BLOCKED: { cause: 'Integrator role requires explicit elevation flag + >=6 char reason', fix: 'Pass `--role=integrator --elevate-integrator --reason="<6+ chars>"`.' },
   PERMIT_ON_MAIN_FORBIDDEN: { cause: 'Zero dirty edits allowed on main/master (Iron Law I02)', fix: 'Run `git checkout -b feat/<slug>` first, then issue Edit Permit.' },
-  DOC_DRIFT: { cause: 'Live code/JSON/policy changed without updating @FLOW_AUTO blocks', fix: 'Run `npm run flow -- doc sync && npm run flow -- doc audit --strict`.' },
+  DOC_DRIFT: { cause: 'Live code/JSON/policy changed without updating @FLOW_AUTO blocks', fix: `Run \`${FLOW_CLI} doc sync && ${FLOW_CLI} doc audit --strict\`.` },
   WORKER_EXAM_TAMPER: { cause: 'Worker role attempted audit/edit touching scripts/exam/**', fix: 'Pass `--policy=integrator` with an active integrator Edit Permit.' },
-  EX01: { cause: 'Solid mesh interference > 0.001mm', fix: 'Run `npm run flow -- heal --unit=<U> --apply [--bake]` (0-tok) or inspect via `flow diagnose`.' },
-  EX02: { cause: 'Unseated/floating gap > 0.08mm (causes 200+ downstream cascades!)', fix: 'Fix EX02 FIRST via `npm run flow -- heal --unit=<U> --apply [--bake]`.' },
+  EX01: { cause: 'Solid mesh interference > 0.001mm', fix: `Run \`${FLOW_CLI} heal --unit=<U> --apply [--bake]\` (0-tok) or inspect via \`flow diagnose\`.` },
+  EX02: { cause: 'Unseated/floating gap > 0.08mm (causes 200+ downstream cascades!)', fix: `Fix EX02 FIRST via \`${FLOW_CLI} heal --unit=<U> --apply [--bake]\`.` },
   EX34: { cause: 'Galvanic corrosion pair |dV| > 0.25V between touching metals', fix: 'Match anodic index (|dV|<=0.25V) or insert >=0.15mm polymer/ceramic spacer.' },
   EX47: { cause: 'Hertzian contact yield exceeded (often pc_abs_fr 65 MPa bottleneck)', fix: 'Replace touching polymer load face with metal boss (a6061_t6/sus304) or add clearance.' },
   EX48: { cause: 'Fastener-to-PCB AABB pierce OR disconnected igraph unibody island', fix: 'Shorten/offset fastener outside PCB AABB, or seat disconnected part within <=0.08mm.' },
@@ -315,20 +316,68 @@ function advisePriority(ctx, top = 5) {
   return lines;
 }
 
+function adviseMat(queryRaw) {
+  const t0 = performance.now();
+  const q = String(queryRaw || '').trim();
+  const allKeys = Object.keys(MATERIAL_PRESETS);
+  if (!q || q.toLowerCase() === 'all' || q.toLowerCase() === 'list') {
+    const compact = allKeys.map((k) => {
+      const m = MATERIAL_PRESETS[k];
+      const eg = m.eGalv == null ? 'ins' : `${Number(m.eGalv).toFixed(2)}V`;
+      return `${k}(sy=${m.sy},e=${eg},${m.mfgClass})`;
+    });
+    const rows = [];
+    for (let i = 0; i < compact.length; i += 4) {
+      rows.push(`MATS|${compact.slice(i, i + 4).join(' ; ')}`);
+    }
+    const ms = Math.round(performance.now() - t0);
+    return [
+      `FLOW1|cmd=help:mat|mode=all|presets=${allKeys.length}|ms=${ms}`,
+      ...rows,
+    ];
+  }
+
+  const lower = q.toLowerCase();
+  let presetKey = allKeys.find((k) => k.toLowerCase() === lower) || null;
+  let mat = presetKey ? { key: presetKey, preset: presetKey, ...MATERIAL_PRESETS[presetKey] } : null;
+  let source = 'PRESET_EXACT';
+
+  if (!mat) {
+    const partial = allKeys.find((k) => k.toLowerCase().includes(lower));
+    if (partial) {
+      presetKey = partial;
+      mat = { key: partial, preset: partial, ...MATERIAL_PRESETS[partial] };
+      source = 'PRESET_MATCH';
+    } else {
+      mat = resolveMaterialPhysics(q, q, '');
+      presetKey = mat.preset;
+      source = 'CATALOG_OR_REGEX';
+    }
+  }
+
+  const eGpa = Number((mat.E / 1000).toFixed(1));
+  const eg = mat.eGalv == null ? 'insul' : `${Number(mat.eGalv).toFixed(2)}V`;
+  const ms = Math.round(performance.now() - t0);
+  return [
+    `FLOW1|cmd=help:mat|q=${q}|preset=${presetKey}|src=${source}|name=${mat.name}|ms=${ms}`,
+    `PHYS|rho=${mat.rho}g/cm3|E=${eGpa}GPa|sy=${mat.sy}MPa|su=${mat.su}MPa|k=${mat.k}W/mK|cte=${mat.cte}ppm/K|eGalv=${eg}|tMax=${mat.tMaxC}C|mfg=${mat.mfgClass}`,
+  ];
+}
+
 export function formatCliHelpLines() {
   return [
-    `FLOW1_HELP|os=FLOW-OS-1.1(${FLOW_OS_VERSION})|exit=0:OK,1:ERR,2:BLOCK,3:WARN,4:XFAIL,5:NO_SOLVER,6:SEC_BLOCK`,
-    'CMD|help [next|error <C>|permit <paths|--from-diff>|intent "<q>"|priority|cli|selftest]  # <150ms live decision advisor',
-    'CMD|diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] | selftest',
+    `FLOW1_HELP|os=FLOW-OS-1.1(${FLOW_OS_VERSION})|cli=node scripts/flow_os/flow.mjs|exit=0:OK,1:ERR,2:BLOCK,3:WARN,4:XFAIL,5:NO_SOLVER,6:SEC`,
+    'CMD|help [next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli|selftest]',
+    'CMD|diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10]',
     'CMD|forge <inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --title=T]',
-    'CMD|status [--unit=U] [--subview=N] [--refresh-health] [--raw]  # <250ms 1-shot env+VM+sec+DAG+21u health',
+    'CMD|status [--unit=U] [--subview=N] [--refresh-health] [--raw] | wake [slug] [--unit=U] [--role=P]',
+    'CMD|permit <issue|status|verify|revoke|install-hooks> [--unit=U] [--role=integrator --elevate-integrator --reason=R]',
     'CMD|auto <bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--subview=N] [--dry-run]',
-    'CMD|permit <issue|status|verify|revoke|install-hooks|selftest> [--unit=U] [--elevate-integrator --reason=R]',
-    'CMD|heal [--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] | cert <status|verify|selftest|regen>',
-    'CMD|inspect <unit|part|symbol|query> [--defect] [--unit=U] [--subview=N] | verify [--parallel] [--no-cache] [--suite=all]',
-    'CMD|ship [--unit=U] [--subview=N] [--policy=P] [--full-exam] | park [--next=N] | finish [--policy=P] [--pr]',
-    'CMD|security <audit [--full]|selftest|recover|sandbox-selftest|attest-status|verify-oidc> | doc <audit --strict|sync|tool|section>',
-    'CMD|exec <exam|bg|pp|sokutei|sp|dx> [args...] | swarm <plan|status|selftest> | macro <...> | slice <path> <s-e> | selftest',
+    'CMD|inspect <unit|part|file#Sym|q> [--defect] [--unit=U] [--prose] | heal [--unit=U] [--subview=N] [--apply] [--bake]',
+    'CMD|ship --unit=<U> [--subview=N] [--policy=P] [--full-exam] | park [--checkpoint] [--next=N] | finish [--policy=P] [--pr]',
+    'CMD|verify [--suite=build|selftest|all] [--parallel] [--no-cache] | cache <status|clear> | cert <status|verify|regen>',
+    'CMD|security <audit [--full]|selftest|recover|sandbox-selftest|attest-status> | doc <audit --strict|sync|tool|section>',
+    'CMD|exec <exam|bg|pp|sokutei|sp|dx> [...] | swarm <plan|status> | macro <register|run|list> | slice <p> <s-e> | selftest',
   ];
 }
 
@@ -342,6 +391,9 @@ export function runFlowHelp(ctx, agent, { topic = 'next', arg = '', flags = {} }
   }
   if (t === 'error' || t === 'err' || t === 'code') {
     return { ok: true, exitCode: EXIT_OK, lines: adviseError(arg) };
+  }
+  if (t === 'mat' || t === 'material' || t === 'materials') {
+    return { ok: true, exitCode: EXIT_OK, lines: adviseMat(arg) };
   }
   if (t === 'permit' || t === 'perm' || t === 'scope') {
     return { ok: true, exitCode: EXIT_OK, lines: advisePermit(ctx, arg, flags) };
@@ -410,6 +462,20 @@ export function runHelpSelftest(ctx, agent) {
     if (!rInt.lines.join('\n').includes('forge create --phase=original')) throw new Error('Intent failed to route original exhibit to flow forge');
     if (!rPri.lines.join('\n').includes('PRIO|s1|')) throw new Error('Priority missing Stage-1 entries');
     return 'JA intent -> forge original; Stage-1 priority ok';
+  });
+
+  check('5_help_mat_and_cli_budget', () => {
+    const rMat = runFlowHelp(ctx, agent, { topic: 'mat', arg: 'tungstenGrid' });
+    const matTxt = rMat.lines.join('\n');
+    const matTok = estimateTokens(matTxt);
+    if (!matTxt.includes('preset=w80cu20') || matTok > 150) {
+      throw new Error(`help mat tungstenGrid invalid: tok=${matTok}, out=${matTxt}`);
+    }
+    const rCli = runFlowHelp(ctx, agent, { topic: 'cli' });
+    const cliTok = estimateTokens(rCli.lines.join('\n'));
+    const cliCap = Number(ctx.cfg?.budgets?.helpCli ?? 700);
+    if (cliTok > cliCap) throw new Error(`help cli tok=${cliTok} > ${cliCap}`);
+    return `mat=${matTok}/150 tok (w80cu20), cli=${cliTok}/${cliCap} tok`;
   });
 
   const passed = checks.filter((c) => c.ok).length;
