@@ -454,7 +454,7 @@ export function renderAutoBlocks(m) {
     // 3. CLI_COMMANDS (Book 1)
     const cliHeader = ['| Cmd | Key Flags & Subcommands | Tok | Contract |', '|---|---|---:|---|'];
     const cliRows = FLOW_CLI_TABLE.map((c) => {
-      const tok = typeof f.budgets?.[c.budgetKey] === 'number' ? f.budgets[c.budgetKey] : c.budgetKey;
+      const tok = c.tokLabel ?? (typeof f.budgets?.[c.budgetKey] === 'number' ? f.budgets[c.budgetKey] : '-');
       return `| \`${c.cmd}\` | \`${c.flags.replace(/\|/g, '\\|')}\` | ${tok} | ${c.notes} |`;
     });
     blocks.CLI_COMMANDS = [...cliHeader, ...cliRows].join('\n');
@@ -462,14 +462,14 @@ export function renderAutoBlocks(m) {
 
   // 4. AUTO_PIPELINES (Book 1)
   if (Array.isArray(m.autoPipelines) && m.autoPipelines.length > 0) {
-    const h = ['| DAG | Steps | Mut | Par | Purpose (`builtin_pipelines.mjs`) |', '|---|---:|---|---:|---|'];
-    const r = m.autoPipelines.map((p) => `| \`${p.key}\` | ${p.steps} | ${p.mutates ? 'Y' : '**N**'} | ${p.concurrency} | ${p.description} |`);
+    const h = ['| DAG | Steps | Mut | Par | Purpose (builtin_pipelines.mjs) |', '|---|---:|---|---:|---|'];
+    const r = m.autoPipelines.map((p) => `| ${p.key} | ${p.steps} | ${p.mutates ? 'Y' : 'N'} | ${p.concurrency} | ${p.description} |`);
     blocks.AUTO_PIPELINES = [...h, ...r].join('\n');
   }
 
   // 5. PROJECT_METRICS (Book 2)
   blocks.PROJECT_METRICS = [
-    `- Stack: TypeScript ${m.stack.ts} + Three.js ${m.stack.three} + Vite ${m.stack.vite} (\`dist/\` -> \`docs/\`) + Capacitor ${m.stack.cap} (\`android/\`).`,
+    `- Stack: TypeScript ${m.stack.ts} + Three.js ${m.stack.three} + Vite ${m.stack.vite} (dist/ -> docs/) + Capacitor ${m.stack.cap} (android/).`,
     `- Scale: ${m.units.modesTotal} modes (${m.units.indivCnt} individual + ${m.units.compCnt} composite), ${m.units.uniqueParts.toLocaleString('en-US')} unique individual parts (${m.units.totalEntries.toLocaleString('en-US')} total entries incl. composites), ${m.pbrBuckets} PBR buckets, PLYA V2.1 (${m.plyaSolvers} browser solvers / 256 assertions).`,
   ].join('\n');
 
@@ -477,23 +477,23 @@ export function renderAutoBlocks(m) {
   if (Array.isArray(m.unitRows) && m.unitRows.length > 0) {
     const exceptions = m.unitRows
       .filter((u) => u.dataFile !== `src/data/${u.mode}.json` || u.unitTs !== `src/units/${u.mode}.ts`)
-      .map((u) => `\`${u.mode}\`->\`${u.dataFile}\` / \`${u.unitTs}\``);
+      .map((u) => `${u.mode}->${u.dataFile} / ${u.unitTs}`);
     const h = ['| Mode ID | Kind | Parts | EXAM DAG | Description |', '|---|---|---:|---|---|'];
     const r = m.unitRows.map(
-      (u) => `| \`${u.mode}\` | ${u.kind === 'individual' ? 'indiv' : 'comp'} | ${u.parts} | ${u.dagRole} | ${String(u.label).replace(/\|/g, '/').slice(0, 64)} |`
+      (u) => `| ${u.mode} | ${u.kind === 'individual' ? 'indiv' : 'comp'} | ${u.parts} | ${u.dagRole} | ${String(u.label).replace(/\|/g, '/').slice(0, 64)} |`
     );
-    const pathNote = `> **Standard Paths**: \`src/data/<mode>.json\` & \`src/units/<mode>.ts\`${exceptions.length > 0 ? ` (exceptions: ${exceptions.join(', ')})` : ''}.`;
+    const pathNote = `> Standard Paths: \`src/data/<mode>.json\` & \`src/units/<mode>.ts\`${exceptions.length > 0 ? ` (exceptions: ${exceptions.join(', ')})` : ''}.`;
     blocks.UNIT_REGISTRY_TABLE = [...h, ...r, '', pathNote].join('\n');
   }
 
   // 7. SUBVIEW_REGISTRY (Book 2)
   if (Array.isArray(m.subViews) && m.subViews.length > 0) {
     const header = [
-      '| Mode | Sub-View Field | Live Range | Total Parts | Per-SubView Breakdown (Live Manifests) | EXAM `V1.1証明` Keying |',
+      '| Mode | Sub-View Field | Live Range | Total Parts | Per-SubView Breakdown (Live Manifests) | EXAM V1.1証明 Keying |',
       '|---|---|---|---:|---|---|',
     ];
     const rows = m.subViews.map(
-      (sv) => `| \`${sv.mode}\` | \`${sv.field}\` | \`${sv.range}\`${sv.note} | ${sv.total} | \`${sv.breakdown}\` | ${sv.certRule} |`
+      (sv) => `| ${sv.mode} | ${sv.field} | ${sv.range}${sv.note} | ${sv.total} | ${sv.breakdown} | ${sv.certRule} |`
     );
     blocks.SUBVIEW_REGISTRY = [...header, ...rows].join('\n');
   }
@@ -505,8 +505,8 @@ export function renderAutoBlocks(m) {
     const clash0Str = h.clashZeroUnits.length > 0 ? h.clashZeroUnits.join(', ') : 'none';
     const topStr = h.topClashes.length > 0 ? h.topClashes.join(', ') : 'none';
     blocks.UNIT_HEALTH_SUMMARY = [
-      `- Live Health Baseline (SSOT \`catalog/UNIT_HEALTH.tsv\` + \`verification/certificates/\` + \`src/units/*.pose.tsv\`): **Certified=\`${h.certifiedCnt}/${h.examTotal}\`** | **Full-Clean (0 clash & 0 EX02 >0.08mm gap)=\`${h.cleanUnits.length}/${h.examTotal}\`** (\`${cleanStr}\`) | **0-Clash/Explode=\`${h.clashZeroUnits.length}/${h.examTotal}\`** (\`${clash0Str}\`) | **Pose=\`${h.poseRowsTotal}\` rows (${h.poseUnits}u)**.`,
-      `- Spatial Totals (\`sp ultra\` + \`explode-8\` + \`EX02 0.08mm BFS\`): \`clash=${h.totalClash}\`, \`ex02_gap08=${h.totalGap08}\`, \`sp_float4=${h.totalFloat}\`, \`smt=${h.totalSmt}\`, \`explode=${h.totalExplode}\` | Top clash: \`${topStr}\` | Instant read (<200ms): \`node scripts/flow_os/flow.mjs status --raw\`.`,
+      `- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=${h.certifiedCnt}/${h.examTotal} | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=${h.cleanUnits.length}/${h.examTotal} (${cleanStr}) | 0-Clash/Explode=${h.clashZeroUnits.length}/${h.examTotal} (${clash0Str}) | Pose=${h.poseRowsTotal} rows (${h.poseUnits}u).`,
+      `- Spatial Totals (sp ultra + explode-8 + EX02 0.08mm BFS): clash=${h.totalClash}, ex02_gap08=${h.totalGap08}, sp_float4=${h.totalFloat}, smt=${h.totalSmt}, explode=${h.totalExplode} | Top clash: ${topStr} | Instant read (<200ms): \`node scripts/flow_os/flow.mjs status --raw\`.`,
     ].join('\n');
   }
 
@@ -515,84 +515,84 @@ export function renderAutoBlocks(m) {
   if (scriptEntries.length > 0) {
     const coreScripts = scriptEntries.filter(([k]) => k in NPM_SCRIPT_NOTES);
     const otherScripts = scriptEntries.filter(([k]) => !(k in NPM_SCRIPT_NOTES));
-    const h = ['| `npm run <script>` | Exact Command (`package.json` SSOT) | Purpose |', '|---|---|---|'];
-    const r = coreScripts.map(([k, v]) => `| \`npm run ${k}\` | \`${String(v).replace(/\|/g, '\\|')}\` | ${NPM_SCRIPT_NOTES[k]} |`);
+    const h = ['| `npm run <script>` | Exact Command (package.json SSOT) | Purpose |', '|---|---|---|'];
+    const r = coreScripts.map(([k, v]) => `| npm run ${k} | \`${String(v).replace(/\|/g, '\\|')}\` | ${NPM_SCRIPT_NOTES[k]} |`);
     const tail = otherScripts.length > 0
-      ? ['', `> Auxiliary \`package.json\` scripts (${otherScripts.length}): ${otherScripts.map(([k]) => `\`${k}\``).join(', ')} (details: \`node scripts/flow_os/flow.mjs slice package.json 1-45\`).`]
+      ? ['', `> Auxiliary package.json scripts (${otherScripts.length}): ${otherScripts.map(([k]) => k).join(', ')} (details: \`node scripts/flow_os/flow.mjs slice package.json 1-45\`).`]
       : [];
     blocks.NPM_SCRIPTS_TABLE = [...h, ...r, ...tail].join('\n');
   }
 
   // 10. V2_BUDGET_AND_BUCKETS (Book 2)
   blocks.V2_BUDGET_AND_BUCKETS = [
-    `- **Shared PBR Material Buckets** (SSOT \`src/core/resource_cache.ts\`): **${m.pbrBuckets} buckets** (\`ALL_MATERIAL_BUCKETS\`) — 0 direct \`new THREE.Mesh*/Line*Material\` permitted outside \`resource_cache.ts\`.`,
-    `- **4-Tier Quality Scaling & DPR Caps** (SSOT \`validate_parts.mjs\`): \`standard_lite\` (DPR 1.0) <= \`standard\` (DPR 1.0) <= \`high\` (DPR 1.5) <= \`ultra\` (DPR 2.0), monotonic draw-call & triangle scaling, \`matrixAutoUpdate=false\` (100%), \`JSON==3D\` (100%), \`Refs:0\` post-dispose leak check.`,
+    `- Shared PBR Material Buckets (SSOT src/core/resource_cache.ts): ${m.pbrBuckets} buckets (ALL_MATERIAL_BUCKETS) — 0 direct new THREE.Mesh*/Line*Material permitted outside resource_cache.ts.`,
+    `- 4-Tier Quality Scaling & DPR Caps (SSOT validate_parts.mjs): standard_lite (DPR 1.0) <= standard (DPR 1.0) <= high (DPR 1.5) <= ultra (DPR 2.0), monotonic draw-call & triangle scaling, matrixAutoUpdate=false (100%), JSON==3D (100%), Refs:0 post-dispose leak check.`,
   ].join('\n');
 
   // 11. EXAM_METRICS (Book 2)
   if (m.exam) {
     const pLine = m.exam.pillars.map((p) => `${p.id}:${p.tests}t(${p.engines}e)`).join(' ');
     blocks.EXAM_METRICS = [
-      `- Live Totals (SSOT \`test_registry.mjs\`): **${m.exam.pillarCount} Pillars / ${m.exam.engineCount} Engines / ${m.exam.testCount} Fixed Tests (\`T001..T${m.exam.testCount}\`) / ${m.exam.solverCount} Real Solvers / ${m.exam.lockCount} Cross-Locks (\`X01..X${m.exam.lockCount}\`)**.`,
-      `- Per-Pillar Counts: \`${pLine}\`.`,
-      `- C++17 Native Harnesses (${m.exam.nativeBins.length}): \`${m.exam.nativeBins.join('`, `')}\`.`,
-      `- Wire Protocol: \`TLX1|u=...|v=1.1|...\` + auto \`TLX1_RX\` root-cause code prescription on FAIL/WARN (\`flow diagnose <runId>\`) + \`V11_SEAL|unit=...|status=...|attest=CI_ATTESTED|LOCAL_UNATTESTED\`.`,
+      `- Live Totals (SSOT test_registry.mjs): ${m.exam.pillarCount} Pillars / ${m.exam.engineCount} Engines / ${m.exam.testCount} Fixed Tests (T001..T${m.exam.testCount}) / ${m.exam.solverCount} Real Solvers / ${m.exam.lockCount} Cross-Locks (X01..X${m.exam.lockCount}).`,
+      `- Per-Pillar Counts: ${pLine}.`,
+      `- C++17 Native Harnesses (${m.exam.nativeBins.length}): ${m.exam.nativeBins.join(', ')}.`,
+      `- Wire Protocol: TLX1|u=...|v=1.1|... + auto TLX1_RX root-cause code prescription on FAIL/WARN (\`flow diagnose <runId>\`) + V11_SEAL|unit=...|status=...|attest=CI_ATTESTED|LOCAL_UNATTESTED.`,
     ].join('\n');
   }
 
   // 12. EXAM_ENGINES_TABLE (Book 2 — Compact 12-Pillar + Solver Rollup; per-engine via `flow help error <EXxx>`)
   if (m.exam && Array.isArray(m.exam.pillars) && m.exam.pillars.length > 0) {
-    const h = ['| Pil | Pillar Domain (`test_registry.mjs`) | Engines | Tests | Real Solvers |', '|---|---|---|---|---|'];
+    const h = ['| Pil | Pillar Domain (test_registry.mjs) | Engines | Tests | Real Solvers |', '|---|---|---|---|---|'];
     const r = m.exam.pillars.map(
-      (p) => `| \`${p.id}\` | ${p.code}: ${String(p.name || '').replace(/\|/g, '/')} | \`${p.engineIds.join(',')}\` | \`${p.testSummary}\` | \`${p.solvers.join('+')}\` |`
+      (p) => `| ${p.id} | ${p.code}: ${String(p.name || '').replace(/\|/g, '/')} | ${p.engineIds.join(',')} | ${p.testSummary} | ${p.solvers.join('+')} |`
     );
     blocks.EXAM_ENGINES_TABLE = [
       ...h,
       ...r,
       '',
-      `> Per-engine decoder (\`EX01..EX${m.exam.engineCount}\`): \`node scripts/flow_os/flow.mjs help error <EXxx>\` (<50ms) or \`flow exec exam list\`.`,
+      `> Per-engine decoder (EX01..EX${m.exam.engineCount}): \`node scripts/flow_os/flow.mjs help error <EXxx>\` (<50ms) or \`flow exec exam list\`.`,
     ].join('\n');
   }
 
   // 13. EXAM_LOCKS_TABLE (Book 2 — Compact 6-Band Tolerance Summary; per-lock via `flow help error <Xnn>`)
   if (Array.isArray(m.examLocks) && m.examLocks.length > 0) {
     const bands = [
-      { label: '`0%` (Exact)', pred: (e) => e === 0, scope: 'Formal BMC, 3D IR parity, Z3, Verilator/Icarus, igraph, 0.0001mm cert' },
-      { label: '`0.1%`', pred: (e) => e > 0 && e <= 0.1, scope: '100k MC Optics T+R+A=100%, SymPy vs Maxima symbolic' },
-      { label: '`1.0%`', pred: (e) => e > 0.1 && e <= 1.0, scope: 'OCCT/Bullet mass, CalculiX thermal, SPICE power, FCL cone, CBC MILP' },
-      { label: '`1.5%`', pred: (e) => e > 1.0 && e <= 1.5, scope: 'Bullet/ODE CoG & settling, SciPy LP torque/balance' },
-      { label: '`2–4%`', pred: (e) => e > 1.5 && e <= 4.0, scope: 'FCL/SP_F64 clash, CGAL/OCCT mesh vol, CalculiX FEA, ngspice/gnucap' },
-      { label: '`5–12%`', pred: (e) => e > 4.0, scope: 'OpenFOAM CFD heat/ΔT, FreeFEM/GetDP EMC, Octave Bode, CalculiX f1, PDN' },
+      { label: '0% (Exact)', pred: (e) => e === 0, scope: 'Formal BMC, 3D IR parity, Z3, Verilator/Icarus, igraph, 0.0001mm cert' },
+      { label: '0.1%', pred: (e) => e > 0 && e <= 0.1, scope: '100k MC Optics T+R+A=100%, SymPy vs Maxima symbolic' },
+      { label: '1.0%', pred: (e) => e > 0.1 && e <= 1.0, scope: 'OCCT/Bullet mass, CalculiX thermal, SPICE power, FCL cone, CBC MILP' },
+      { label: '1.5%', pred: (e) => e > 1.0 && e <= 1.5, scope: 'Bullet/ODE CoG & settling, SciPy LP torque/balance' },
+      { label: '2–4%', pred: (e) => e > 1.5 && e <= 4.0, scope: 'FCL/SP_F64 clash, CGAL/OCCT mesh vol, CalculiX FEA, ngspice/gnucap' },
+      { label: '5–12%', pred: (e) => e > 4.0, scope: 'OpenFOAM CFD heat/ΔT, FreeFEM/GetDP EMC, Octave Bode, CalculiX f1, PDN' },
     ];
-    const h = ['| Max Rel Err | # | Lock IDs (`test_registry.mjs` SSOT) | Domain Scope |', '|---|---:|---|---|'];
+    const h = ['| Max Rel Err | # | Lock IDs (test_registry.mjs SSOT) | Domain Scope |', '|---|---:|---|---|'];
     const r = bands
       .map((b) => {
         const hits = m.examLocks.filter((x) => b.pred(Number(x.maxRelErrPct)));
         if (hits.length === 0) return null;
-        return `| ${b.label} | ${hits.length} | \`${hits.map((x) => x.id).join(',')}\` | ${b.scope} |`;
+        return `| ${b.label} | ${hits.length} | ${hits.map((x) => x.id).join(',')} | ${b.scope} |`;
       })
       .filter(Boolean);
     blocks.EXAM_LOCKS_TABLE = [
       ...h,
       ...r,
       '',
-      `> All **${m.examLocks.length} Cross-Locks (\`X01..X${m.examLocks.length}\`)** enforced on every EXAM run (trip -> \`EXIT 4\`). Decode any lock (<50ms): \`node scripts/flow_os/flow.mjs help error <Xnn>\`.`,
+      `> All ${m.examLocks.length} Cross-Locks (X01..X${m.examLocks.length}) enforced on every EXAM run (trip -> EXIT 4). Decode any lock (<50ms): \`node scripts/flow_os/flow.mjs help error <Xnn>\`.`,
     ].join('\n');
   }
 
   // 14. EXAM_IR_AND_MATERIAL_DB (Book 2 — Compact PART_FLAGS + Key Metallic/Galvanic Quick-Ref; full DB via `flow help mat`)
   if (Array.isArray(m.partFlags) && m.partFlags.length > 0 && Array.isArray(m.materialPresets) && m.materialPresets.length > 0) {
-    const flagStr = m.partFlags.map((f) => `\`${f.name}=${f.mask}\` (1<<${f.bit})`).join(', ');
+    const flagStr = m.partFlags.map((f) => `${f.name}=${f.mask}(1<<${f.bit})`).join(', ');
     const keyRows = m.materialPresets.filter((p) => KEY_METALLIC_PRESETS.has(p.key));
     const mh = [
-      `- **\`PART_FLAGS\` Bitmasks** (SSOT \`ir_compiler.mjs\`): ${flagStr}.`,
-      `- **Material Physics DB** (SSOT \`material_physics_db.mjs\`, **${m.materialPresets.length} presets**): instant lookup for ANY preset or PBR catalog key via \`node scripts/flow_os/flow.mjs help mat <key|all>\` (<100ms, <=150 tok). Key structural/galvanic reference:`,
+      `- PART_FLAGS Bitmasks (SSOT ir_compiler.mjs): ${flagStr}.`,
+      `- Material Physics DB (SSOT material_physics_db.mjs, ${m.materialPresets.length} presets): instant lookup via \`node scripts/flow_os/flow.mjs help mat <key|all>\` (<100ms, <=150 tok). Key structural/galvanic reference:`,
       '',
-      '| Preset Key | `rho` | `E` GPa | `sy` MPa | `k` W/mK | `eGalv` | `tMax` °C | `mfgClass` |',
+      '| Preset Key | rho | E GPa | sy MPa | k W/mK | eGalv | tMax °C | mfgClass |',
       '|---|---:|---:|---:|---:|---:|---:|---|',
     ];
     const mr = keyRows.map(
-      (p) => `| \`${p.key}\` | ${p.rho} | ${p.E_GPa} | ${p.sy} | ${p.k} | ${p.eGalv} | ${p.tMaxC} | \`${p.mfgClass}\` |`
+      (p) => `| ${p.key} | ${p.rho} | ${p.E_GPa} | ${p.sy} | ${p.k} | ${p.eGalv} | ${p.tMaxC} | ${p.mfgClass} |`
     );
     blocks.EXAM_IR_AND_MATERIAL_DB = [...mh, ...mr].join('\n');
   }

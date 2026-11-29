@@ -42,6 +42,7 @@ import {
   formatRecord,
   purgeAgentSpillLogs,
   recordTokenTelemetry,
+  runWireProtocolSelftest,
 } from './wire_protocol.mjs';
 import { appendAuditRecord } from './audit_ledger.mjs';
 import {
@@ -178,6 +179,7 @@ function finalizeOutput({ ctx, agent, cmd, args, lines, exitCode, budgetKey, fla
           emittedTokens: enforced.emittedTokens,
           actualRawTokens: enforced.actualRawTokens ?? enforced.emittedTokens,
           legacyTokens: legacyTokens || enforced.rawTokens,
+          spilled: enforced.spilled,
           ...(healStats || {}),
         });
       }
@@ -309,7 +311,7 @@ async function main() {
     const maxLineChars = isRaw ? Infinity : 360;
     const maxTokens = isRaw ? 0 : (flags.budget !== undefined ? Number(flags.budget) : (ctx.cfg.budgets?.slice ?? 3000));
     const relTarget = path.relative(ctx.repoRoot, conf.canonical).replace(/\\/g, '/');
-    const isDataJson = /^src\/data\/[^/]+\.json$/.test(relTarget);
+    const isDataJson = /^src\/data\/.+\.json$/.test(relTarget);
 
     let truncatedLines = 0;
     const outLines = [];
@@ -339,6 +341,24 @@ async function main() {
       ...(truncatedLines > 0 ? [`trunc_lines=${truncatedLines}`] : []),
       ...(budgetStopped ? [`budget=${maxTokens}`, `next=node scripts/flow_os/flow.mjs slice ${target} ${lastIncluded + 1}-${actualEnd}`] : []),
     ];
+    if (
+      ctx.stateDir &&
+      fs.existsSync(ctx.stateDir) &&
+      conf.canonical.startsWith('/tmp/flow_ws/') &&
+      /^(?:spill_|dag_)/.test(path.basename(conf.canonical))
+    ) {
+      try {
+        recordTokenTelemetry(ctx.stateDir, {
+          cmd: 'slice',
+          emittedTokens: tokAcc,
+          actualRawTokens: tokAcc,
+          legacyTokens: tokAcc,
+          isSpillSlice: true,
+        });
+      } catch {
+        // never fail slice on telemetry
+      }
+    }
     process.stdout.write(
       `FLOW1|cmd=slice|file=${path.basename(conf.canonical)}|span=${s}-${Math.max(s, lastIncluded)}/${allLines.length}${hdrExtra.length ? `|${hdrExtra.join('|')}` : ''}\n` +
         outLines.join('\n') +
@@ -864,9 +884,7 @@ async function main() {
       process.stdout.write('FLOW1|cmd=inspect|status=ERR|msg=specify unit, partId, symbol, or query\n');
       process.exit(EXIT_ERROR);
     }
-    const effectiveBudget = flags.budget !== undefined
-      ? Number(flags.budget)
-      : (flags.raw ? 0 : (ctx.cfg.budgets?.inspect ?? 300));
+    const inspectBudgetKey = flags.prose ? 'inspectProse' : 'inspect';
     const res = adapter?.onInspect
       ? await adapter.onInspect({
           target,
@@ -875,13 +893,12 @@ async function main() {
           subView,
           runId: flags.run,
           slice: Boolean(flags.slice),
-          budget: effectiveBudget,
           raw: Boolean(flags.raw),
           prose: Boolean(flags.prose),
           agent,
         })
       : { exitCode: EXIT_OK, lines: [`INSPECT|target=${target}|adapter=none`], legacyTokens: 3000 };
-    return finalizeOutput({ ctx, agent, cmd: 'inspect', args: rawArgv, lines: res.lines, exitCode: res.exitCode, flags, legacyTokens: res.legacyTokens || 8000 });
+    return finalizeOutput({ ctx, agent, cmd: 'inspect', args: rawArgv, lines: res.lines, exitCode: res.exitCode, budgetKey: inspectBudgetKey, flags, legacyTokens: res.legacyTokens || 8000 });
   }
 
   // -------------------------------------------------------------------------
@@ -907,6 +924,7 @@ async function main() {
       role,
       agent,
     });
+    const healBudgetKey = res.hasTierB ? 'healTierB' : 'heal';
     return finalizeOutput({
       ctx,
       agent,
@@ -914,6 +932,7 @@ async function main() {
       args: rawArgv,
       lines: res.lines,
       exitCode: res.exitCode,
+      budgetKey: healBudgetKey,
       flags,
       legacyTokens: res.legacyTokens || 18000,
       healStats: res.healStats,
@@ -1183,7 +1202,7 @@ async function main() {
     }
     const r = safeSpawnSync(spec[0], [spec[1], ...passArgs], {
       cwd: ctx.repoRoot,
-      env: { ...process.env, ...agent.envOverlay },
+      env: { ...process.env, ...agent.envOverlay, ...(tool === 'dx' ? { FLOW_OUTER_BUDGET: '1' } : {}) },
     });
     const combined = `${r.stdout || ''}${r.stderr ? '\n' + r.stderr : ''}`.trim();
     const rawTok = estimateTokens(combined);
@@ -1402,7 +1421,16 @@ async function main() {
     let helpBudgetKey = 'help';
     if (topicLow === 'cli' || topicLow === 'commands') helpBudgetKey = 'helpCli';
     else if ((topicLow === 'mat' || topicLow === 'material' || topicLow === 'materials') && (!argLow || argLow === 'all' || argLow === 'list')) helpBudgetKey = 'helpMatAll';
+    else if (topicLow === 'rules' || topicLow === 'rule' || topicLow === 'ir' || topicLow === 'flags') helpBudgetKey = 'helpRules';
     else if (topicLow === 'priority' || topicLow === 'roi' || topicLow === 'plan') helpBudgetKey = 'helpPriority';
+    let outFlags = flags;
+    if (helpBudgetKey === 'helpPriority' && flags.budget === undefined && !flags.raw && flags.top !== undefined) {
+      const reqTop = Math.max(1, Number(flags.top) || 5);
+      if (reqTop > 5) {
+        const basePri = ctx.cfg.budgets?.helpPriority ?? 420;
+        outFlags = { ...flags, budget: Math.min(1400, basePri + (reqTop - 5) * 65) };
+      }
+    }
     return finalizeOutput({
       ctx,
       agent,
@@ -1411,7 +1439,7 @@ async function main() {
       lines: res.lines,
       exitCode: res.exitCode,
       budgetKey: helpBudgetKey,
-      flags,
+      flags: outFlags,
       legacyTokens: 4000,
     });
   }
@@ -1521,9 +1549,10 @@ async function main() {
     const hlp = runHelpSelftest(ctx, agent);
     const diag = runDiagnoseSelftest(ctx.repoRoot);
     const frg = await runForgeSelftest(ctx, agent);
+    const wire = runWireProtocolSelftest(ctx.repoRoot);
     const cachePaths = validateSubsystemInputPaths(ctx.repoRoot);
     const doc = await auditTwoBooks(ctx, { strict: true });
-    const ok = sec.ok && perm.ok && sbx.ok && oidc.ok && sw.ok && mac.ok && hlp.ok && diag.ok && frg.ok && cachePaths.ok && doc.ok;
+    const ok = sec.ok && perm.ok && sbx.ok && oidc.ok && sw.ok && mac.ok && hlp.ok && diag.ok && frg.ok && wire.ok && cachePaths.ok && doc.ok;
     const lines = [
       formatFlowHeader({
         cmd: 'selftest',
@@ -1537,6 +1566,7 @@ async function main() {
         help: `${hlp.passed}/${hlp.total}`,
         diag: `${diag.passed}/${diag.total}`,
         forge: `${frg.passed}/${frg.total}`,
+        wire: `${wire.passed}/${wire.total}`,
         cache_paths: `${cachePaths.checked - cachePaths.missing.length}/${cachePaths.checked}`,
         books: `${doc.bookCount}/2(${doc.totalTokens}tok,${doc.checkedAutoBlocks}auto)`,
       }),
@@ -1549,10 +1579,11 @@ async function main() {
       ...hlp.checks.filter((c) => !c.ok).map((c) => `HELP_FAIL|${c.name}|${c.detail}`),
       ...diag.checks.filter((c) => !c.ok).map((c) => `DIAG_FAIL|${c.name}|${c.detail}`),
       ...frg.checks.filter((c) => !c.ok).map((c) => `FORGE_FAIL|${c.name}|${c.detail}`),
+      ...wire.checks.filter((c) => !c.ok).map((c) => `WIRE_FAIL|${c.name}|${c.detail}`),
       ...cachePaths.missing.map((m) => `CACHE_PATH_MISSING|${m}`),
       ...doc.violations.map((v) => `DOC_FAIL|${v}`),
     ];
-    return finalizeOutput({ ctx, agent, cmd: 'selftest', args: rawArgv, lines, exitCode: ok ? EXIT_OK : EXIT_BLOCKED, flags, legacyTokens: 8000 });
+    return finalizeOutput({ ctx, agent, cmd: 'selftest', args: rawArgv, lines, exitCode: ok ? EXIT_OK : EXIT_BLOCKED, budgetKey: 'selftest', flags, legacyTokens: 8000 });
   }
 
   process.stdout.write(`FLOW1|status=ERR|msg=unknown_cmd:${cmd}|hint=flow help\n`);

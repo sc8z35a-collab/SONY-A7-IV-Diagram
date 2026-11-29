@@ -190,15 +190,20 @@ async function main() {
         const entries = Object.entries(groups);
         console.log(`[sp inspect] unit=${unitId}${svSuffix} (${quality}) | parts=${scene.parts.length} meshes=${scene.meshes.length} tris=${scene.totalTris.toLocaleString()} groups=${entries.length} | load=${scene.loadMs}ms (${scene.fromCache ? 'CACHE' : 'COLD'})`);
         if (flags.ai) {
-          const maxShow = 8;
           const sorted = [...entries].sort((a, b) => b[1].count - a[1].count);
-          for (const [gk, g] of sorted.slice(0, maxShow)) {
-            const shortGk = gk.length > 16 ? `${gk.slice(0, 14)}..` : gk;
+          let shown = 0;
+          let charBudget = 0;
+          for (const [gk, g] of sorted) {
+            // Keep exact untruncated groupKey so `--group=<G>` always works; cap row count adaptively to avoid spill
+            const estWeight = gk.length * (/[\u3000-\u9fff]/.test(gk) ? 2.6 : 1.0) + 28;
+            if (shown >= 10 || (shown >= 4 && charBudget + estWeight > 620)) break;
             const o = Array.isArray(g.origin) ? g.origin.map((n) => Number(n).toFixed(1)).join(',') : '-';
-            console.log(`  grp=${shortGk} p=${g.count} o=[${o}]`);
+            console.log(`  grp=${gk} p=${g.count} o=[${o}]`);
+            charBudget += estWeight;
+            shown++;
           }
-          if (sorted.length > maxShow) {
-            console.log(`  ... (+${sorted.length - maxShow} more groups; pass --json for full list)`);
+          if (sorted.length > shown) {
+            console.log(`  ... (+${sorted.length - shown} more groups; pass --json for full list)`);
           }
         } else {
           for (const [gk, g] of entries) {

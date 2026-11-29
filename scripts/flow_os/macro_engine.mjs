@@ -368,23 +368,30 @@ const MACRO_BANNER_RX = /^(?:npm notice|=+\s|-{4,}|\*{4,}|_{4,})/;
 const FLOW_WRAPPER_HEADER_RX = /^FLOW1\|cmd=[^|]+\|(?:status=(?:OK|PASS)|ok=1|unit=|query=|part=)/;
 const SUBSTANTIVE_PAYLOAD_RX = /^(?:TLX11?_CERT_STATUS|UNIT|RX_SUM|HEALTH|V11_CERT_VERIFY|PHASE_STATE|TOOL|\[sp )/;
 
-function extractStepSummaryLine(stdout, stderr, status) {
+function extractStepSummaryLine(stdout, stderr, status, { rich = false } = {}) {
+  const maxChars = rich ? 220 : 140;
   const errLines = String(stderr || '').split('\n').map((l) => l.trim()).filter((l) => l && !MACRO_BANNER_RX.test(l));
   const outLines = String(stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !MACRO_BANNER_RX.test(l));
   if (status !== 0) {
     const hit = outLines.find((l) => MACRO_FAIL_LINE_RX.test(l)) || errLines.find((l) => MACRO_FAIL_LINE_RX.test(l)) || errLines[0] || outLines[0];
-    return redactSecrets(hit || `exit=${status}`).slice(0, 140);
+    return redactSecrets(hit || `exit=${status}`).slice(0, maxChars);
   }
   if (outLines.length >= 2 && FLOW_WRAPPER_HEADER_RX.test(outLines[0])) {
-    const payload = outLines.slice(1).find((l) => !l.startsWith('SPILL|') && !l.startsWith('... ('));
-    if (payload) {
+    const payloads = outLines.slice(1).filter((l) => !l.startsWith('SPILL|') && !l.startsWith('... ('));
+    if (payloads.length > 0) {
       const fieldCount = outLines[0].split('|').length - 1;
-      if (fieldCount <= 3 || SUBSTANTIVE_PAYLOAD_RX.test(payload)) {
-        return redactSecrets(payload).slice(0, 140);
+      if (fieldCount <= 3 || SUBSTANTIVE_PAYLOAD_RX.test(payloads[0])) {
+        const joined = rich && payloads.length >= 2 && (payloads[0].length + payloads[1].length + 3) <= maxChars
+          ? `${payloads[0]} ; ${payloads[1]}`
+          : payloads[0];
+        return redactSecrets(joined).slice(0, maxChars);
       }
     }
   }
-  return redactSecrets(outLines[0] || errLines[0] || 'OK').slice(0, 140);
+  if (rich && outLines.length >= 2 && (outLines[0].length + outLines[1].length + 3) <= maxChars && !outLines[1].startsWith('SPILL|')) {
+    return redactSecrets(`${outLines[0]} ; ${outLines[1]}`).slice(0, maxChars);
+  }
+  return redactSecrets(outLines[0] || errLines[0] || 'OK').slice(0, maxChars);
 }
 
 const SAFE_MACRO_VAR_RX = /^[A-Za-z0-9_.,:/-]{0,128}$/;
@@ -528,7 +535,7 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
       }
 
       const ms = Math.round(performance.now() - st0);
-      const firstLine = extractStepSummaryLine(res.stdout, res.stderr, res.status);
+      const firstLine = extractStepSummaryLine(res.stdout, res.stderr, res.status, { rich: spec.mutates === false });
 
       logEntries.push({
         stepId: st.id,
@@ -596,12 +603,12 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
   const warnCnt = stepResults.filter((r) => r.status === 'WARN').length;
 
   // Output formatting:
-  //   - Read-only (`mutates === false`) DAGs emit a 1-line digest + exact dag log line range per step
+  //   - Read-only (`mutates === false`) DAGs emit a rich 1-line digest + exact dag log slice range per step
   //   - Mutating DAGs collapse PASS steps into 1 rollup line + emit exact line-range diagnostics for WARN/FAIL
   let detailLines;
   if (verbose) {
     detailLines = stepResults.map((r) =>
-      formatRecord('STEP', { id: r.id, st: r.status, ms: r.ms, ...(r.logSpan ? { lines: r.logSpan } : {}), out: r.summary })
+      formatRecord('STEP', { id: r.id, st: r.status, ms: r.ms, ...(r.logSpan ? { slice: r.logSpan } : {}), out: r.summary })
     );
   } else if (spec.mutates === false) {
     detailLines = stepResults
@@ -610,7 +617,7 @@ export async function executeMacroDag(spec, ctx, agent, opts = {}) {
         formatRecord(r.status === 'PASS' ? 'DIGEST' : 'STEP', {
           id: r.id,
           ...(r.status !== 'PASS' ? { st: r.status } : {}),
-          ...(r.logSpan ? { L: r.logSpan } : {}),
+          ...(r.logSpan ? { slice: r.logSpan } : {}),
           out: r.summary,
         })
       );

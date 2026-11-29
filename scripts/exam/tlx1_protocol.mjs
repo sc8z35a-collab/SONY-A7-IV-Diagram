@@ -309,43 +309,60 @@ export function emitTlx1Report({
   lines.push(`V11_SEAL|unit=${cleanField(certKey)}${svTag}|status=${certStatus}|attest=${attestation}|mode=${verificationMode}|cert=${certId}`);
   if (diffLine) lines.push(diffLine);
 
-  // 2. Pillar rollup lines (ONLY non-PASS pillars by default, or all 12 on --verbose)
-  for (const pil of PILLARS) {
-    const pTests = normalized.filter((t) => t.pillar === pil.id);
-    if (pTests.length === 0) continue;
-    const pPass = pTests.filter((t) => t.status === 'PASS').length;
-    const pFail = pTests.filter((t) => t.status === 'FAIL' || t.status === 'ERR').length;
-    if (!verbose && pPass === pTests.length) continue;
-    const pMs = ENGINES.filter((e) => e.pillar === pil.id).reduce((s, e) => s + (engineResults[e.id]?.ms || 0), 0);
-    lines.push(`P|${pil.id}|${pil.code}|${pPass}/${pTests.length}|fail=${pFail}|ms=${Math.round(pMs)}`);
-  }
+  const sevRank = { CRIT: 0, HIGH: 1, MED: 2 };
+  const bad = normalized
+    .filter((t) => t.status !== 'PASS')
+    .sort((a, b) => (sevRank[a.sev] ?? 9) - (sevRank[b.sev] ?? 9) || a.id.localeCompare(b.id));
+  const willEmitRx = (bad.length > 0 || locksFailed.length > 0) && ir.sourceKind !== 'selftest';
 
-  // 3. Engine summary lines (ONLY non-PASS engines by default, or all 48 on --verbose -> saves ~1,350 tok on PASS!)
+  // 2 & 3. Pillar + Engine rollups:
+  //   - When willEmitRx && !verbose, collapse up to 60 P|/E| lines into 1 compact FAIL_ENG| line so TLX1_RX fits without double-spill!
+  //   - Otherwise (PASS, selftest, or --verbose), keep classic P|/E|/E_SUM| lines.
   const engPassTotal = Object.keys(engineResults).length;
-  if (!verbose && enginesPassed === engPassTotal) {
-    lines.push(`E_SUM|pass=${enginesPassed}/${engPassTotal}|all_ok=1`);
-  } else {
+  if (willEmitRx && !verbose) {
+    const failedEngList = [];
     for (const eng of ENGINES) {
       const er = engineResults[eng.id];
       if (!er) continue;
       const eTests = normalized.filter((t) => t.engine === eng.id);
       const ePass = eTests.filter((t) => t.status === 'PASS').length;
-      if (!verbose && ePass === eTests.length) continue;
-      const kv = Object.entries(er.metrics || {})
-        .slice(0, 6)
-        .map(([k, v]) => `${k}=${cleanField(v)}`)
-        .join(',');
-      lines.push(`E|${eng.id}|${ePass}/${eTests.length}|sv=${(er.solvers || eng.solvers).join('+')}|ms=${Math.round(er.ms || 0)}|${kv}`);
+      if (ePass < eTests.length) failedEngList.push(`${eng.id}(${ePass}/${eTests.length})`);
+    }
+    if (failedEngList.length > 0) {
+      const shownEng = failedEngList.slice(0, 12).join(',');
+      const moreEng = failedEngList.length > 12 ? `,+${failedEngList.length - 12}` : '';
+      lines.push(`FAIL_ENG|n=${failedEngList.length}/${engPassTotal}|${shownEng}${moreEng}`);
+    }
+  } else {
+    for (const pil of PILLARS) {
+      const pTests = normalized.filter((t) => t.pillar === pil.id);
+      if (pTests.length === 0) continue;
+      const pPass = pTests.filter((t) => t.status === 'PASS').length;
+      const pFail = pTests.filter((t) => t.status === 'FAIL' || t.status === 'ERR').length;
+      if (!verbose && pPass === pTests.length) continue;
+      const pMs = ENGINES.filter((e) => e.pillar === pil.id).reduce((s, e) => s + (engineResults[e.id]?.ms || 0), 0);
+      lines.push(`P|${pil.id}|${pil.code}|${pPass}/${pTests.length}|fail=${pFail}|ms=${Math.round(pMs)}`);
+    }
+
+    if (!verbose && enginesPassed === engPassTotal) {
+      lines.push(`E_SUM|pass=${enginesPassed}/${engPassTotal}|all_ok=1`);
+    } else {
+      for (const eng of ENGINES) {
+        const er = engineResults[eng.id];
+        if (!er) continue;
+        const eTests = normalized.filter((t) => t.engine === eng.id);
+        const ePass = eTests.filter((t) => t.status === 'PASS').length;
+        if (!verbose && ePass === eTests.length) continue;
+        const kv = Object.entries(er.metrics || {})
+          .slice(0, 6)
+          .map(([k, v]) => `${k}=${cleanField(v)}`)
+          .join(',');
+        lines.push(`E|${eng.id}|${ePass}/${eTests.length}|sv=${(er.solvers || eng.solvers).join('+')}|ms=${Math.round(er.ms || 0)}|${kv}`);
+      }
     }
   }
 
   // 4. FAIL / ERR / WARN detail lines (sorted by severity CRIT > HIGH > MED)
-  const sevRank = { CRIT: 0, HIGH: 1, MED: 2 };
-  const bad = normalized
-    .filter((t) => t.status !== 'PASS')
-    .sort((a, b) => (sevRank[a.sev] ?? 9) - (sevRank[b.sev] ?? 9) || a.id.localeCompare(b.id));
-
-  const willEmitRx = (bad.length > 0 || locksFailed.length > 0) && ir.sourceKind !== 'selftest';
   const effectiveMaxFails = Number.isFinite(Number(maxFails))
     ? Number(maxFails)
     : (verbose ? 40 : (willEmitRx ? 5 : 40));

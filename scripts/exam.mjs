@@ -89,16 +89,33 @@ function cmdHelp() {
 
 const TLX_RUNS_BASE = process.env.FLOW_TLX_RUNS_DIR || (process.env.FLOW_AGENT_WS ? path.join(process.env.FLOW_AGENT_WS, 'tlx_runs') : '/tmp/tlx_runs');
 
+function resolveQueryDbPath(runId) {
+  if (!runId) return '';
+  if (runId.endsWith('.ndjson')) return runId;
+  const roots = [TLX_RUNS_BASE, '/tmp/tlx_runs'];
+  try {
+    for (const d of fs.readdirSync('/tmp/flow_ws', { withFileTypes: true })) {
+      if (d.isDirectory()) roots.push(path.join('/tmp/flow_ws', d.name, 'tlx_runs'));
+    }
+  } catch {}
+  for (const r of roots) {
+    const cand = path.join(r, runId, 'results.ndjson');
+    if (fs.existsSync(cand)) return cand;
+  }
+  return path.join(TLX_RUNS_BASE, runId, 'results.ndjson');
+}
+
 function cmdQuery(runId, flags) {
-  const dbPath = runId.endsWith('.ndjson')
-    ? runId
-    : path.join(TLX_RUNS_BASE, runId, 'results.ndjson');
-  if (!fs.existsSync(dbPath)) {
-    process.stdout.write(`TLX1_QUERY_ERR|missing=${dbPath}\n`);
+  const dbPath = resolveQueryDbPath(runId);
+  if (!dbPath || !fs.existsSync(dbPath)) {
+    process.stdout.write(`TLX1_QUERY_ERR|missing=${dbPath || runId}\n`);
     process.exit(EXIT_ERROR);
   }
   const lines = fs.readFileSync(dbPath, 'utf8').split(/\r?\n/).filter(Boolean);
-  let out = 0;
+  const limit = flags.limit !== undefined ? Math.max(0, Number(flags.limit) || 0) : (flags.json ? 0 : 20);
+  const asJson = Boolean(flags.json);
+  let matched = 0;
+  let shown = 0;
   for (const l of lines) {
     const r = JSON.parse(l);
     if (r.kind !== 'T') continue;
@@ -106,10 +123,17 @@ function cmdQuery(runId, flags) {
     if (flags.engine && r.engine !== flags.engine) continue;
     if (flags.status && r.status !== flags.status) continue;
     if (flags.part && !(r.parts || []).some((p) => p.includes(flags.part))) continue;
-    process.stdout.write(JSON.stringify(r) + '\n');
-    out++;
+    matched++;
+    if (limit > 0 && shown >= limit) continue;
+    if (asJson) {
+      process.stdout.write(JSON.stringify(r) + '\n');
+    } else {
+      const parts = Array.isArray(r.parts) && r.parts.length ? `|p=${r.parts.slice(0, 3).join(':')}` : '';
+      process.stdout.write(`Q|${r.id}|${r.engine}|${r.status}|sev=${r.sev || '-'}|m=${r.metric || '-'}:${r.actual}${r.op || ''}${r.limit}${parts}\n`);
+    }
+    shown++;
   }
-  process.stdout.write(`TLX1_QUERY_END|matched=${out}|db=${dbPath}\n`);
+  process.stdout.write(`TLX1_QUERY_END|shown=${shown}|matched=${matched}|db=${dbPath}${matched > shown ? '|hint=pass --limit=0 or --json for all' : ''}\n`);
 }
 
 function selectEngines(flags) {

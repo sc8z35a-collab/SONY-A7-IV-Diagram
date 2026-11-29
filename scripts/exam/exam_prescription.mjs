@@ -79,7 +79,7 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
     if (isCount) {
       return {
         mechanism: `Aggregate solid interference count (${metric}=${actual}${op}${limit}) involving ${partA?.id || test.parts?.[0] || 'multiple parts'}`,
-        fix: `Run \`flow heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` (0-tok LP) first to resolve all <=3.0mm solid interferences`,
+        fix: `Run \`node scripts/flow_os/flow.mjs heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` (0-tok LP) first to resolve all <=3.0mm solid interferences`,
       };
     }
     const nVec = Array.isArray(test.n) && test.n.length === 3 ? test.n : [0, 1, 0];
@@ -88,7 +88,7 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
     const dVec = nVec.map((c) => (c * shift).toFixed(3)).join(',');
     return {
       mechanism: `Solid mesh interference (${metric}=${actual}${op}${limit}mm) between ${partA?.id || test.parts?.[0] || '-'} and ${partB?.id || test.parts?.[1] || '-'}`,
-      fix: `Run \`flow heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` (0-tok) OR shift movable part pos by [${dVec}]mm along collision normal`,
+      fix: `Run \`node scripts/flow_os/flow.mjs heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` (0-tok) OR shift movable part pos by [${dVec}]mm along collision normal`,
     };
   }
 
@@ -97,14 +97,14 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
     if (isCount) {
       return {
         mechanism: `Aggregate unseated/floating parts (${metric}=${actual}${op}${limit}; e.g. ${partA?.id || test.parts?.[0] || '-'} vs ${sup}) — primary root causing downstream FEA/CFD/igraph cascades`,
-        fix: `Run \`flow heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` (0-tok LP) FIRST to seat floating parts <=0.04mm before editing downstream Tier-B code`,
+        fix: `Run \`node scripts/flow_os/flow.mjs heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` (0-tok LP) FIRST to seat floating parts <=0.04mm before editing downstream Tier-B code`,
       };
     }
     const gap = Number.isFinite(Number(actual)) ? Number(actual) : 0.2;
     const delta = Math.max(0.01, gap - 0.03);
     return {
       mechanism: `Unseated/floating gap (${metric}=${actual}${op}${limit}mm) on ${partA?.id || test.parts?.[0] || '-'} vs ${sup} — cascades into FEA/CFD/igraph FAILs`,
-      fix: `Run \`flow heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` OR shift ${partA?.id || 'part'} toward support by ~${delta.toFixed(3)}mm so gap <=0.04mm`,
+      fix: `Run \`node scripts/flow_os/flow.mjs heal --unit=${unitId}${svFlag} --apply${bakeFlag}\` OR shift ${partA?.id || 'part'} toward support by ~${delta.toFixed(3)}mm so gap <=0.04mm`,
     };
   }
 
@@ -486,7 +486,7 @@ export function formatPrescriptionLines(
       const shortSrc = ct0?.loc ? ct0.loc.split('/').pop() : null;
       const srcInline = shortSrc ? `|src=${clean(shortSrc)}` : '';
       cardLines.push(
-        `RX|${c.rxId}|${c.tier}|${c.engine}|${c.sev}|c${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}${srcInline}|${clean(causeStr)}`
+        `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}${srcInline}|${clean(causeStr)}`
       );
     } else {
       cardLines.push(
@@ -550,6 +550,7 @@ export function formatPrescriptionLines(
 export function getCandidateRunsRoots(explicitRoot = null) {
   const roots = new Set();
   if (explicitRoot) roots.add(explicitRoot);
+  if (process.env.FLOW_TLX_RUNS_DIR) roots.add(process.env.FLOW_TLX_RUNS_DIR);
   if (process.env.TLX_RUNS_DIR) roots.add(process.env.TLX_RUNS_DIR);
   roots.add('/tmp/tlx_runs');
   const wsBase = '/tmp/flow_ws';

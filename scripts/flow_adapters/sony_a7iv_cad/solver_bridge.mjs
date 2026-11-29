@@ -291,13 +291,13 @@ export async function runFlowHeal(ctx, opts = {}) {
     formatFlowHeader({
       cmd: 'heal',
       unit: unitId,
-      ...(subView != null ? { sv: subView } : {}),
+      ...(subView != null ? { subv: subView } : {}),
       status: sol.final.total === 0 ? 'CONVERGED_0_DEFECT' : sol.tierB.length > 0 ? 'TIER_B_REMAINING' : 'IMPROVED',
       iter: sol.iterations,
       ms: sol.elapsedMs,
       llm_tok_solver: 0,
-      before: `${sol.initial.clashes}c/${sol.initial.seats}f/${sol.initial.cones}k/${sol.initial.explode}e`,
-      after: `${sol.final.clashes}c/${sol.final.seats}f/${sol.final.cones}k/${sol.final.explode}e`,
+      before: `clash:${sol.initial.clashes},seat:${sol.initial.seats},cone:${sol.initial.cones},exp:${sol.initial.explode}`,
+      after: `clash:${sol.final.clashes},seat:${sol.final.seats},cone:${sol.final.cones},exp:${sol.final.explode}`,
       auto_fixed: solvedCount,
       patched_parts: sol.deltas.size,
       applied: appliedFile,
@@ -318,6 +318,7 @@ export async function runFlowHeal(ctx, opts = {}) {
   return {
     exitCode: sol.final.clashes === 0 && sol.final.seats === 0 && sol.final.cones === 0 ? EXIT_OK : EXIT_BLOCKED,
     lines,
+    hasTierB: sol.tierB.length > 0,
     legacyTokens: estBaseline,
     healStats: { healAutoSolvedParts: solvedCount, healTierBParts: sol.tierB.length },
   };

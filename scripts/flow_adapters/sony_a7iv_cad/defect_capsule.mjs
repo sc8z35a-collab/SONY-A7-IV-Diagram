@@ -50,8 +50,9 @@ export function formatTierBCapsuleFromScene(repoRoot, scene, unitId, defect) {
   const srcLoc = traced?.file && traced.file !== '-' ? `${traced.file}:${traced.line}` : '-:0';
   const snippet = Array.isArray(traced?.snippet) ? traced.snippet : [];
 
+  const fnName = traced?.fn || traced?.builderFn;
   const lines = [
-    `FLOW_DEFECT|id=${defect.partId}|tier=B|kind=${defect.kind || 'SHAPE'}|reason=${defect.reason || 'REDESIGN'}|src=${srcLoc}${traced?.builderFn && traced.builderFn !== '-' ? `|fn=${traced.builderFn}` : ''}`,
+    `FLOW_DEFECT|id=${defect.partId}|tier=B|kind=${defect.kind || 'SHAPE'}|reason=${defect.reason || 'REDESIGN'}|src=${srcLoc}${fnName && fnName !== '-' ? `|fn=${fnName}` : ''}`,
   ];
   if (target) {
     const b = target.box.map((n) => Number(n).toFixed(2));
@@ -85,7 +86,7 @@ export async function buildDefectCapsule(ctx, { partId, unitId = 'welcome', subV
   const scene = await loadSpatialScene(unitId, { quality: 'high', subView });
   const target = scene.parts.find((p) => p.id === partId);
   if (!target) {
-    return { ok: false, lines: [`FLOW_DEFECT|id=${partId}|status=NOT_FOUND|unit=${unitId}${subView != null ? `|sv=${subView}` : ''}`] };
+    return { ok: false, lines: [`FLOW_DEFECT|id=${partId}|status=NOT_FOUND|unit=${unitId}${subView != null ? `|subv=${subView}` : ''}`] };
   }
   // Find closest neighbor for visual slice context
   let closest = null;

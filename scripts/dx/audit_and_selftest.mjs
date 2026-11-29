@@ -130,20 +130,43 @@ export function runDxBudget(opts = {}) {
   });
   add('ast_code_atlas', 20, presentAtlas.length === 7, `${presentAtlas.length}/7 TSVs ready`);
 
-  // 4. FLOW OS 1.1 Book 1 (AGENTS.md) dynamic cap from .flowrc.json (maxEnvTokens * 4, 15 pts)
+  // 4. FLOW OS 1.1 Book 1 (AGENTS.md) exact byte cap from .flowrc.json (maxEnvBytes, 15 pts)
   const b1Path = path.join(rootAbs, 'AGENTS.md');
   const b1Bytes = fs.existsSync(b1Path) ? fs.statSync(b1Path).size : 99999;
-  let b1Cap = 65536;
+  let b1Cap = 20000;
   try {
     const rc = JSON.parse(fs.readFileSync(path.join(rootAbs, '.flowrc.json'), 'utf8'));
-    if (rc?.books?.maxEnvTokens) b1Cap = Math.max(49152, Number(rc.books.maxEnvTokens) * 4);
+    if (rc?.books?.maxEnvBytes) b1Cap = Number(rc.books.maxEnvBytes);
+    else if (rc?.books?.maxEnvTokens) b1Cap = Number(rc.books.maxEnvTokens) * 4;
   } catch {}
   add('flow_book1_budget', 15, b1Bytes <= b1Cap, `${b1Bytes}B / ${b1Cap}B`);
 
-  // 5. Search pollution probe (`rg "evf-eyecup" .` < 1,000 tok) (15 pts)
+  // 5. Search pollution probe (`evf-eyecup`, `CMOS`, `battery` + zero giant JSON lines in `rg --files`) (15 pts)
   const evfProbeKey = ['evf', 'eyecup'].join('-');
   const probe = runRgTokenProbe(rootAbs, evfProbeKey, false);
-  add('search_firewall_live', 15, probe.tokens < 1000, `rg("${evfProbeKey}")=${probe.tokens} tok (${probe.lines} hits)`);
+  const cmosProbe = runRgTokenProbe(rootAbs, 'CMOS', false);
+  const battProbe = runRgTokenProbe(rootAbs, 'battery', false);
+  let giantJsonLeaks = 0;
+  const rgFiles = spawnSync('rg', ['--files'], { cwd: rootAbs, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  if (rgFiles.status === 0 && rgFiles.stdout) {
+    for (const rel of rgFiles.stdout.split('\n')) {
+      if (!rel.endsWith('.json')) continue;
+      const abs = path.join(rootAbs, rel);
+      try {
+        const st = fs.statSync(abs);
+        if (st.size <= 10_000) continue;
+        const maxLine = fs.readFileSync(abs, 'utf8').split('\n').reduce((m, l) => Math.max(m, l.length), 0);
+        if (maxLine > 10_000) giantJsonLeaks++;
+      } catch {}
+    }
+  }
+  const searchOk = probe.tokens < 1000 && cmosProbe.tokens < 20000 && battProbe.tokens < 15000 && giantJsonLeaks === 0;
+  add(
+    'search_firewall_live',
+    15,
+    searchOk,
+    `evf=${probe.tokens}t cmos=${cmosProbe.tokens}t batt=${battProbe.tokens}t giantJson=${giantJsonLeaks}`
+  );
 
   // 6. Zero src/data deletion & docs/ intact (15 pts)
   const delRes = spawnSync('git', ['diff', '--diff-filter=D', '--name-only', 'origin/main', '--', 'src/data/', 'src/units/'], {
@@ -271,10 +294,13 @@ export function runDxAudit(opts = {}) {
     sumBefore > 0 ? Number((100 * (1 - sumAfter / sumBefore)).toFixed(2)) : 0;
 
   // 3. Surgical over-reading measurement on key giant files
-  const typesFull = fs.existsSync(path.join(rootAbs, 'src/assemblies/types.ts'))
-    ? estimateTokensBpe(fs.readFileSync(path.join(rootAbs, 'src/assemblies/types.ts'), 'utf8'))
+  const typesFoldRel = fs.existsSync(path.join(rootAbs, 'src/assemblies/diagram_types.gen.ts'))
+    ? 'src/assemblies/diagram_types.gen.ts'
+    : 'src/assemblies/types.ts';
+  const typesFull = fs.existsSync(path.join(rootAbs, typesFoldRel))
+    ? estimateTokensBpe(fs.readFileSync(path.join(rootAbs, typesFoldRel), 'utf8'))
     : 0;
-  const typesHead = readHeadFolded('src/assemblies/types.ts', { root: rootAbs, budget: 0 });
+  const typesHead = readHeadFolded(typesFoldRel, { root: rootAbs, budget: 0 });
   const typesHeadTok = typesHead.tokens || 0;
   const typesReductionPct =
     typesFull > 0 ? Number((100 * (1 - typesHeadTok / typesFull)).toFixed(2)) : 0;
