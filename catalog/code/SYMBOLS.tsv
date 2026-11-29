@@ -57,7 +57,7 @@ src/assemblies/cfexpress/cfexpressUltra29Explanations.ts	CFEXPRESS_ULTRA29_EXPLA
 src/assemblies/cfexpress/cfexpressUltra29Parts.ts	buildCfexpressUltra29Parts	func	60	1820	export function buildCfexpressUltra29Parts(mats: MaterialLibrary): CadPart[]
 src/assemblies/cfexpress/cfexpressUltra35Explanations.ts	CFEXPRESS_ULTRA35_EXPLANATIONS	const	3	3	CFEXPRESS_ULTRA35_EXPLANATIONS: Record<string, PartExplanation> =
 src/assemblies/cfexpress/cfexpressUltra35Parts.ts	buildCfexpressUltra35Parts	func	70	1897	export function buildCfexpressUltra35Parts(mats: MaterialLibrary): CadPart[]
-src/assemblies/diagram_types.gen.ts	DiagramType	type	3	2329	type DiagramType = union(2209 members)
+src/assemblies/diagram_types.gen.ts	DiagramType	type	3	2334	type DiagramType = union(2213 members)
 src/assemblies/drybox/dryboxExplanationsA.ts	DRYBOX_EXPLANATIONS_A	const	7	7	DRYBOX_EXPLANATIONS_A: Record<string, PartExplanation> = explanationsFromUnitJson(unitData)
 src/assemblies/drybox/dryboxExplanationsB.ts	DRYBOX_EXPLANATIONS_B	const	5	5	DRYBOX_EXPLANATIONS_B: Record<string, PartExplanation> =
 src/assemblies/drybox/dryboxExplanationsC.ts	DRYBOX_EXPLANATIONS_C	const	5	5	DRYBOX_EXPLANATIONS_C: Record<string, PartExplanation> =
@@ -291,6 +291,7 @@ src/assemblies/mount/mountUltra34PartsA.ts	buildMountUltra34PartsA	func	89	1480	
 src/assemblies/mount/mountUltra34PartsB.ts	buildMountUltra34PartsB	func	57	1426	export function buildMountUltra34PartsB(mats: MaterialLibrary): CadPart[]
 src/assemblies/mount/mountUltraAuditExplanations.ts	MOUNT_ULTRA_AUDIT_EXPLANATIONS	const	5	5	MOUNT_ULTRA_AUDIT_EXPLANATIONS: Record<string, PartExplanation> =
 src/assemblies/mount/mountUltraAuditParts.ts	buildMountUltraAuditParts	func	60	275	export function buildMountUltraAuditParts(mats: MaterialLibrary): CadPart[]
+src/assemblies/original/kobotM20Parts.ts	buildKobotM20Parts	func	220	560	export function buildKobotM20Parts( mats: V2MaterialLibrary, clippingPlanes: THREE.Plane[] ): CadPart[]
 src/assemblies/original/originalShared.ts	E1_CHASSIS_W	const	32	32	E1_CHASSIS_W = 216
 src/assemblies/original/originalShared.ts	E1_CHASSIS_D	const	33	33	E1_CHASSIS_D = 130
 src/assemblies/original/originalShared.ts	E1_CHASSIS_Y0	const	34	34	E1_CHASSIS_Y0 = 84
@@ -824,7 +825,7 @@ src/engine/CadHelpers.ts	createRadialTrajectoryGuides	func	528	637	export functi
 src/engine/CadHelpers.ts	updateLinePointsInPlace	func	642	664	export function updateLinePointsInPlace( line: THREE.Line, pts: ReadonlyArray<THREE.Vector3>, computeDistance…
 src/engine/CadHelpers.ts	updateLine2PtsInPlace	func	669	693	export function updateLine2PtsInPlace( line: THREE.Line, ax: number, ay: number, az: number, bx: number, by: …
 src/engine/CadViewport.ts	ViewportCallbacks	interface	22	28	export interface ViewportCallbacks
-src/engine/CadViewport.ts	CadViewport	class	59	2607	export class CadViewport
+src/engine/CadViewport.ts	CadViewport	class	59	2611	export class CadViewport
 src/engine/CadViewport.ts	CadViewport.isSectionActive	method	254	256	private isSectionActive(): boolean
 src/engine/CadViewport.ts	CadViewport.activateCurrentMode	method	258	276	private activateCurrentMode(): void
 src/engine/CadViewport.ts	CadViewport.setCaptureControlled	method	282	292	public setCaptureControlled(enabled: boolean): void
@@ -883,36 +884,36 @@ src/engine/CadViewport.ts	CadViewport.stepSelectedPart	method	992	999	public ste
 src/engine/CadViewport.ts	CadViewport.exportActiveScene	method	1001	1007	public async exportActiveScene(format: 'stl' | 'glb' = 'stl'): Promise<void>
 src/engine/CadViewport.ts	CadViewport.updateTightMaxDistance	method	1009	1021	private updateTightMaxDistance(heroDistOverride?: number): void
 src/engine/CadViewport.ts	CadViewport.updateDynamicClipPlanes	method	1023	1035	private updateDynamicClipPlanes(): void
-src/engine/CadViewport.ts	CadViewport.setCameraPreset	method	1037	1359	public setCameraPreset(preset: CameraPreset, immediate = false): void
-src/engine/CadViewport.ts	CadViewport.resetCameraUpAndFov	method	1361	1367	public resetCameraUpAndFov(fov = 32): void
-src/engine/CadViewport.ts	CadViewport.commitCameraImmediate	method	1369	1408	private commitCameraImmediate( pos: THREE.Vector3, target: THREE.Vector3, up?: THREE.Vector3, fov?: number, r…
-src/engine/CadViewport.ts	CadViewport.setExtendedCameraPreset	method	1414	1460	public setExtendedCameraPreset(preset: ExtendedCameraPreset, immediate = true): void
-src/engine/CadViewport.ts	CadViewport.setCameraSpherical	method	1471	1539	public setCameraSpherical(opts:
-src/engine/CadViewport.ts	CadViewport.setCameraPose	method	1544	1555	public setCameraPose(opts:
-src/engine/CadViewport.ts	CadViewport.focusOnParts	method	1562	1653	public focusOnParts( partIds: string[], opts?:
-src/engine/CadViewport.ts	CadViewport.getCameraState	method	1655	1682	public getCameraState():
-src/engine/CadViewport.ts	CadViewport.getUnitWorldBoxTuple	method	1684	1699	public getUnitWorldBoxTuple():
-src/engine/CadViewport.ts	CadViewport.getPartScreenAnnotations	method	1704	1751	public getPartScreenAnnotations( maxLabels = 12 ): Array<
-src/engine/CadViewport.ts	CadViewport.focusSensorFabStage	method	1754	1878	public focusSensorFabStage(stage: SensorFabStage, immediate = false): void
-src/engine/CadViewport.ts	CadViewport.focusOnPart	method	1880	1927	public focusOnPart(part: CadPart): void
-src/engine/CadViewport.ts	CadViewport.wakeLoop	method	1929	1941	private wakeLoop(): void
-src/engine/CadViewport.ts	CadViewport.animateCameraTo	method	1943	1951	private animateCameraTo(pos: THREE.Vector3, target: THREE.Vector3): void
-src/engine/CadViewport.ts	CadViewport.markDirty	method	1953	1956	private markDirty(frames = 3): void
-src/engine/CadViewport.ts	CadViewport.requestRenderFrame	method	1958	1960	public requestRenderFrame(): void
-src/engine/CadViewport.ts	CadViewport.frameLensForOpticsStudio	method	1962	1975	public frameLensForOpticsStudio(immediate = false): void
-src/engine/CadViewport.ts	CadViewport.handleResize	method	1977	1985	public handleResize(): void
-src/engine/CadViewport.ts	CadViewport.updateClippingPlane	method	1987	2190	private updateClippingPlane(): void
-src/engine/CadViewport.ts	CadViewport.applyVisibilityAndStyles	method	2192	2201	private applyVisibilityAndStyles(): void
-src/engine/CadViewport.ts	CadViewport.bindEvents	method	2203	2300	private bindEvents(): void
-src/engine/CadViewport.ts	CadViewport.getRenderer	method	2302	2304	public getRenderer(): THREE.WebGLRenderer
-src/engine/CadViewport.ts	CadViewport.getContainer	method	2306	2308	public getContainer(): HTMLElement
-src/engine/CadViewport.ts	CadViewport.setCustomSceneRenderer	method	2310	2347	public setCustomSceneRenderer( fn: ((renderer: THREE.WebGLRenderer, dt: number) => boolean | void) | null ): …
-src/engine/CadViewport.ts	CadViewport.handleContextLost	method	2349	2355	private handleContextLost(event: Event): void
-src/engine/CadViewport.ts	CadViewport.handleContextRestored	method	2357	2365	private handleContextRestored(): void
-src/engine/CadViewport.ts	CadViewport.handleVisibilityChange	method	2367	2378	private handleVisibilityChange(): void
-src/engine/CadViewport.ts	CadViewport.getGpuStats	method	2380	2418	public getGpuStats():
-src/engine/CadViewport.ts	CadViewport.updateHoverFromRaycast	method	2420	2435	private updateHoverFromRaycast(): void
-src/engine/CadViewport.ts	CadViewport.dispose	method	2582	2606	public dispose(): void
+src/engine/CadViewport.ts	CadViewport.setCameraPreset	method	1037	1363	public setCameraPreset(preset: CameraPreset, immediate = false): void
+src/engine/CadViewport.ts	CadViewport.resetCameraUpAndFov	method	1365	1371	public resetCameraUpAndFov(fov = 32): void
+src/engine/CadViewport.ts	CadViewport.commitCameraImmediate	method	1373	1412	private commitCameraImmediate( pos: THREE.Vector3, target: THREE.Vector3, up?: THREE.Vector3, fov?: number, r…
+src/engine/CadViewport.ts	CadViewport.setExtendedCameraPreset	method	1418	1464	public setExtendedCameraPreset(preset: ExtendedCameraPreset, immediate = true): void
+src/engine/CadViewport.ts	CadViewport.setCameraSpherical	method	1475	1543	public setCameraSpherical(opts:
+src/engine/CadViewport.ts	CadViewport.setCameraPose	method	1548	1559	public setCameraPose(opts:
+src/engine/CadViewport.ts	CadViewport.focusOnParts	method	1566	1657	public focusOnParts( partIds: string[], opts?:
+src/engine/CadViewport.ts	CadViewport.getCameraState	method	1659	1686	public getCameraState():
+src/engine/CadViewport.ts	CadViewport.getUnitWorldBoxTuple	method	1688	1703	public getUnitWorldBoxTuple():
+src/engine/CadViewport.ts	CadViewport.getPartScreenAnnotations	method	1708	1755	public getPartScreenAnnotations( maxLabels = 12 ): Array<
+src/engine/CadViewport.ts	CadViewport.focusSensorFabStage	method	1758	1882	public focusSensorFabStage(stage: SensorFabStage, immediate = false): void
+src/engine/CadViewport.ts	CadViewport.focusOnPart	method	1884	1931	public focusOnPart(part: CadPart): void
+src/engine/CadViewport.ts	CadViewport.wakeLoop	method	1933	1945	private wakeLoop(): void
+src/engine/CadViewport.ts	CadViewport.animateCameraTo	method	1947	1955	private animateCameraTo(pos: THREE.Vector3, target: THREE.Vector3): void
+src/engine/CadViewport.ts	CadViewport.markDirty	method	1957	1960	private markDirty(frames = 3): void
+src/engine/CadViewport.ts	CadViewport.requestRenderFrame	method	1962	1964	public requestRenderFrame(): void
+src/engine/CadViewport.ts	CadViewport.frameLensForOpticsStudio	method	1966	1979	public frameLensForOpticsStudio(immediate = false): void
+src/engine/CadViewport.ts	CadViewport.handleResize	method	1981	1989	public handleResize(): void
+src/engine/CadViewport.ts	CadViewport.updateClippingPlane	method	1991	2194	private updateClippingPlane(): void
+src/engine/CadViewport.ts	CadViewport.applyVisibilityAndStyles	method	2196	2205	private applyVisibilityAndStyles(): void
+src/engine/CadViewport.ts	CadViewport.bindEvents	method	2207	2304	private bindEvents(): void
+src/engine/CadViewport.ts	CadViewport.getRenderer	method	2306	2308	public getRenderer(): THREE.WebGLRenderer
+src/engine/CadViewport.ts	CadViewport.getContainer	method	2310	2312	public getContainer(): HTMLElement
+src/engine/CadViewport.ts	CadViewport.setCustomSceneRenderer	method	2314	2351	public setCustomSceneRenderer( fn: ((renderer: THREE.WebGLRenderer, dt: number) => boolean | void) | null ): …
+src/engine/CadViewport.ts	CadViewport.handleContextLost	method	2353	2359	private handleContextLost(event: Event): void
+src/engine/CadViewport.ts	CadViewport.handleContextRestored	method	2361	2369	private handleContextRestored(): void
+src/engine/CadViewport.ts	CadViewport.handleVisibilityChange	method	2371	2382	private handleVisibilityChange(): void
+src/engine/CadViewport.ts	CadViewport.getGpuStats	method	2384	2422	public getGpuStats():
+src/engine/CadViewport.ts	CadViewport.updateHoverFromRaycast	method	2424	2439	private updateHoverFromRaycast(): void
+src/engine/CadViewport.ts	CadViewport.dispose	method	2586	2610	public dispose(): void
 src/engine/FastCadGeometry.ts	QUANT_POS_INV_SCALE	const	16	16	QUANT_POS_INV_SCALE = 64.0
 src/engine/FastCadGeometry.ts	QUANT_POS_SCALE	const	17	17	QUANT_POS_SCALE = 1.0 / QUANT_POS_INV_SCALE
 src/engine/FastCadGeometry.ts	MESH_I16_STRIDE	const	18	18	MESH_I16_STRIDE = 8
@@ -1358,7 +1359,9 @@ src/ui/mountUltra34Schematics/shared.ts	MountHdFrameOptions	interface	16	33	expo
 src/ui/mountUltra34Schematics/shared.ts	mountHdFrame	func	39	89	export function mountHdFrame(opts: MountHdFrameOptions): string
 src/ui/mountUltra34Schematics/shared.ts	pill	func	92	107	export function pill( cx: number, cy: number, w: number, h: number, label: string, fill: string, stroke: stri…
 src/ui/originalHdSchematics/index.ts	renderOriginalHdSchematicSvg	func	43	586	export function renderOriginalHdSchematicSvg( type: PartExplanation['diagramType'] ): string | null
-src/ui/originalStudios/registry.ts	loadOriginalStudioDef	func	61	72	export async function loadOriginalStudioDef(subView = 1): Promise<OriginalStudioDefinition>
+src/ui/originalStudios/kobotM20Studio.ts	KOBOT_M20_BOM_ROWS	const	11	28	KOBOT_M20_BOM_ROWS: readonly OriginalStudioBomRow[] = [
+src/ui/originalStudios/kobotM20Studio.ts	KOBOT_M20_STUDIO_DEF	const	64	110	KOBOT_M20_STUDIO_DEF: OriginalStudioDefinition =
+src/ui/originalStudios/registry.ts	loadOriginalStudioDef	func	62	73	export async function loadOriginalStudioDef(subView = 1): Promise<OriginalStudioDefinition>
 src/ui/originalStudios/riimosE1Studio.ts	OriginalStudioTab	type	6	6	export type OriginalStudioTab = 'principles' | 'bom' | 'power_rl';
 src/ui/originalStudios/riimosE1Studio.ts	OriginalStudioBomRow	interface	8	15	export interface OriginalStudioBomRow
 src/ui/originalStudios/riimosE1Studio.ts	OriginalStudioDefinition	interface	17	28	export interface OriginalStudioDefinition
@@ -1409,10 +1412,11 @@ src/ui/phase35CfexpressUltraSchematics.ts	renderPhase35CfexpressUltraSchematicSv
 src/ui/phase36MicUltraSchematics.ts	renderPhase36MicUltraSchematicSvg	func	8	12	export function renderPhase36MicUltraSchematicSvg( type: PartExplanation['diagramType'] ): string | null
 src/ui/phase36MicUltraSchematicsA.ts	renderPhase36MicUltraSchematicSvgA	func	10	363	export function renderPhase36MicUltraSchematicSvgA( type: PartExplanation['diagramType'] ): string | null
 src/ui/phase36MicUltraSchematicsB.ts	renderPhase36MicUltraSchematicSvgB	func	10	391	export function renderPhase36MicUltraSchematicSvgB( type: PartExplanation['diagramType'] ): string | null
-src/ui/schematics/lazyDispatch.ts	getCachedSchematicSvg	func	278	280	export function getCachedSchematicSvg(type: DiagramType): string | null
-src/ui/schematics/lazyDispatch.ts	renderSchematicSvgLazy	func	282	310	export async function renderSchematicSvgLazy(type: DiagramType): Promise<string>
+src/ui/schematics/kobot_m20Schematics.ts	renderKobotM20SchematicSvg	func	25	183	export function renderKobotM20SchematicSvg( type: PartExplanation['diagramType'] ): string | null
+src/ui/schematics/lazyDispatch.ts	getCachedSchematicSvg	func	284	286	export function getCachedSchematicSvg(type: DiagramType): string | null
+src/ui/schematics/lazyDispatch.ts	renderSchematicSvgLazy	func	288	316	export async function renderSchematicSvgLazy(type: DiagramType): Promise<string>
 src/ui/schematics/legacyInlineSchematics.ts	renderLegacyInlineSchematicSvg	func	6	3622	export function renderLegacyInlineSchematicSvg( type: PartExplanation['diagramType'], wrap: (body: string) =>…
-src/ui/schematicsRegistry.ts	renderSchematicSvg	func	64	235	export function renderSchematicSvg(type: PartExplanation['diagramType']): string
+src/ui/schematicsRegistry.ts	renderSchematicSvg	func	65	238	export function renderSchematicSvg(type: PartExplanation['diagramType']): string
 src/ui/sensorUltraSchematicFrame.ts	FONT_SANS	const	11	12	FONT_SANS = "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif"
 src/ui/sensorUltraSchematicFrame.ts	FONT_MONO	const	14	14	FONT_MONO = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
 src/ui/sensorUltraSchematicFrame.ts	SensorFrameOptions	interface	16	33	export interface SensorFrameOptions
@@ -1472,11 +1476,11 @@ src/units/mirai_volumes.ts	MiraiVolumeSpec	interface	7	13	export interface Mirai
 src/units/mirai_volumes.ts	MIRAI_VOLUMES	const	15	66	MIRAI_VOLUMES: readonly MiraiVolumeSpec[] = [
 src/units/mirai_volumes.ts	getMaxMiraiSubView	func	68	70	export function getMaxMiraiSubView(): number
 src/units/mount.ts	createMountUnit	func	17	51	export function createMountUnit(): OptimizedUnit
-src/units/original.ts	createOriginalUnit	func	30	59	export function createOriginalUnit(): OptimizedUnit
+src/units/original.ts	createOriginalUnit	func	33	64	export function createOriginalUnit(): OptimizedUnit
 src/units/original_exhibits.ts	OriginalExhibitSpec	interface	7	18	export interface OriginalExhibitSpec
-src/units/original_exhibits.ts	ORIGINAL_EXHIBITS	const	20	34	ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
-src/units/original_exhibits.ts	getMaxOriginalSubView	func	36	38	export function getMaxOriginalSubView(): number
-src/units/original_exhibits.ts	getOriginalExhibitBySubView	func	40	42	export function getOriginalExhibitBySubView(subView: number): OriginalExhibitSpec | undefined
+src/units/original_exhibits.ts	ORIGINAL_EXHIBITS	const	20	46	ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
+src/units/original_exhibits.ts	getMaxOriginalSubView	func	48	50	export function getMaxOriginalSubView(): number
+src/units/original_exhibits.ts	getOriginalExhibitBySubView	func	52	54	export function getOriginalExhibitBySubView(subView: number): OriginalExhibitSpec | undefined
 src/units/registry.ts	RegisteredUnitEntry	interface	3	10	export interface RegisteredUnitEntry
 src/units/registry.ts	hasRegisteredUnit	func	201	203	export function hasRegisteredUnit(unitId: string): boolean
 src/units/registry.ts	listRegisteredUnits	func	205	207	export function listRegisteredUnits(): readonly RegisteredUnitEntry[]

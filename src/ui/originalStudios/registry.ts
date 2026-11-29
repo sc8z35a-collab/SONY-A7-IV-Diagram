@@ -10,6 +10,7 @@ type StudioLoader = () => Promise<OriginalStudioDefinition>;
 
 const ORIGINAL_STUDIO_LOADERS: Readonly<Record<number, StudioLoader>> = {
   1: () => import('./riimosE1Studio').then((m) => m.RIIMOS_E1_STUDIO_DEF),
+  2: () => import('./kobotM20Studio').then((m) => m.KOBOT_M20_STUDIO_DEF),
   // @FLOW_FORGE:ORIGINAL_STUDIO_ENTRIES
 };
 

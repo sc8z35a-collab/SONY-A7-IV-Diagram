@@ -30,6 +30,18 @@ export const ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
     blueprintDir: 'blueprints/riimos_e1',
     hasDynamicDemo: true,
   },
+  {
+    subView: 2,
+    code: '#02',
+    slug: 'kobot_m20',
+    buttonLabel: '#02 KOBOT M20',
+    title: 'KOBOT M20',
+    tooltip: 'KOBOT M20 — 20部品構成 クローラ型自律点検小型ロボット（20パーツ）',
+    idPrefix: 'orig-e2-',
+    certKey: 'original_sv2',
+    blueprintDir: 'blueprints/kobot_m20',
+    hasDynamicDemo: false,
+  },
   // @FLOW_FORGE:ORIGINAL_EXHIBITS
 ];
 

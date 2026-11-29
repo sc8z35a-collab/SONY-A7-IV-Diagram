@@ -56,12 +56,15 @@ import { renderWelcomeHdSchematicSvg } from './welcomeHdSchematics';
 import { renderBionzV2HdSchematicSvg } from './bionzV2HdSchematics';
 import { renderMiraiHdSchematicSvg } from './miraiHdSchematics';
 import { renderOriginalHdSchematicSvg } from './originalHdSchematics';
+import { renderKobotM20SchematicSvg } from './schematics/kobot_m20Schematics';
 // @FLOW_FORGE:SCHEMATIC_IMPORTS
 
 /**
  * Generate bespoke technical physics/optics schematic SVG inside the explanation card.
  */
 export function renderSchematicSvg(type: PartExplanation['diagramType']): string {
+  const kobotM20Svg = renderKobotM20SchematicSvg(type);
+  if (kobotM20Svg) return kobotM20Svg;
   // @FLOW_FORGE:SCHEMATIC_DISPATCH
   const originalHdSvg = renderOriginalHdSchematicSvg(type);
   if (originalHdSvg) return originalHdSvg;
