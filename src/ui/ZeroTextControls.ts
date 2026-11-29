@@ -10,6 +10,9 @@ import {
   SensorFabVolume,
 } from '../assemblies/types';
 import { listRegisteredUnits } from '../units/registry';
+import { ORIGINAL_EXHIBITS } from '../units/original_exhibits';
+import { MIRAI_VOLUMES, getMaxMiraiSubView } from '../units/mirai_volumes';
+import { SENSOR_FAB_VOLUMES } from '../units/sensor_fab_volumes';
 import {
   V11SealVerification,
   verifyRegisteredUnitV11Seal,
@@ -164,6 +167,7 @@ const ASSEMBLY_GROUPS: readonly AssemblyPaletteGroup[] = [
       { mode: 'mishoe', label: 'MIシュー', sub: '21ピン電子インターフェース', icon: ICONS.mishoe },
       { mode: 'mic', label: 'ECMマイク', sub: 'デジタル音響収録', icon: ICONS.mic },
       { mode: 'drybox', label: '防湿庫', sub: '光学機材保存環境', icon: ICONS.drybox },
+      // @FLOW_FORGE:STANDALONE_GROUP_ITEMS
     ],
   },
 ];
@@ -175,56 +179,16 @@ for (const g of ASSEMBLY_GROUPS) {
   }
 }
 
-const FAB_STAGE_PRESETS: Record<SensorFabVolume, ReadonlyArray<{ id: SensorFabStage; label: string }>> = {
-  0: [
-    { id: 'overview', label: '全景' },
-    { id: 'phases', label: '工程列' },
-    { id: 'litho', label: '露光機' },
-    { id: 'variants', label: '方式比較' },
-  ],
-  1: [
-    { id: 'v1_overview', label: '全景' },
-    { id: 'v1_photonics', label: '光電変換' },
-    { id: 'v1_archs', label: '世代構造' },
-    { id: 'v1_duel', label: 'BSI対決' },
-    { id: 'v1_wall', label: '微細限界' },
-  ],
-  2: [
-    { id: 'v2_overview', label: '全景' },
-    { id: 'v2_refine', label: '高純度精製' },
-    { id: 'v2_mcz', label: 'MCZ引上' },
-    { id: 'v2_wafer', label: '研磨加工' },
-    { id: 'v2_epi_ship', label: 'エピ成長' },
-  ],
-  3: [
-    { id: 'v3_overview', label: '全景' },
-    { id: 'v3_tcad', label: 'TCAD' },
-    { id: 'v3_layout', label: '設計検証' },
-    { id: 'v3_opc', label: 'OPC補正' },
-    { id: 'v3_maskfab', label: 'マスク製造' },
-  ],
-  4: [
-    { id: 'v4_overview', label: '全景' },
-    { id: 'v4_sti_dti', label: 'DTI分離' },
-    { id: 'v4_ppd_mev', label: '埋込PD' },
-    { id: 'v4_vtg_gate', label: '縦型TG' },
-    { id: 'v4_pin_sab', label: 'ピニング' },
-  ],
-  5: [
-    { id: 'v5_overview', label: '全景' },
-    { id: 'v5_w_m1', label: 'W/M1配線' },
-    { id: 'v5_m2_m4', label: 'Cu多層' },
-    { id: 'v5_m5_wat', label: '最上層WAT' },
-    { id: 'v5_hb_cmp', label: 'Cu-Cu接合' },
-  ],
-};
+const FAB_STAGE_PRESETS: Record<number, ReadonlyArray<{ id: SensorFabStage; label: string }>> = Object.fromEntries(
+  SENSOR_FAB_VOLUMES.map((v) => [v.vol, v.stages])
+);
 
 /**
  * Overhauled Industrial Precision Studio CAD HUD.
  * - Left visibility rail (`.layer-rail`) completely removed for an unobstructed 3D studio stage!
  * - Clean 3-zone floating Top Bar:
  *     Left   : Assembly Selector Pill + Categorized Assembly Palette Popover + Play Ground CTA
- *     Center : Contextual sub-view switcher (Lens 3-Section / V1-V2 / Sensor Fab Vol.0-5)
+ *     Center : Contextual sub-view switcher (Lens 3-Section / V1-V2 / Sensor Fab Vol.0-N / MIRAI / Original)
  *     Right  : 4-Tier Quality Switcher (`LITE | STD | HIGH | ULTRA`) + Camera Angle Pill
  * - Streamlined Bottom Workbench Dock with Explode slider + live `%` badge, Render mode,
  *   auto-expanding Section Cut slider, Physics, Optics Studio, Reset Visibility, and Fullscreen.
@@ -233,7 +197,7 @@ export class ZeroTextControls {
   private readonly handlers: ZeroTextUIHandlers;
   private currentMode: ScaleMode = 'welcome';
   private currentFabVol: SensorFabVolume = 0;
-  private currentMiraiSubView: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 = 1;
+  private currentMiraiSubView = 1;
   private currentOriginalSubView = 1;
   private paletteOpen = false;
   private scrollRafId = 0;
@@ -262,11 +226,11 @@ export class ZeroTextControls {
   private v2SubBar: HTMLElement;
   private v2ToggleBtn: HTMLButtonElement;
   private fabSubBar: HTMLElement;
-  private fabVolBtns: Record<SensorFabVolume, HTMLButtonElement>;
+  private fabVolBtns = new Map<number, HTMLButtonElement>();
   private fabStageRow: HTMLElement;
   private fabStageBtns = new Map<SensorFabStage, HTMLButtonElement>();
   private miraiSubBar: HTMLElement;
-  private miraiSubBtns: Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, HTMLButtonElement>;
+  private miraiSubBtns = new Map<number, HTMLButtonElement>();
   private originalSubBar: HTMLElement;
   private originalExhibitBtns = new Map<number, HTMLButtonElement>();
   private originalDemoBtn: HTMLButtonElement;
@@ -485,90 +449,47 @@ export class ZeroTextControls {
     });
     this.v2SubBar.appendChild(this.v2ToggleBtn);
 
-    // Sensor Fab Vol.0 - Vol.5 + Stage bar
+    // Sensor Fab Vol.0..N + Stage bar (driven by SENSOR_FAB_VOLUMES manifest)
     this.fabSubBar = document.createElement('div');
     this.fabSubBar.className = 'studio-fab-subbar is-hidden';
     const fabVolRow = document.createElement('div');
     fabVolRow.className = 'studio-subbar';
-    const makeFabVol = (vol: SensorFabVolume) => {
+    for (const spec of SENSOR_FAB_VOLUMES) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `studio-sub-btn${vol === 0 ? ' is-active' : ''}`;
-      b.textContent = `Vol.${vol}`;
+      b.className = `studio-sub-btn${spec.vol === 0 ? ' is-active' : ''}`;
+      b.textContent = spec.label;
+      b.title = spec.titleJa;
       b.addEventListener('click', () => {
-        this.syncFabVolume(vol);
-        handlers.onSensorFabVolumeChange(vol);
+        this.syncFabVolume(spec.vol);
+        handlers.onSensorFabVolumeChange(spec.vol);
       });
-      return b;
-    };
-    this.fabVolBtns = {
-      0: makeFabVol(0),
-      1: makeFabVol(1),
-      2: makeFabVol(2),
-      3: makeFabVol(3),
-      4: makeFabVol(4),
-      5: makeFabVol(5),
-    };
-    fabVolRow.append(
-      this.fabVolBtns[0],
-      this.fabVolBtns[1],
-      this.fabVolBtns[2],
-      this.fabVolBtns[3],
-      this.fabVolBtns[4],
-      this.fabVolBtns[5]
-    );
+      this.fabVolBtns.set(spec.vol, b);
+      fabVolRow.appendChild(b);
+    }
     this.fabStageRow = document.createElement('div');
     this.fabStageRow.className = 'studio-subbar studio-fab-stages';
     this.fabSubBar.append(fabVolRow, this.fabStageRow);
     this.rebuildFabStages(0);
 
-    // Future History MIRAI 2028 contextual sub-bar (8 Watchmaker 3D Structures + Library Studio launchers)
+    // Future History MIRAI 2028 contextual sub-bar (driven by MIRAI_VOLUMES manifest)
     this.miraiSubBar = document.createElement('div');
     this.miraiSubBar.className = 'studio-subbar mirai-subbar is-hidden';
     const miraiStructRail = document.createElement('div');
     miraiStructRail.className = 'mirai-struct-rail';
-    const makeMiraiSub = (
-      sv: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
-      label: string,
-      tip: string,
-      extraClass = ''
-    ) => {
+    for (const spec of MIRAI_VOLUMES) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `studio-sub-btn mirai-sub-struct${extraClass ? ` ${extraClass}` : ''}${sv === 1 ? ' is-active' : ''}`;
-      b.textContent = label;
-      b.title = tip;
+      b.className = `studio-sub-btn mirai-sub-struct${spec.extraClass ? ` ${spec.extraClass}` : ''}${spec.subView === 1 ? ' is-active' : ''}`;
+      b.textContent = spec.label;
+      b.title = spec.tooltip;
       b.addEventListener('click', () => {
-        this.syncMiraiSubView(sv);
-        handlers.onMiraiSubViewChange?.(sv);
+        this.syncMiraiSubView(spec.subView);
+        handlers.onMiraiSubViewChange?.(spec.subView);
       });
-      return b;
-    };
-    this.miraiSubBtns = {
-      1: makeMiraiSub(1, 'FH01 SPAD', 'FH01 フルサイズ単一光子SPAD/QIS 3D積層センサー（16パーツ）'),
-      2: makeMiraiSub(2, 'FH02 3層RGB', 'FH02 ペロブスカイト/OPF 3層垂直RGBセンサー（16パーツ）'),
-      3: makeMiraiSub(3, 'FH08 メタ50', 'FH08 ASI逆設計 28mm・180g 50mm F1.4 自由曲面メタ光学レンズ（18パーツ）'),
-      4: makeMiraiSub(4, 'FH32 MEMS空冷', 'FH32 IP68水密隔離・超音波MEMSソリッドステート空冷モジュール（18パーツ）'),
-      5: makeMiraiSub(5, 'FH25 3万nit', 'FH25 30,000ニット・240Hz True-RGBタンデム パンケーキEVF（18パーツ）'),
-      6: makeMiraiSub(6, 'FH20 2nm頭脳', 'FH20 2nm/A16 GAA＋BSPDN 1,000 TOPS チップレットSoC（18パーツ）'),
-      7: makeMiraiSub(7, 'FH17 磁気IBIS', 'FH17 地球自転補正(15.04"/s)＋磁気浮上10–11段IBIS＆±2°チルト（18パーツ）'),
-      8: makeMiraiSub(
-        8,
-        'FH48 2028統合機',
-        'FH48 2028年12月到達点 約800g・持続10–15W ポスト・カメラ統合機（18パーツ）',
-        'mirai-sub-flagship'
-      ),
-    };
-    miraiStructRail.append(
-      this.miraiSubBtns[1],
-      this.miraiSubBtns[2],
-      this.miraiSubBtns[3],
-      this.miraiSubBtns[4],
-      this.miraiSubBtns[5],
-      this.miraiSubBtns[6],
-      this.miraiSubBtns[7],
-      this.miraiSubBtns[8]
-    );
+      this.miraiSubBtns.set(spec.subView, b);
+      miraiStructRail.appendChild(b);
+    }
     const miraiSep = document.createElement('span');
     miraiSep.className = 'mirai-subbar-sep';
     const miraiLibGroup = document.createElement('div');
@@ -588,18 +509,21 @@ export class ZeroTextControls {
     );
     this.miraiSubBar.append(miraiStructRail, miraiSep, miraiLibGroup);
 
-    // Original Real-World Showcase contextual sub-bar (#01 RIIMOS E1 + Blueprint Studio + Live Demo)
+    // Original Real-World Showcase contextual sub-bar (driven by ORIGINAL_EXHIBITS manifest)
     this.originalSubBar = document.createElement('div');
     this.originalSubBar.className = 'studio-subbar orig-subbar is-hidden';
-    const origExhibitBtn = document.createElement('button');
-    origExhibitBtn.type = 'button';
-    origExhibitBtn.className = 'studio-sub-btn orig-sub-exhibit is-active';
-    origExhibitBtn.textContent = '#01 RIIMOS E1';
-    origExhibitBtn.title = 'RIIMOS E1 — 9,700円極限最安 0.135J 8丁機関銃 XYZ四足ロボット（128パーツ）';
-    origExhibitBtn.addEventListener('click', () => {
-      handlers.onOriginalSubViewChange?.(1);
-    });
-    this.originalExhibitBtns.set(1, origExhibitBtn);
+    for (const ex of ORIGINAL_EXHIBITS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `studio-sub-btn orig-sub-exhibit${ex.subView === 1 ? ' is-active' : ''}`;
+      b.textContent = ex.buttonLabel;
+      b.title = ex.tooltip;
+      b.addEventListener('click', () => {
+        handlers.onOriginalSubViewChange?.(ex.subView);
+      });
+      this.originalExhibitBtns.set(ex.subView, b);
+      this.originalSubBar.appendChild(b);
+    }
     const origSep = document.createElement('span');
     origSep.className = 'mirai-subbar-sep';
     const makeOrigStudioBtn = (tab: 'principles' | 'bom' | 'power_rl', label: string) => {
@@ -621,7 +545,6 @@ export class ZeroTextControls {
       handlers.onPhysicsToggle(next);
     });
     this.originalSubBar.append(
-      origExhibitBtn,
       origSep,
       makeOrigStudioBtn('principles', '三原則・設計書'),
       makeOrigStudioBtn('bom', '9,700円BOM'),
@@ -861,9 +784,9 @@ export class ZeroTextControls {
 
   public syncFabVolume(vol: SensorFabVolume): void {
     this.currentFabVol = vol;
-    ([0, 1, 2, 3, 4, 5] as const).forEach((v) => {
-      this.fabVolBtns[v].classList.toggle('is-active', v === vol);
-    });
+    for (const [v, btn] of this.fabVolBtns.entries()) {
+      btn.classList.toggle('is-active', v === vol);
+    }
     this.rebuildFabStages(vol);
   }
 
@@ -880,16 +803,16 @@ export class ZeroTextControls {
   }
 
   public syncMiraiSubView(subView: number): void {
-    const active = Math.max(1, Math.min(8, Math.round(subView || 1))) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+    const active = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(subView || 1)));
     this.currentMiraiSubView = active;
-    ([1, 2, 3, 4, 5, 6, 7, 8] as const).forEach((sv) => {
-      this.miraiSubBtns[sv].classList.toggle('is-active', active === sv);
-    });
+    for (const [sv, btn] of this.miraiSubBtns.entries()) {
+      btn.classList.toggle('is-active', active === sv);
+    }
     this.scrollActiveMiraiBtnIntoView(active);
   }
 
-  private scrollActiveMiraiBtnIntoView(active: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8): void {
-    const btn = this.miraiSubBtns[active];
+  private scrollActiveMiraiBtnIntoView(active: number): void {
+    const btn = this.miraiSubBtns.get(active);
     const rail = btn?.parentElement;
     if (!btn || !rail) return;
     if (this.scrollRafId !== 0) {

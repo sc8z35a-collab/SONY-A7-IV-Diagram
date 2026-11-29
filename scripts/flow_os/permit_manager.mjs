@@ -64,7 +64,7 @@ function permitDigest(p) {
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
-function buildScopeGlobs(ctx, { role, unit }) {
+export function buildScopeGlobs(ctx, { role, unit }) {
   if (role === 'integrator') {
     return {
       allowedGlobs: ['**'],
@@ -90,6 +90,75 @@ function buildScopeGlobs(ctx, { role, unit }) {
   return {
     allowedGlobs: ['src/**', 'scripts/exam/custom/ai_*.mjs', '.flow/macros/ai-*.macro.json'],
     forbiddenGlobs,
+  };
+}
+
+/**
+ * Deterministically compute the minimum Edit Permit role & unit covering a list of relative repo paths.
+ * Uses the exact same `policies.worker.protectedPaths` and `buildScopeGlobs` matcher enforced by SEC-10.
+ */
+export function recommendPermitForPaths(ctx, relPaths = []) {
+  const cleanPaths = (relPaths || []).map((p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').trim()).filter(Boolean);
+  const protectedGlobs = ctx.cfg.policies?.worker?.protectedPaths || [];
+  const alwaysForbidden = ['.git/hooks/**', '.env', '.env.*'];
+
+  const blockedForever = cleanPaths.filter((p) => matchAnyGlob(p, alwaysForbidden));
+  const protectedHits = cleanPaths.filter((p) => matchAnyGlob(p, protectedGlobs));
+  const outsideWorkerSrc = cleanPaths.filter((p) => {
+    const { allowedGlobs } = buildScopeGlobs(ctx, { role: 'worker', unit: null });
+    return !matchAnyGlob(p, allowedGlobs);
+  });
+
+  if (blockedForever.length > 0) {
+    return {
+      role: 'FORBIDDEN',
+      unit: null,
+      protectedHits: blockedForever,
+      cmd: 'BLOCKED (never edit .git/hooks/** or .env*)',
+    };
+  }
+
+  if (protectedHits.length > 0 || outsideWorkerSrc.length > 0) {
+    const triggers = [...new Set([...protectedHits, ...outsideWorkerSrc])];
+    return {
+      role: 'integrator',
+      unit: null,
+      protectedHits: triggers,
+      cmd: 'npm run flow -- permit issue --role=integrator --elevate-integrator --reason="<6+ char justification>"',
+    };
+  }
+
+  // Try to infer a single scoped unit if all files belong to one unit
+  const inferredUnits = new Set();
+  for (const p of cleanPaths) {
+    const mData = p.match(/^src\/data\/([a-z0-9_]+)\.json$/);
+    const mUnit = p.match(/^src\/units\/([a-z0-9_]+)(?:\.pose\.tsv|\.ts)$/);
+    const mAsm = p.match(/^src\/assemblies\/([^/]+)\//);
+    if (mData) inferredUnits.add(mData[1] === 'mi_shoe' ? 'mishoe' : mData[1]);
+    else if (mUnit) inferredUnits.add(mUnit[1] === 'mi_shoe' ? 'mishoe' : mUnit[1]);
+    else if (mAsm) {
+      const d = mAsm[1];
+      inferredUnits.add(d === 'sensorFab' ? 'sensor_fab' : d === 'mirai2028' ? 'mirai_2028' : d);
+    } else {
+      inferredUnits.add('*');
+    }
+  }
+
+  if (inferredUnits.size === 1 && !inferredUnits.has('*')) {
+    const u = [...inferredUnits][0];
+    return {
+      role: 'worker',
+      unit: u,
+      protectedHits: [],
+      cmd: `npm run flow -- permit issue --unit=${u}`,
+    };
+  }
+
+  return {
+    role: 'worker',
+    unit: null,
+    protectedHits: [],
+    cmd: 'npm run flow -- permit issue',
   };
 }
 

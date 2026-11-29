@@ -35,9 +35,9 @@ export async function auditTwoBooks(ctx, { strict = false } = {}) {
   const books = ctx.cfg.books || {};
   const envRel = books.envManual || 'AGENTS.md';
   const domRel = books.domainManual || 'README.md';
-  const maxEnvTok = Number(books.maxEnvTokens || 12000);
-  const maxDomTok = Number(books.maxDomainTokens || 28000);
-  const maxTotalTok = Number(books.maxTotalTokens || 40000);
+  const maxEnvTok = Number(books.maxEnvTokens || 16000);
+  const maxDomTok = Number(books.maxDomainTokens || 39000);
+  const maxTotalTok = Number(books.maxTotalTokens || 55000);
   const skipDirs = new Set(books.contentAssetDirs || ['reports', 'blueprints', 'docs', 'node_modules', 'dist', '.git']);
   const requiredTokens = books.requiredEnvTokens || [];
 
@@ -112,9 +112,9 @@ export function auditTwoBooksFast(ctx) {
   const books = ctx.cfg.books || {};
   const envRel = books.envManual || 'AGENTS.md';
   const domRel = books.domainManual || 'README.md';
-  const maxEnvTok = Number(books.maxEnvTokens || 12000);
-  const maxDomTok = Number(books.maxDomainTokens || 28000);
-  const maxTotalTok = Number(books.maxTotalTokens || 40000);
+  const maxEnvTok = Number(books.maxEnvTokens || 16000);
+  const maxDomTok = Number(books.maxDomainTokens || 39000);
+  const maxTotalTok = Number(books.maxTotalTokens || 55000);
   const requiredTokens = books.requiredEnvTokens || [];
 
   const envAbs = path.join(ctx.repoRoot, envRel);

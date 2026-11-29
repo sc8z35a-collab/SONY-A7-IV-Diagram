@@ -1,13 +1,13 @@
 /**
- * FLOW V1.1 OS — SEC-12 Red-Team 49-Attack Chaos Self-Test Oracle (`SEC-01`..`SEC-13`)
- * Runs 49 genuine adversarial attacks inside an isolated `/tmp/flow_sec_selftest_*` sandbox
- * and mathematically proves 49/49 (100%) are hard-blocked with EXIT_SECURITY_BLOCKED (6).
+ * FLOW OS 1.1 — SEC-12 Red-Team 50-Attack Chaos Self-Test Oracle (`SEC-01`..`SEC-13`)
+ * Runs 50 genuine adversarial attacks inside an isolated `/tmp/flow_sec_selftest_*` sandbox
+ * and mathematically proves 50/50 (100%) are hard-blocked with EXIT_SECURITY_BLOCKED (6).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   DEFAULT_FLOW_CONFIG,
   EXIT_OK,
@@ -425,6 +425,26 @@ export function runSecuritySelftest() {
         'SEC-10',
         issued49.ok && !v49.ok && v49.exitCode === EXIT_SECURITY_BLOCKED && protectedCount === 3,
         `Unitless worker blocked on src/engine/**, src/main.ts & diagram_types.gen.ts (exit=${v49.exitCode}, blocked=${protectedCount}/3)`
+      );
+    }
+
+    // ATK50: `flow forge create` blocks path-traversal slugs (`../pwn`) & missing integrator permit (EXIT 6)
+    {
+      const flowBin = path.resolve(process.cwd(), 'scripts/flow_os/flow.mjs');
+      const rTrav = spawnSync('node', [flowBin, 'forge', 'create', '--phase=original', '--slug=../pwn', '--title=Evil', `--cwd=${sandbox}`], {
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+      const rNoPerm = spawnSync('node', [flowBin, 'forge', 'create', '--phase=original', '--slug=rogue_exhibit', '--title=Rogue', `--cwd=${sandbox}`, '--agent=atk50_noperm'], {
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+      const ok50 = rTrav.status === EXIT_SECURITY_BLOCKED && rNoPerm.status === EXIT_SECURITY_BLOCKED;
+      check(
+        'ATK50',
+        'SEC-10',
+        ok50,
+        `flow forge create blocked traversal (exit=${rTrav.status}) & missing integrator permit (exit=${rNoPerm.status})`
       );
     }
   } finally {

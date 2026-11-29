@@ -4,6 +4,7 @@ import { buildRiimosE1LauncherOpticsBrainParts } from '../assemblies/original/ri
 import { buildRiimosE1LegsAndAccessoriesParts } from '../assemblies/original/riimosE1LegsAndAccessoriesParts';
 import { createRiimosE1DynamicRig } from '../assemblies/original/riimosE1DynamicRig';
 import { ORIGINAL_HERO_SPECS } from '../assemblies/original/originalShared';
+// @FLOW_FORGE:ORIGINAL_IMPORTS
 import { OptimizedUnit, UnitMeta, UnitPartMeta } from '../core/unit_contract';
 import { CompiledV2Unit } from '../core/v2_unit_compiler';
 
@@ -38,9 +39,12 @@ export function createOriginalUnit(): OptimizedUnit {
       const g123 = buildRiimosE1ChassisPowerMagParts(mats, clippingPlanes);
       const g456 = buildRiimosE1LauncherOpticsBrainParts(mats, clippingPlanes);
       const g78 = buildRiimosE1LegsAndAccessoriesParts(mats, clippingPlanes);
-      const allParts = [...g123, ...g456.parts, ...g78.parts].sort(
-        (a, b) => a.order - b.order
-      );
+      const allParts = [
+        ...g123,
+        ...g456.parts,
+        ...g78.parts,
+        // @FLOW_FORGE:ORIGINAL_BUILDERS
+      ].sort((a, b) => a.order - b.order);
       const rig = createRiimosE1DynamicRig(g456.rigRefs, g78.legRigs, allParts);
 
       return {

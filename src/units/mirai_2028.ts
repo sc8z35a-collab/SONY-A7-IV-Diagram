@@ -7,6 +7,7 @@ import { buildMiraiFh25Parts } from '../assemblies/mirai2028/miraiFh25Parts';
 import { buildMiraiFh20Parts } from '../assemblies/mirai2028/miraiFh20Parts';
 import { buildMiraiFh17Parts } from '../assemblies/mirai2028/miraiFh17Parts';
 import { buildMiraiFh48Parts } from '../assemblies/mirai2028/miraiFh48Parts';
+// @FLOW_FORGE:MIRAI_IMPORTS
 import { MIRAI_HERO_SPECS } from '../assemblies/mirai2028/miraiShared';
 import { OptimizedUnit, UnitMeta, UnitPartMeta } from '../core/unit_contract';
 import { CompiledV2Unit } from '../core/v2_unit_compiler';
@@ -53,6 +54,7 @@ export function createMirai2028Unit(): OptimizedUnit {
         ...buildMiraiFh20Parts(mats),
         ...buildMiraiFh17Parts(mats),
         ...buildMiraiFh48Parts(mats),
+        // @FLOW_FORGE:MIRAI_BUILDERS
       ].sort((a, b) => a.order - b.order);
       return { parts: allParts };
     },

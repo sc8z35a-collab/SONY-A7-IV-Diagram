@@ -670,8 +670,13 @@ if (SKIP_CATALOG) {
 
     if (fs.existsSync(book1Path)) {
       const b1Bytes = fs.statSync(book1Path).size;
-      if (b1Bytes > 49152) {
-        catErrors.push(`AGENTS.md (FLOW Book 1) exceeds 48 kB budget (${b1Bytes} bytes)`);
+      let b1Cap = 65536;
+      try {
+        const rc = JSON.parse(fs.readFileSync(path.join(ROOT, '.flowrc.json'), 'utf8'));
+        if (rc?.books?.maxEnvTokens) b1Cap = Math.max(49152, Number(rc.books.maxEnvTokens) * 4);
+      } catch {}
+      if (b1Bytes > b1Cap) {
+        catErrors.push(`AGENTS.md (FLOW Book 1) exceeds ${Math.round(b1Cap / 1024)} kB budget (${b1Bytes} bytes)`);
       }
     }
 

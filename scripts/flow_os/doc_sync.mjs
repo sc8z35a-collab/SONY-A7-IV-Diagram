@@ -1,34 +1,91 @@
 /**
- * FLOW V1.1 — Autonomous Documentation Sync & Drift Verifier (`doc_sync.mjs`)
+ * FLOW OS 1.1 — 14-Block Autonomous Zero-Drift SSOT Documentation Engine (`doc_sync.mjs`)
  *
- * Eliminates manual handwritten numbers in `AGENTS.md` and `README.md` by computing live
- * Single-Source-of-Truth metrics directly from code (`test_registry.mjs`, `catalog/INDEX.tsv`,
- * `src/data/*.json`, `scripts/exam/native/bin/`, `BrowserPhysicsSolvers.ts`, `package.json`, `.flowrc.json`).
+ * Deterministically compiles 14 live `@FLOW_AUTO:*` blocks directly from code/JSON SSOT:
+ *   Book 1 (AGENTS.md):
+ *     1. ENV_HEADER              2. FLOWRC_POLICY_SNAPSHOT
+ *     3. CLI_COMMANDS            4. AUTO_PIPELINES
+ *   Book 2 (README.md):
+ *     5. PROJECT_METRICS         6. UNIT_REGISTRY_TABLE
+ *     7. SUBVIEW_REGISTRY        8. UNIT_HEALTH_SUMMARY
+ *     9. NPM_SCRIPTS_TABLE      10. V2_BUDGET_AND_BUCKETS
+ *    11. EXAM_METRICS           12. EXAM_ENGINES_TABLE
+ *    13. EXAM_LOCKS_TABLE       14. EXAM_IR_AND_MATERIAL_DB
  *
- * Managed markers:
- *   <!-- @FLOW_AUTO:<BLOCK_ID> -->
- *   ...auto-generated content...
- *   <!-- /@FLOW_AUTO:<BLOCK_ID> -->
- *
- * `verifyAutoDocBlocks()` recomputes every marker live and fails with `EXIT_BLOCKED (2)` on ANY drift!
+ * Guardrails:
+ *   - Strict balanced marker verification before any write
+ *   - Non-empty SSOT assertion (never silently wipes a table on loader error)
+ *   - Byte-level idempotency (`doc sync` twice -> `updated=none`)
+ *   - `verifyAutoDocBlocks()` fails with `EXIT_BLOCKED (2)` on ANY drift!
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { EXIT_BLOCKED, EXIT_OK, FLOW_OS_VERSION, atomicWriteSync } from './kernel_config.mjs';
+import { FLOW_CLI_TABLE } from './tool_specs.mjs';
+
+const STAGE2_COMPOSITES = new Set(['camera_body', 'integrated']);
+const STAGE2_FEEDERS = new Set(['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd']);
+const EXAM_EXCLUDED = new Set(['sensor_fab', 'mirai_2028']);
+
+const NPM_SCRIPT_NOTES = Object.freeze({
+  dev: 'Start Vite HMR dev server',
+  build: 'Production Vite build (`dist/` -> `docs/` GitHub Pages bundle)',
+  preview: 'Preview built `dist/` bundle locally',
+  catalog: 'Rebuild L0/L1/L2 catalogs, AST Code Atlas & Playground index (`-- --sync-registry` also syncs `registry.ts` & `diagram_types.gen.ts`)',
+  validate: 'Universal V2/V3 CI guardrail (syntax, JSON==3D, 0 raw mats, 0 GC, 4-tier budgets, catalog freshness)',
+  'mirai:content': 'Compile `reports/fh_mirai_2028/*.md` into `miraiContent.gen.ts`',
+  'verify:wlk220': 'Verify Welcome / WLK-220 optical showcase invariants',
+  'cap:sync': 'Sync web bundle into Capacitor Android project (`android/`)',
+  'android:apk': 'Build Capacitor Android APK',
+  flow: 'FLOW OS 1.1 unified AI CLI (`npm run flow -- <cmd>`)',
+});
+
+function parseManifestLabels(repoRoot, relPath, keyRx, valRx) {
+  const abs = path.join(repoRoot, relPath);
+  const map = new Map();
+  if (!fs.existsSync(abs)) return map;
+  const raw = fs.readFileSync(abs, 'utf8');
+  const keys = [...raw.matchAll(keyRx)].map((m) => Number(m[1]));
+  const vals = [...raw.matchAll(valRx)].map((m) => m[1]);
+  for (let i = 0; i < Math.min(keys.length, vals.length); i++) {
+    map.set(keys[i], vals[i]);
+  }
+  return map;
+}
+
+function summarizeTestRange(tests = []) {
+  if (!tests.length) return '-';
+  const nums = tests.map((t) => Number(String(t.id).replace(/^T/, ''))).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!nums.length) return `${tests.length}t`;
+  const ranges = [];
+  let start = nums[0];
+  let prev = nums[0];
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] === prev + 1) {
+      prev = nums[i];
+    } else {
+      ranges.push(start === prev ? `T${String(start).padStart(3, '0')}` : `T${String(start).padStart(3, '0')}..T${String(prev).padStart(3, '0')}`);
+      start = prev = nums[i];
+    }
+  }
+  ranges.push(start === prev ? `T${String(start).padStart(3, '0')}` : `T${String(start).padStart(3, '0')}..T${String(prev).padStart(3, '0')}`);
+  return `${tests.length}t (${ranges.join(',')})`;
+}
 
 export async function collectLiveDocMetrics(repoRoot) {
   const pkgPath = path.join(repoRoot, 'package.json');
-  const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')) : { version: '0.0.0' };
+  const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')) : { version: '0.0.0', scripts: {} };
   const rcPath = path.join(repoRoot, '.flowrc.json');
   const rc = fs.existsSync(rcPath) ? JSON.parse(fs.readFileSync(rcPath, 'utf8')) : { osVersion: FLOW_OS_VERSION };
 
-  // 1. Units & parts from catalog/INDEX.tsv + live JSON
+  // 1. Units & parts from catalog/INDEX.tsv + live src/data/*.json + src/units/registry.ts
   let modesTotal = 0;
   let indivCnt = 0;
   let compCnt = 0;
   let uniqueParts = 0;
   let totalEntries = 0;
+  const unitRows = [];
   const idxPath = path.join(repoRoot, 'catalog/INDEX.tsv');
   if (fs.existsSync(idxPath)) {
     const lines = fs.readFileSync(idxPath, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
@@ -38,33 +95,61 @@ export async function collectLiveDocMetrics(repoRoot) {
       if (!row.data_file) continue;
       const dAbs = path.join(repoRoot, row.data_file);
       let cnt = Number(row.parts || 0);
+      let nameEn = row.mode;
+      let nameJa = '';
       if (fs.existsSync(dAbs)) {
         try {
           const j = JSON.parse(fs.readFileSync(dAbs, 'utf8'));
           cnt = Array.isArray(j.parts) ? j.parts.length : cnt;
+          nameEn = j.nameEn || nameEn;
+          nameJa = j.nameJa || '';
         } catch {
           // keep catalog count
         }
       }
       modesTotal++;
       totalEntries += cnt;
-      if (row.kind === 'individual') {
+      const isIndiv = row.kind === 'individual';
+      if (isIndiv) {
         indivCnt++;
         uniqueParts += cnt;
       } else {
         compCnt++;
       }
+      const mode = row.mode;
+      const unitTs = mode === 'mishoe' ? 'src/units/mi_shoe.ts' : `src/units/${mode}.ts`;
+      const dagRole = EXAM_EXCLUDED.has(mode)
+        ? 'EXCL'
+        : STAGE2_COMPOSITES.has(mode)
+          ? 'Stage 2'
+          : STAGE2_FEEDERS.has(mode)
+            ? 'Stage 1 (S2-feed)'
+            : 'Stage 1';
+      unitRows.push({
+        mode,
+        kind: row.kind,
+        parts: cnt,
+        dagRole,
+        dataFile: row.data_file,
+        unitTs,
+        label: nameEn || nameJa || mode,
+      });
     }
   }
 
-  // 2. EXAM V1.1 live registry metrics
+  // 2. EXAM V1.1 live registry + engines + locks + IR flags + Material Physics DB
   let exam = null;
+  let examEngines = [];
+  let examLocks = [];
+  let partFlags = null;
+  let materialPresets = null;
   const regAbs = path.join(repoRoot, 'scripts/exam/test_registry.mjs');
   if (fs.existsSync(regAbs)) {
     const mod = await import(`file://${regAbs}`);
     const pillars = (mod.PILLARS || []).map((p) => ({
       id: p.id,
       code: p.code,
+      name: p.name,
       tests: (mod.TEST_REGISTRY || []).filter((t) => t.pillar === p.id).length,
       engines: (mod.ENGINES || []).filter((e) => e.pillar === p.id).length,
     }));
@@ -82,9 +167,53 @@ export async function collectLiveDocMetrics(repoRoot) {
       pillars,
       nativeBins,
     };
+    const testsByEng = mod.TESTS_BY_ENGINE || {};
+    examEngines = (mod.ENGINES || []).map((e) => ({
+      id: e.id,
+      pillar: e.pillar,
+      name: e.name,
+      solvers: e.solvers || [],
+      testSummary: summarizeTestRange(testsByEng[e.id] || []),
+    }));
+    examLocks = (mod.CROSS_SOLVER_LOCKS || []).map((x) => ({
+      id: x.id,
+      name: x.name,
+      maxRelErrPct: x.maxRelErrPct,
+    }));
   }
 
-  // 3. Playground PLYA solver count
+  const irAbs = path.join(repoRoot, 'scripts/exam/ir_compiler.mjs');
+  if (fs.existsSync(irAbs)) {
+    const irRaw = fs.readFileSync(irAbs, 'utf8');
+    const mFlags = irRaw.match(/export const PART_FLAGS = Object\.freeze\(\{([\s\S]*?)\}\);/);
+    if (mFlags) {
+      partFlags = [...mFlags[1].matchAll(/([A-Z_]+)\s*:\s*1\s*<<\s*(\d+)/g)].map((m) => ({
+        name: m[1],
+        bit: Number(m[2]),
+        mask: `0x${(1 << Number(m[2])).toString(16)}`,
+      }));
+    }
+  }
+
+  const matAbs = path.join(repoRoot, 'scripts/exam/shared/material_physics_db.mjs');
+  if (fs.existsSync(matAbs)) {
+    const matMod = await import(`file://${matAbs}`);
+    if (matMod.MATERIAL_PRESETS) {
+      materialPresets = Object.entries(matMod.MATERIAL_PRESETS).map(([key, v]) => ({
+        key,
+        rho: v.rho,
+        E_GPa: Number((v.E / 1000).toFixed(1)),
+        sy: v.sy,
+        k: v.k,
+        cte: v.cte,
+        eGalv: v.eGalv === null || v.eGalv === undefined ? 'insul' : `${Number(v.eGalv).toFixed(2)}V`,
+        tMaxC: v.tMaxC,
+        mfgClass: v.mfgClass,
+      }));
+    }
+  }
+
+  // 3. Playground PLYA solver count & ResourceCache PBR bucket count
   let plyaSolvers = 0;
   const pgPath = path.join(repoRoot, 'src/playground/exam_core/BrowserPhysicsSolvers.ts');
   if (fs.existsSync(pgPath)) {
@@ -93,15 +222,34 @@ export async function collectLiveDocMetrics(repoRoot) {
     if (m) plyaSolvers = [...m[1].matchAll(/'([a-z0-9_]+)'/g)].length;
   }
 
-  // 4. Builtin pipelines count
+  let pbrBuckets = 38;
+  const rcTsPath = path.join(repoRoot, 'src/core/resource_cache.ts');
+  if (fs.existsSync(rcTsPath)) {
+    const raw = fs.readFileSync(rcTsPath, 'utf8');
+    const m = raw.match(/export const ALL_MATERIAL_BUCKETS[\s\S]*?=\s*\[([\s\S]*?)\];/);
+    if (m) pbrBuckets = [...m[1].matchAll(/'([a-z0-9_]+)'/g)].length;
+  }
+
+  // 4. Builtin pipelines list (exact step counts & descriptions)
   let builtinAutoCount = 6;
+  let autoPipelines = [];
   const bpAbs = path.join(repoRoot, 'scripts/flow_os/builtin_pipelines.mjs');
   if (fs.existsSync(bpAbs)) {
     const bp = await import(`file://${bpAbs}`);
-    if (bp.listBuiltinPipelines) builtinAutoCount = bp.listBuiltinPipelines().length;
+    if (bp.buildBuiltinPipelines) {
+      const all = bp.buildBuiltinPipelines();
+      autoPipelines = Object.entries(all).map(([key, spec]) => ({
+        key,
+        steps: spec.steps.length,
+        mutates: Boolean(spec.mutates),
+        concurrency: spec.concurrency || 4,
+        description: spec.description,
+      }));
+      builtinAutoCount = autoPipelines.length;
+    }
   }
 
-  // 5. Unit Spatial Health Ledger + Live Certificates + Pose Overrides (optional per repo)
+  // 5. Unit Spatial Health Ledger + Live Certificates + Pose Overrides
   let unitHealth = null;
   const healthAbs = path.join(repoRoot, 'catalog/UNIT_HEALTH.tsv');
   if (fs.existsSync(healthAbs)) {
@@ -169,12 +317,16 @@ export async function collectLiveDocMetrics(repoRoot) {
     };
   }
 
-  // 6. Live sub-view ranges & part counts directly from src/data/*.json (prevents G5 miraiSubView=1..5 drift forever!)
+  // 6. Live sub-view ranges & part counts enriched with declarative phase manifest titles
+  const origLabels = parseManifestLabels(repoRoot, 'src/units/original_exhibits.ts', /subView:\s*(\d+)/g, /buttonLabel:\s*'([^']+)'/g);
+  const miraiLabels = parseManifestLabels(repoRoot, 'src/units/mirai_volumes.ts', /subView:\s*(\d+)/g, /fhId:\s*'([^']+)'/g);
+  const fabLabels = parseManifestLabels(repoRoot, 'src/units/sensor_fab_volumes.ts', /vol:\s*(\d+)/g, /label:\s*'([^']+)'/g);
+
   const subViewSpecs = [
-    { mode: 'lens', dataRel: 'src/data/lens.json', field: 'lensSection', defaultVal: 1, prefix: 's', note: '', certRule: '`lens` (single cert)' },
-    { mode: 'sensor_fab', dataRel: 'src/data/sensor_fab.json', field: 'fabVolume', defaultVal: 0, prefix: 'v', note: '', certRule: '`EXCL` (non-EXAM)' },
-    { mode: 'mirai_2028', dataRel: 'src/data/mirai_2028.json', field: 'miraiSubView', defaultVal: 1, prefix: 'sv', note: ' (`beginner|expert`)', certRule: '`EXCL` (non-EXAM)' },
-    { mode: 'original', dataRel: 'src/data/original.json', field: 'originalSubView', defaultVal: 1, prefix: 'sv', note: '', certRule: '`sv1` -> `original`, `sv2+` -> `original_sv<N>`' },
+    { mode: 'lens', dataRel: 'src/data/lens.json', field: 'lensSection', defaultVal: 1, prefix: 's', note: '', certRule: '`lens` (single cert)', labels: null },
+    { mode: 'sensor_fab', dataRel: 'src/data/sensor_fab.json', field: 'fabVolume', defaultVal: 0, prefix: 'v', note: '', certRule: '`EXCL` (non-EXAM)', labels: fabLabels },
+    { mode: 'mirai_2028', dataRel: 'src/data/mirai_2028.json', field: 'miraiSubView', defaultVal: 1, prefix: 'sv', note: ' (`beginner|expert`)', certRule: '`EXCL` (non-EXAM)', labels: miraiLabels },
+    { mode: 'original', dataRel: 'src/data/original.json', field: 'originalSubView', defaultVal: 1, prefix: 'sv', note: '', certRule: '`sv1` -> `original`, `sv2+` -> `original_sv<N>`', labels: origLabels },
   ];
   const subViews = [];
   for (const sp of subViewSpecs) {
@@ -198,7 +350,10 @@ export async function collectLiveDocMetrics(repoRoot) {
         field: sp.field,
         range: minId === maxId ? `${minId}` : `${minId}..${maxId}`,
         total,
-        breakdown: sorted.map(([id, c]) => `${sp.prefix}${id}:${c}p`).join(', '),
+        breakdown: sorted.map(([id, c]) => {
+          const lbl = sp.labels?.get(id);
+          return lbl ? `${sp.prefix}${id}[${lbl}]:${c}p` : `${sp.prefix}${id}:${c}p`;
+        }).join(', '),
         note: sp.note,
         certRule: sp.certRule,
       });
@@ -208,7 +363,7 @@ export async function collectLiveDocMetrics(repoRoot) {
   }
 
   // 7. Live security attack oracle count from security_selftest.mjs
-  let secAttackCount = 49;
+  let secAttackCount = 50;
   const secStPath = path.join(repoRoot, 'scripts/flow_os/security_selftest.mjs');
   if (fs.existsSync(secStPath)) {
     const secSrc = fs.readFileSync(secStPath, 'utf8');
@@ -216,11 +371,12 @@ export async function collectLiveDocMetrics(repoRoot) {
     if (atkIds.size > 0) secAttackCount = atkIds.size;
   }
 
-  // 8. Live .flowrc.json policy snapshot (eliminates any need for agents to open .flowrc.json!)
+  // 8. Live .flowrc.json policy & budget snapshot
   const flowrc = {
-    maxEnvTokens: Number(rc.books?.maxEnvTokens ?? 12000),
-    maxDomainTokens: Number(rc.books?.maxDomainTokens ?? 28000),
-    maxTotalTokens: Number(rc.books?.maxTotalTokens ?? 40000),
+    maxEnvTokens: Number(rc.books?.maxEnvTokens ?? 16000),
+    maxDomainTokens: Number(rc.books?.maxDomainTokens ?? 39000),
+    maxTotalTokens: Number(rc.books?.maxTotalTokens ?? 55000),
+    budgets: rc.budgets || {},
     workerProtectedPaths: rc.policies?.worker?.protectedPaths || [],
     workerChecks: rc.policies?.worker?.checks || [],
     integratorChecks: rc.policies?.integrator?.checks || [],
@@ -234,6 +390,7 @@ export async function collectLiveDocMetrics(repoRoot) {
   return {
     osVersion: rc.osVersion || FLOW_OS_VERSION,
     pkgVersion: pkg.version || '1.0.0',
+    npmScripts: pkg.scripts || {},
     stack: {
       ts: String(pkg.devDependencies?.typescript || '').replace(/^[\^~]/, ''),
       three: String(pkg.dependencies?.three || '').replace(/^[\^~]/, ''),
@@ -241,9 +398,16 @@ export async function collectLiveDocMetrics(repoRoot) {
       cap: String(pkg.dependencies?.['@capacitor/core'] || '').replace(/^[\^~]/, ''),
     },
     units: { modesTotal, indivCnt, compCnt, uniqueParts, totalEntries },
+    unitRows,
     exam,
+    examEngines,
+    examLocks,
+    partFlags,
+    materialPresets,
     plyaSolvers,
+    pbrBuckets,
     builtinAutoCount,
+    autoPipelines,
     unitHealth,
     subViews,
     secAttackCount,
@@ -253,23 +417,54 @@ export async function collectLiveDocMetrics(repoRoot) {
 
 export function renderAutoBlocks(m) {
   const blocks = {};
-  blocks.ENV_HEADER = `FLOW-V1.1-OS ${m.osVersion} | modes=${m.units.modesTotal}(${m.units.indivCnt}+${m.units.compCnt}) | parts=${m.units.uniqueParts}/${m.units.totalEntries} | EXAM=${m.exam ? `${m.exam.pillarCount}p/${m.exam.engineCount}e/${m.exam.testCount}t/${m.exam.solverCount}sv/${m.exam.lockCount}x` : 'N/A'} | PLYA=${m.plyaSolvers}s | AUTO=${m.builtinAutoCount} | SEC=13L/${m.secAttackCount}a`;
+  blocks.ENV_HEADER = `FLOW-OS-1.1 (${m.osVersion}) | modes=${m.units.modesTotal}(${m.units.indivCnt}+${m.units.compCnt}) | parts=${m.units.uniqueParts}/${m.units.totalEntries} | EXAM=${m.exam ? `${m.exam.pillarCount}p/${m.exam.engineCount}e/${m.exam.testCount}t/${m.exam.solverCount}sv/${m.exam.lockCount}x` : 'N/A'} | PLYA=${m.plyaSolvers}s | AUTO=${m.builtinAutoCount} | FORGE=5p | SEC=13L/${m.secAttackCount}a`;
 
   if (m.flowrc) {
     const f = m.flowrc;
     const hl = f.healLimits;
     blocks.FLOWRC_POLICY_SNAPSHOT = [
-      `- **2-Book Token Budgets** (\`.flowrc.json\`): \`AGENTS.md <= ${f.maxEnvTokens.toLocaleString('en-US')}\` tok | \`README.md <= ${f.maxDomainTokens.toLocaleString('en-US')}\` tok | **Combined \`<= ${f.maxTotalTokens.toLocaleString('en-US')}\` tok** (\`EXTRA_MANUALS=0\`, strict SSOT \`@FLOW_AUTO\` drift gate \`EXIT 2\`).`,
+      `- **2-Book Relaxed Ceilings** (\`.flowrc.json\`): \`AGENTS.md <= ${f.maxEnvTokens.toLocaleString('en-US')}\` tok | \`README.md <= ${f.maxDomainTokens.toLocaleString('en-US')}\` tok | **Combined \`<= ${f.maxTotalTokens.toLocaleString('en-US')}\` tok** (\`EXTRA_MANUALS=0\`, strict SSOT \`@FLOW_AUTO\` drift gate \`EXIT 2\`; keep lean, never pad!).`,
       `- **\`policies.worker.protectedPaths\`** (${f.workerProtectedPaths.length} globs): ${f.workerProtectedPaths.map((p) => `\`${p}\``).join(', ')}.`,
       `- **Policy Gate Checks**: \`worker\`=[${f.workerChecks.map((c) => `\`${c}\``).join(', ')}] | \`integrator\`=[${f.integratorChecks.map((c) => `\`${c}\``).join(', ')}].`,
       `- **\`SEC-08\` Heal & Anti-Cheat Limits**: \`maxShiftMm=${hl.maxShiftMm}mm\`, \`maxChassisShiftMm=${hl.maxChassisShiftMm}mm\`, \`maxVolumeDeltaPct=${hl.maxVolumeDeltaPct}%\`, \`forbidPartDeletion=${hl.forbidPartDeletion}\`.`,
       `- **Parallel Leases & Root Hygiene**: \`leaseTtlSec=${f.leaseTtlSec}s\`, \`wsBaseDir=${f.wsBaseDir}\`, \`leaseNamespace=${f.leaseNamespace}\` | \`forbidRootGlobs\`: ${f.forbidRootGlobs.map((g) => `\`${g}\``).join(', ')}.`,
     ].join('\n');
+
+    // 3. CLI_COMMANDS (Book 1)
+    const cliHeader = ['| Command | Flags & Subcommands | Tok | Contract Notes |', '|---|---|---:|---|'];
+    const cliRows = FLOW_CLI_TABLE.map((c) => {
+      const tok = typeof f.budgets?.[c.budgetKey] === 'number' ? f.budgets[c.budgetKey] : c.budgetKey;
+      return `| \`${c.cmd}\` | \`${c.flags.replace(/\|/g, '\\|')}\` | ${tok} | ${c.notes} |`;
+    });
+    blocks.CLI_COMMANDS = [...cliHeader, ...cliRows].join('\n');
   }
 
+  // 4. AUTO_PIPELINES (Book 1)
+  if (Array.isArray(m.autoPipelines) && m.autoPipelines.length > 0) {
+    const h = ['| DAG | Steps | Mut | Par | Purpose (Live SSOT `builtin_pipelines.mjs`) |', '|---|---:|---|---:|---|'];
+    const r = m.autoPipelines.map((p) => `| \`${p.key}\` | ${p.steps} | ${p.mutates ? 'Y' : '**N**'} | ${p.concurrency} | ${p.description} |`);
+    blocks.AUTO_PIPELINES = [...h, ...r].join('\n');
+  }
+
+  // 5. PROJECT_METRICS (Book 2)
+  blocks.PROJECT_METRICS = [
+    `- Stack: TypeScript ${m.stack.ts} + Three.js ${m.stack.three} + Vite ${m.stack.vite} (\`dist/\` -> \`docs/\`) + Capacitor ${m.stack.cap} (\`android/\`).`,
+    `- Scale: ${m.units.modesTotal} modes (${m.units.indivCnt} individual + ${m.units.compCnt} composite), ${m.units.uniqueParts.toLocaleString('en-US')} unique individual parts (${m.units.totalEntries.toLocaleString('en-US')} total entries incl. composites), ${m.pbrBuckets} PBR buckets, PLYA V2.1 (${m.plyaSolvers} browser solvers / 256 assertions).`,
+  ].join('\n');
+
+  // 6. UNIT_REGISTRY_TABLE (Book 2)
+  if (Array.isArray(m.unitRows) && m.unitRows.length > 0) {
+    const h = ['| Mode ID | Kind | Parts | EXAM DAG | Data JSON | Unit TS | Description |', '|---|---|---:|---|---|---|---|'];
+    const r = m.unitRows.map(
+      (u) => `| \`${u.mode}\` | ${u.kind === 'individual' ? 'indiv' : 'comp'} | ${u.parts} | ${u.dagRole} | \`${u.dataFile}\` | \`${u.unitTs}\` | ${String(u.label).replace(/\|/g, '/').slice(0, 64)} |`
+    );
+    blocks.UNIT_REGISTRY_TABLE = [...h, ...r].join('\n');
+  }
+
+  // 7. SUBVIEW_REGISTRY (Book 2)
   if (Array.isArray(m.subViews) && m.subViews.length > 0) {
     const header = [
-      '| Mode | Sub-View Field | Live Range | Total Parts | Per-SubView Breakdown | EXAM `V1.1証明` Keying |',
+      '| Mode | Sub-View Field | Live Range | Total Parts | Per-SubView Breakdown (Live Manifests) | EXAM `V1.1証明` Keying |',
       '|---|---|---|---:|---|---|',
     ];
     const rows = m.subViews.map(
@@ -278,21 +473,7 @@ export function renderAutoBlocks(m) {
     blocks.SUBVIEW_REGISTRY = [...header, ...rows].join('\n');
   }
 
-  if (m.exam) {
-    const pLine = m.exam.pillars.map((p) => `${p.id}:${p.tests}t(${p.engines}e)`).join(' ');
-    blocks.EXAM_METRICS = [
-      `- Live Totals (SSOT \`test_registry.mjs\`): **${m.exam.pillarCount} Pillars / ${m.exam.engineCount} Engines / ${m.exam.testCount} Fixed Tests (\`T001..T${m.exam.testCount}\`) / ${m.exam.solverCount} Real Solvers / ${m.exam.lockCount} Cross-Locks (\`X01..X${m.exam.lockCount}\`)**.`,
-      `- Per-Pillar Counts: \`${pLine}\`.`,
-      `- C++17 Native Harnesses (${m.exam.nativeBins.length}): \`${m.exam.nativeBins.join('`, `')}\`.`,
-      `- Wire Protocol: \`TLX1|u=...|v=1.1|mode=CAD_PROXY|REAL_ARTIFACT|...|rcpt=TLX11-RECEIPT:...|v11_cert=...\`, \`V11_SEAL|unit=...|status=...|attest=CI_ATTESTED|LOCAL_UNATTESTED\`.`,
-    ].join('\n');
-  }
-
-  blocks.PROJECT_METRICS = [
-    `- Stack: TypeScript ${m.stack.ts} + Three.js ${m.stack.three} + Vite ${m.stack.vite} (\`dist/\` -> \`docs/\`) + Capacitor ${m.stack.cap} (\`android/\`).`,
-    `- Scale: ${m.units.modesTotal} modes (${m.units.indivCnt} individual + ${m.units.compCnt} composite), ${m.units.uniqueParts.toLocaleString('en-US')} unique individual parts (${m.units.totalEntries.toLocaleString('en-US')} total entries incl. composites), PLYA V2.1 (${m.plyaSolvers} browser solvers / 256 assertions).`,
-  ].join('\n');
-
+  // 8. UNIT_HEALTH_SUMMARY (Book 2)
   if (m.unitHealth) {
     const h = m.unitHealth;
     const cleanStr = h.cleanUnits.length > 0 ? h.cleanUnits.join(', ') : 'none';
@@ -304,16 +485,80 @@ export function renderAutoBlocks(m) {
     ].join('\n');
   }
 
+  // 9. NPM_SCRIPTS_TABLE (Book 2)
+  const scriptEntries = Object.entries(m.npmScripts || {});
+  if (scriptEntries.length > 0) {
+    const h = ['| `npm run <script>` | Exact Command (`package.json` SSOT) | Purpose |', '|---|---|---|'];
+    const r = scriptEntries.map(([k, v]) => `| \`npm run ${k}\` | \`${String(v).replace(/\|/g, '\\|')}\` | ${NPM_SCRIPT_NOTES[k] || 'Project script'} |`);
+    blocks.NPM_SCRIPTS_TABLE = [...h, ...r].join('\n');
+  }
+
+  // 10. V2_BUDGET_AND_BUCKETS (Book 2)
+  blocks.V2_BUDGET_AND_BUCKETS = [
+    `- **Shared PBR Material Buckets** (SSOT \`src/core/resource_cache.ts\`): **${m.pbrBuckets} buckets** (\`ALL_MATERIAL_BUCKETS\`) — 0 direct \`new THREE.Mesh*/Line*Material\` permitted outside \`resource_cache.ts\`.`,
+    `- **4-Tier Quality Scaling & DPR Caps** (SSOT \`validate_parts.mjs\`): \`standard_lite\` (DPR 1.0) <= \`standard\` (DPR 1.0) <= \`high\` (DPR 1.5) <= \`ultra\` (DPR 2.0), monotonic draw-call & triangle scaling, \`matrixAutoUpdate=false\` (100%), \`JSON==3D\` (100%), \`Refs:0\` post-dispose leak check.`,
+  ].join('\n');
+
+  // 11. EXAM_METRICS (Book 2)
+  if (m.exam) {
+    const pLine = m.exam.pillars.map((p) => `${p.id}:${p.tests}t(${p.engines}e)`).join(' ');
+    blocks.EXAM_METRICS = [
+      `- Live Totals (SSOT \`test_registry.mjs\`): **${m.exam.pillarCount} Pillars / ${m.exam.engineCount} Engines / ${m.exam.testCount} Fixed Tests (\`T001..T${m.exam.testCount}\`) / ${m.exam.solverCount} Real Solvers / ${m.exam.lockCount} Cross-Locks (\`X01..X${m.exam.lockCount}\`)**.`,
+      `- Per-Pillar Counts: \`${pLine}\`.`,
+      `- C++17 Native Harnesses (${m.exam.nativeBins.length}): \`${m.exam.nativeBins.join('`, `')}\`.`,
+      `- Wire Protocol: \`TLX1|u=...|v=1.1|...\` + auto \`TLX1_RX\` root-cause code prescription on FAIL/WARN (\`flow diagnose <runId>\`) + \`V11_SEAL|unit=...|status=...|attest=CI_ATTESTED|LOCAL_UNATTESTED\`.`,
+    ].join('\n');
+  }
+
+  // 12. EXAM_ENGINES_TABLE (Book 2)
+  if (Array.isArray(m.examEngines) && m.examEngines.length > 0) {
+    const h = ['| Eng | Pil | Engine Name (SSOT `test_registry.mjs`) | Fixed Tests | Real Solvers |', '|---|---|---|---|---|'];
+    const r = m.examEngines.map((e) => `| \`${e.id}\` | ${e.pillar} | ${e.name.replace(/\|/g, '/')} | \`${e.testSummary}\` | \`${e.solvers.join('+')}\` |`);
+    blocks.EXAM_ENGINES_TABLE = [...h, ...r].join('\n');
+  }
+
+  // 13. EXAM_LOCKS_TABLE (Book 2)
+  if (Array.isArray(m.examLocks) && m.examLocks.length > 0) {
+    const h = ['| Lock | Cross-Solver Conservation / Agreement Invariant (SSOT `test_registry.mjs`) | Max Rel Err |', '|---|---|---:|'];
+    const r = m.examLocks.map((x) => `| \`${x.id}\` | ${x.name.replace(/\|/g, '/')} | \`${x.maxRelErrPct}%\` |`);
+    blocks.EXAM_LOCKS_TABLE = [...h, ...r].join('\n');
+  }
+
+  // 14. EXAM_IR_AND_MATERIAL_DB (Book 2)
+  if (Array.isArray(m.partFlags) && m.partFlags.length > 0 && Array.isArray(m.materialPresets) && m.materialPresets.length > 0) {
+    const flagStr = m.partFlags.map((f) => `\`${f.name}=${f.mask}\` (1<<${f.bit})`).join(', ');
+    const mh = [
+      `- **\`PART_FLAGS\` Bitmasks** (SSOT \`ir_compiler.mjs\`): ${flagStr}.`,
+      '',
+      '| Preset Key (`material_physics_db.mjs`) | `rho` g/cm³ | `E` GPa | `sy` MPa | `k` W/mK | `cte` ppm/K | `eGalv` | `tMax` °C | `mfgClass` |',
+      '|---|---:|---:|---:|---:|---:|---:|---:|---|',
+    ];
+    const mr = m.materialPresets.map(
+      (p) => `| \`${p.key}\` | ${p.rho} | ${p.E_GPa} | ${p.sy} | ${p.k} | ${p.cte} | ${p.eGalv} | ${p.tMaxC} | \`${p.mfgClass}\` |`
+    );
+    blocks.EXAM_IR_AND_MATERIAL_DB = [...mh, ...mr].join('\n');
+  }
+
   return blocks;
 }
 
 const MARKER_RX = /<!--\s*@FLOW_AUTO:([A-Z0-9_]+)\s*-->[\s\S]*?<!--\s*\/@FLOW_AUTO:\1\s*-->/g;
+const OPEN_MARKER_RX = /<!--\s*@FLOW_AUTO:([A-Z0-9_]+)\s*-->/g;
+const CLOSE_MARKER_RX = /<!--\s*\/@FLOW_AUTO:([A-Z0-9_]+)\s*-->/g;
+
+function assertBalancedMarkers(rel, rawText) {
+  const opens = [...rawText.matchAll(OPEN_MARKER_RX)].map((m) => m[1]);
+  const closes = [...rawText.matchAll(CLOSE_MARKER_RX)].map((m) => m[1]);
+  if (opens.length !== closes.length || opens.some((id, i) => closes[i] !== id)) {
+    throw new Error(`Unbalanced @FLOW_AUTO markers in ${rel} (opens=[${opens.join(',')}], closes=[${closes.join(',')}])`);
+  }
+}
 
 export function applyAutoBlocksToText(rawText, blocks) {
   let changed = false;
   const missingBlocks = [];
   const next = rawText.replace(MARKER_RX, (full, id) => {
-    if (!(id in blocks)) {
+    if (!(id in blocks) || !String(blocks[id] || '').trim()) {
       missingBlocks.push(id);
       return full;
     }
@@ -336,7 +581,11 @@ export async function syncTwoBooks(ctx) {
     const abs = path.join(ctx.repoRoot, rel);
     if (!fs.existsSync(abs)) continue;
     const raw = fs.readFileSync(abs, 'utf8');
+    assertBalancedMarkers(rel, raw);
     const res = applyAutoBlocksToText(raw, blocks);
+    if (res.missingBlocks.length > 0) {
+      throw new Error(`SSOT block extractor returned empty for ${rel}: ${res.missingBlocks.join(',')}`);
+    }
     if (res.changed) {
       atomicWriteSync(abs, res.text);
       updated.push(rel);
@@ -360,6 +609,12 @@ export async function verifyAutoDocBlocks(ctx) {
     const abs = path.join(ctx.repoRoot, rel);
     if (!fs.existsSync(abs)) continue;
     const raw = fs.readFileSync(abs, 'utf8');
+    try {
+      assertBalancedMarkers(rel, raw);
+    } catch (e) {
+      drifts.push(`UNBALANCED_MARKER:${rel}:${e.message}`);
+      continue;
+    }
     let m;
     const rx = new RegExp(MARKER_RX.source, 'g');
     while ((m = rx.exec(raw)) !== null) {

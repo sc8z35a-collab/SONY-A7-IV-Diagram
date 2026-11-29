@@ -1,0 +1,42 @@
+/**
+ * FLOW OS 1.1 — Declarative Single-Source Manifest for `original` Mode Exhibits (`originalSubView = 1..N`).
+ * Consumed by ZeroTextControls, CadViewport, doc_sync.mjs, and flow forge.
+ * Add new exhibits via `npm run flow -- forge create --phase=original --slug=<slug> --title="<Title>"`.
+ */
+
+export interface OriginalExhibitSpec {
+  readonly subView: number;
+  readonly code: string;
+  readonly slug: string;
+  readonly buttonLabel: string;
+  readonly title: string;
+  readonly tooltip: string;
+  readonly idPrefix: string;
+  readonly certKey: string;
+  readonly blueprintDir: string;
+  readonly hasDynamicDemo: boolean;
+}
+
+export const ORIGINAL_EXHIBITS: readonly OriginalExhibitSpec[] = [
+  {
+    subView: 1,
+    code: '#01',
+    slug: 'riimos_e1',
+    buttonLabel: '#01 RIIMOS E1',
+    title: 'RIIMOS E1',
+    tooltip: 'RIIMOS E1 — 9,700円極限最安 0.135J 8丁機関銃 XYZ四足ロボット（128パーツ）',
+    idPrefix: 'orig-e1-',
+    certKey: 'original',
+    blueprintDir: 'blueprints/riimos_e1',
+    hasDynamicDemo: true,
+  },
+  // @FLOW_FORGE:ORIGINAL_EXHIBITS
+];
+
+export function getMaxOriginalSubView(): number {
+  return ORIGINAL_EXHIBITS.reduce((m, e) => Math.max(m, e.subView), 1);
+}
+
+export function getOriginalExhibitBySubView(subView: number): OriginalExhibitSpec | undefined {
+  return ORIGINAL_EXHIBITS.find((e) => e.subView === subView);
+}
