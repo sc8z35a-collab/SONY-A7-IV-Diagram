@@ -36,8 +36,96 @@ import {
   unitToPrimaryAsmDirName,
   unitToUnitRel,
 } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
+import { refreshUnitHealthCatalog } from '../flow_adapters/sony_a7iv_cad/unit_health.mjs';
 
 const SAFE_SLUG_RX = /^[a-z0-9][a-z0-9_]{1,31}$/;
+const VALID_FORGE_PROFILES = new Set([
+  'mechanical_passive',
+  'optics_passive',
+  'mechatronics',
+  'camera_electronics',
+  'sensor_fab',
+]);
+
+function buildForgeExamConfig(phase, opts = {}) {
+  const defaultProfile = phase === 'standalone' ? 'mechanical_passive' : 'mechatronics';
+  const requested = opts.profile ? String(opts.profile).trim() : defaultProfile;
+  const domainProfile = VALID_FORGE_PROFILES.has(requested) ? requested : defaultProfile;
+  const isPassive = domainProfile === 'mechanical_passive' || domainProfile === 'optics_passive';
+  const hasExplicitV = opts.busV != null && Number.isFinite(Number(opts.busV));
+  const defaultBusV = isPassive ? 0 : (phase === 'original' ? 18.5 : 12.0);
+  const busVoltageV = hasExplicitV ? Math.max(0, Number(opts.busV)) : defaultBusV;
+  return {
+    domainProfile,
+    busVoltageV,
+    ambientC: 25,
+    maxTjC: 85,
+  };
+}
+
+function computeCameraFraming(specs) {
+  if (!Array.isArray(specs) || specs.length === 0) {
+    return { camDist: 180, camExp: 120, camTargetY: 16 };
+  }
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let maxXZ = 40;
+  for (const p of specs) {
+    minY = Math.min(minY, p.y - p.h * 0.5);
+    maxY = Math.max(maxY, p.y + p.h * 0.5);
+    maxXZ = Math.max(maxXZ, p.w, p.d);
+  }
+  const span = Math.max(maxXZ, maxY - minY, 40);
+  return {
+    camDist: Math.max(120, Math.round(span * 2.4)),
+    camExp: Math.max(90, Math.round(span * 1.6)),
+    camTargetY: Number(((minY + maxY) * 0.5).toFixed(1)),
+  };
+}
+
+function verifyAlgebraicPartStack(specs) {
+  if (!Array.isArray(specs) || specs.length === 0) {
+    throw new Error('Empty forged parts stack');
+  }
+  const boxes = specs.map((p) => ({
+    id: p.id,
+    minX: -p.w * 0.5,
+    maxX: p.w * 0.5,
+    minY: p.y - p.h * 0.5,
+    maxY: p.y + p.h * 0.5,
+    minZ: -p.d * 0.5,
+    maxZ: p.d * 0.5,
+  }));
+  const sorted = [...boxes].sort((a, b) => a.minY - b.minY);
+  if (Math.abs(sorted[0].minY) > 1e-5) {
+    throw new Error(`Base part '${sorted[0].id}' not seated on Y=0 (minY=${sorted[0].minY})`);
+  }
+  let clashes = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      const a = sorted[i];
+      const b = sorted[j];
+      const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+      const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+      const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+      if (ox > 1e-6 && oy > 1e-6 && oz > 1e-6) {
+        clashes++;
+      }
+    }
+  }
+  if (clashes > 0) {
+    throw new Error(`Algebraic AABB clash detected (${clashes} overlapping pairs)`);
+  }
+  let maxGap = 0;
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i].minY - sorted[i - 1].maxY;
+    if (gap <= 0 || gap > 0.035) {
+      throw new Error(`Seated contact out of bounds between '${sorted[i - 1].id}' and '${sorted[i].id}' (gap=${gap.toFixed(4)}mm)`);
+    }
+    maxGap = Math.max(maxGap, gap);
+  }
+  return { parts: sorted.length, clashes, maxGapMm: Number(maxGap.toFixed(4)) };
+}
 
 /**
  * T4: Compute exact `:start-end` 1-indexed line range for `@FLOW_SLOT:<NAME>_START..END`
@@ -366,25 +454,26 @@ function parsePartsSpec(rawSpec, prefix, titleJa, extraFields = {}) {
 function buildJsonPartEntries(specs, subsystem, baseOrder = 1) {
   return specs.map((p, idx) => ({
     id: p.id,
-    subsystem,
     order: baseOrder + idx,
     swatchColor: p.swatch,
+    groupKey: subsystem,
+    assembledPos: [0, p.y, 0],
+    explodeOffset: p.exp,
+    ...(subsystem === 'sensor_fab' ? { standaloneOnly: true } : {}),
     ...p.extraFields,
-    explanation: {
-      title: p.label,
-      subtitle: `${p.id} — V2/V3 3D CAD パーツ（@FLOW_SLOT:PARTS_JSON にて詳細化）`,
-      category: subsystem,
-      summary: `${p.label}のスターター構造（寸法 ${p.w}x${p.h}x${p.d}mm、着地済 0.03mm クリアランス）。`,
-      opticsAndPhysics: [
-        `機械配置: 基準面 Y=${(p.y - p.h * 0.5).toFixed(2)}mm 〜 ${(p.y + p.h * 0.5).toFixed(2)}mm に0干渉・0浮遊で着地。`,
-      ],
-      nextGenInnovation: 'FLOW OS 1.1 Phase Forge により自動生成。3D形状・図説・解説を順次拡張可能。',
-      specs: [
-        { label: '外形寸法', value: `${p.w} × ${p.h} × ${p.d} mm` },
-        { label: '材質バケット', value: p.mat },
-      ],
-      diagramType: p.diagramType,
-    },
+    title: p.label,
+    subtitle: `${p.id} — V2/V3 3D CAD パーツ（@FLOW_SLOT:PARTS_JSON にて詳細化）`,
+    category: subsystem,
+    summary: `${p.label}のスターター構造（寸法 ${p.w}x${p.h}x${p.d}mm、着地済 0.03mm クリアランス）。`,
+    opticsAndPhysics: [
+      `機械配置: 基準面 Y=${(p.y - p.h * 0.5).toFixed(2)}mm 〜 ${(p.y + p.h * 0.5).toFixed(2)}mm に0干渉・0浮遊で着地。`,
+    ],
+    nextGenInnovation: 'FLOW OS 1.1 Phase Forge により自動生成。3D形状・図説・解説を順次拡張可能。',
+    specs: [
+      { label: '外形寸法', value: `${p.w} × ${p.h} × ${p.d} mm` },
+      { label: '材質バケット', value: p.mat },
+    ],
+    diagramType: p.diagramType,
   }));
 }
 
@@ -410,6 +499,54 @@ ${cases}
   }
   // @FLOW_SLOT:SCHEMATICS_END
 }
+`;
+}
+
+function generateOriginalStudioSource(slug, title, titleJa, subtitle, subView, code, prefix, certKey, specs) {
+  const constName = `${slug.toUpperCase()}_STUDIO_DEF`;
+  const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const bomEntries = specs.map(
+    (p) => `    {\n      cat: '${esc(p.mat)}',\n      item: '${esc(p.label)}',\n      spec: '${p.w} × ${p.h} × ${p.d} mm',\n      massG: 0,\n      priceJpy: 0,\n      partId: '${esc(p.id)}',\n    },`
+  ).join('\n');
+
+  return `/**
+ * Exhibit ${code} (${title}) Blueprint Studio Content — auto-forged by FLOW OS 1.1.
+ * Lazy-loaded via \`src/ui/originalStudios/registry.ts\` when \`originalSubView === ${subView}\`.
+ */
+import type { OriginalStudioDefinition } from './riimosE1Studio';
+
+// @FLOW_SLOT:STUDIO_START
+export const ${constName}: OriginalStudioDefinition = {
+  subView: ${subView},
+  badge: 'ORIGINAL ${esc(code)}',
+  ariaLabel: 'Original 設計書 — ${esc(titleJa)}',
+  heading: '${esc(titleJa)} — Original 実機設計ブループリント',
+  subheading: '${esc(subtitle)} ／ Exhibit ${esc(code)} (${esc(slug)})',
+  tabLabels: {
+    principles: '設計概要・物理原理',
+    bom: '構成パーツ・BOM',
+    power_rl: 'EXAM V1.1 検証・製造',
+  },
+  bomRows: [
+${bomEntries}
+  ],
+  principlesHtml: \`
+    <div class="orig-pillars">
+      <div class="orig-pillar">
+        <span class="orig-pillar-k">EXHIBIT ${esc(code)}</span>
+        <h3>${esc(titleJa)}</h3>
+        <p>${esc(subtitle)} — 接頭辞 <code>${esc(prefix)}*</code> ／ 認証キー <code>${esc(certKey)}</code></p>
+      </div>
+    </div>
+  \`,
+  powerRlHtml: \`
+    <div class="orig-card">
+      <h3>THE LAST EXAM V1.1 検証 &amp; CAD出力</h3>
+      <p class="orig-muted"><code>flow ship --unit=original --subview=${subView} --full-exam</code> および <code>flow export --unit=original --subview=${subView} --format=stl|glb</code> に対応。</p>
+    </div>
+  \`,
+};
+// @FLOW_SLOT:STUDIO_END
 `;
 }
 
@@ -545,8 +682,8 @@ export function ${fnName}(mats: V2MaterialLibrary): CadPart[] {
     const assembledPos = new THREE.Vector3(pos[0], pos[1], pos[2]);
     const explodeOffset = new THREE.Vector3(exp[0], exp[1], exp[2]);
     group.position.copy(assembledPos);
-    const interactiveMeshes = tagPartMeshes(group, id);
-    const edgeLines = attachCadEdges(group, [], 0.22);
+    tagPartMeshes(group, id);
+    const { meshes: interactiveMeshes, edges: edgeLines } = attachCadEdges(group, [], 26, 0.22);
     parts.push({
       id,
       subsystem: 'sensor_fab',
@@ -638,8 +775,8 @@ export function ${fnName}(
     const assembledPos = new THREE.Vector3(pos[0], pos[1], pos[2]);
     const explodeOffset = new THREE.Vector3(exp[0], exp[1], exp[2]);
     group.position.copy(assembledPos);
-    const interactiveMeshes = tagPartMeshes(group, id);
-    const edgeLines = attachCadEdges(group, clippingPlanes, 0.24);
+    tagPartMeshes(group, id);
+    const { meshes: interactiveMeshes, edges: edgeLines } = attachCadEdges(group, clippingPlanes, 26, 0.24);
     parts.push({
       id,
       subsystem: '${slug}',
@@ -701,12 +838,14 @@ export function ${fnName}(): OptimizedUnit {
 
 function insertBeforeAnchor(fileAbs, anchorText, insertion, tracker) {
   const raw = fs.readFileSync(fileAbs, 'utf8');
-  if (!raw.includes(anchorText)) {
+  const idx = raw.indexOf(anchorText);
+  if (idx < 0) {
     throw new Error(`Missing anchor '${anchorText}' in ${fileAbs}`);
   }
-  if (raw.includes(insertion.trim())) return false;
+  const nearBefore = raw.slice(Math.max(0, idx - 600), idx);
+  if (nearBefore.includes(insertion.trim())) return false;
   if (!tracker.originals.has(fileAbs)) tracker.originals.set(fileAbs, raw);
-  const updated = raw.replace(anchorText, `${insertion}\n${anchorText}`);
+  const updated = raw.slice(0, idx) + `${insertion}\n` + raw.slice(idx);
   atomicWriteSync(fileAbs, updated);
   return true;
 }
@@ -796,6 +935,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       const sv = info.nextSubView;
       const code = `#${String(sv).padStart(2, '0')}`;
       const prefix = `orig-e${sv}-`;
+      const diagPrefix = prefix.replace(/-/g, '_');
       certKey = sv > 1 ? `original_sv${sv}` : 'original';
       verifyUnit = 'original';
       verifySubView = sv;
@@ -806,11 +946,15 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       const baseOrder = (origJson.parts?.length || 0) + 1;
       const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, { originalSubView: sv });
       const newJsonParts = buildJsonPartEntries(specs, 'original', baseOrder);
+      const examConfig = buildForgeExamConfig('original', opts);
+      const { camDist, camExp, camTargetY } = computeCameraFraming(specs);
 
       const camel = toCamelCase(slug);
       const pascal = toPascalCase(slug);
+      const studioConst = `${slug.toUpperCase()}_STUDIO_DEF`;
       const partsTsRel = `src/assemblies/original/${camel}Parts.ts`;
       const schemRel = `src/ui/schematics/${slug}Schematics.ts`;
+      const studioRel = `src/ui/originalStudios/${camel}Studio.ts`;
       const bpRel = `blueprints/${slug}/README_BLUEPRINT.md`;
 
       if (dryRun) {
@@ -818,24 +962,31 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
           ok: true,
           exitCode: EXIT_OK,
           lines: [
-            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=original|slug=${slug}|sv=${sv}|code=${code}|cert_key=${certKey}|starter_parts=${specs.length}`,
-            `FORGE_PLAN|creates=${partsTsRel},${schemRel},${bpRel}|updates=original_exhibits.ts,original.ts,original.json,schematicsRegistry.ts`,
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=original|slug=${slug}|sv=${sv}|code=${code}|cert_key=${certKey}|profile=${examConfig.domainProfile}|bus_v=${examConfig.busVoltageV}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${partsTsRel},${schemRel},${studioRel},${bpRel}|updates=original_exhibits.ts,original.ts,original.json,schematicsRegistry.ts,lazyDispatch.ts,originalStudios/registry.ts,CadViewport.ts`,
           ],
         };
       }
 
       const partsAbs = path.join(repoRoot, partsTsRel);
       const schemAbs = path.join(repoRoot, schemRel);
+      const studioAbs = path.join(repoRoot, studioRel);
       const bpAbs = path.join(repoRoot, bpRel);
       assertPathConfined(partsAbs, [repoRoot]);
       assertPathConfined(schemAbs, [repoRoot]);
+      assertPathConfined(studioAbs, [repoRoot]);
       assertPathConfined(bpAbs, [repoRoot]);
 
       writeNewFileTracked(partsAbs, generateOriginalPartsSource(slug, title, sv, specs, baseOrder), tracker);
       writeNewFileTracked(schemAbs, generateSchematicModuleSource(slug, title, specs), tracker);
       writeNewFileTracked(
+        studioAbs,
+        generateOriginalStudioSource(slug, title, titleJa, subtitle, sv, code, prefix, certKey, specs),
+        tracker
+      );
+      writeNewFileTracked(
         bpAbs,
-        `# ${code} ${title} (${titleJa})\n\n<!-- @FLOW_SLOT:EXPLANATION_START -->\n- SubView: \`originalSubView = ${sv}\` (\`certKey = ${certKey}\`)\n- Starter Parts: ${specs.map((p) => `\`${p.id}\``).join(', ')}\n- Add BOM, physics proofs, and real-world build documentation here.\n<!-- @FLOW_SLOT:EXPLANATION_END -->\n`,
+        `# ${code} ${title} (${titleJa})\n\n<!-- @FLOW_SLOT:EXPLANATION_START -->\n- SubView: \`originalSubView = ${sv}\` (\`certKey = ${certKey}\`)\n- EXAM Profile: \`${examConfig.domainProfile}\` (\`busVoltageV = ${examConfig.busVoltageV}V\`)\n- Starter Parts: ${specs.map((p) => `\`${p.id}\``).join(', ')}\n- Add BOM, physics proofs, and real-world build documentation here.\n<!-- @FLOW_SLOT:EXPLANATION_END -->\n`,
         tracker
       );
 
@@ -861,7 +1012,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         tracker
       );
 
-      // Wire schematicsRegistry.ts
+      // Wire schematicsRegistry.ts (legacy barrel + AST atlas) + lazyDispatch.ts (browser chunk split)
       insertBeforeAnchor(
         path.join(repoRoot, 'src/ui/schematicsRegistry.ts'),
         '// @FLOW_FORGE:SCHEMATIC_IMPORTS',
@@ -874,25 +1025,51 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
         tracker
       );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematics/lazyDispatch.ts'),
+        '  // @FLOW_FORGE:LAZY_SCHEMATIC_ROUTES',
+        `  {\n    test: (t) => t.startsWith('${diagPrefix}'),\n    loaders: [\n      (t) => import('./${slug}Schematics').then((m) => m.render${pascal}SchematicSvg(t)),\n    ],\n  },`,
+        tracker
+      );
 
-      // Wire src/data/original.json
+      // Wire originalStudios/registry.ts & CadViewport.ts original subView preset
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/originalStudios/registry.ts'),
+        '  // @FLOW_FORGE:ORIGINAL_STUDIO_ENTRIES',
+        `  ${sv}: () => import('./${camel}Studio').then((m) => m.${studioConst}),`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/engine/CadViewport.ts'),
+        '      // @FLOW_FORGE:ORIGINAL_CAMERA_PRESETS',
+        `      } else if (this.originalSubView === ${sv}) {\n        d = ${camDist} + e * ${camExp};\n        target = new THREE.Vector3(0, ${camTargetY}, 0);`,
+        tracker
+      );
+
+      // Wire src/data/original.json (+ examConfigBySubView)
       const origRaw = fs.readFileSync(jsonAbs, 'utf8');
       tracker.originals.set(jsonAbs, origRaw);
+      origJson.examConfigBySubView = {
+        ...(origJson.examConfigBySubView && typeof origJson.examConfigBySubView === 'object' ? origJson.examConfigBySubView : {}),
+        [String(sv)]: examConfig,
+      };
       origJson.parts = [...(origJson.parts || []), ...newJsonParts];
       origJson.declaredPartCount = origJson.parts.length;
       atomicWriteSync(jsonAbs, JSON.stringify(origJson, null, 2) + '\n');
 
       slots.push(
         `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END (ResourceCache mats only)`,
-        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, 'src/data/original.json', prefix)}|Expand ${prefix}* parts (originalSubView=${sv})`,
+        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, 'src/data/original.json', prefix)}|Expand ${prefix}* parts (originalSubView=${sv}, profile=${examConfig.domainProfile})`,
         `FORGE_SLOT|3|SCHEMATICS|${resolveFlowSlotLoc(repoRoot, schemRel, 'SCHEMATICS')}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
-        `FORGE_SLOT|4|EXPLANATION|${resolveFlowSlotLoc(repoRoot, bpRel, 'EXPLANATION')}|Write BOM, physics & build documentation`
+        `FORGE_SLOT|4|EXPLANATION|${resolveFlowSlotLoc(repoRoot, bpRel, 'EXPLANATION')}|Write BOM, physics & build documentation`,
+        `FORGE_SLOT|5|STUDIO|${resolveFlowSlotLoc(repoRoot, studioRel, 'STUDIO')}|Customize Blueprint Studio modal tabs & BOM rows`
       );
     } else if (phase === 'mirai_2028') {
       const info = parseManifestEntries(repoRoot, 'mirai_2028');
       const sv = info.nextSubView;
       const fhId = `fh${String(sv).padStart(2, '0')}_${slug.slice(0, 8)}`;
       const prefix = `mirai-v${sv}-`;
+      const diagPrefix = prefix.replace(/-/g, '_');
       verifyUnit = 'mirai_2028';
       verifySubView = sv;
       certKey = 'EXCL';
@@ -916,7 +1093,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
           exitCode: EXIT_OK,
           lines: [
             `FLOW1|cmd=forge:create|status=DRY_RUN|phase=mirai_2028|slug=${slug}|sv=${sv}|starter_parts=${specs.length}`,
-            `FORGE_PLAN|creates=${partsTsRel},${schemRel},${repRel}|updates=mirai_volumes.ts,mirai_2028.ts,mirai_2028.json,schematicsRegistry.ts`,
+            `FORGE_PLAN|creates=${partsTsRel},${schemRel},${repRel}|updates=mirai_volumes.ts,mirai_2028.ts,mirai_2028.json,types.ts,schematicsRegistry.ts,lazyDispatch.ts`,
           ],
         };
       }
@@ -929,6 +1106,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         tracker
       );
 
+      insertBeforeAnchor(path.join(repoRoot, 'src/assemblies/types.ts'), '  // @FLOW_FORGE:MIRAI_IDS', `  | '${fhId}'`, tracker);
       insertBeforeAnchor(
         path.join(repoRoot, 'src/units/mirai_volumes.ts'),
         '  // @FLOW_FORGE:MIRAI_VOLUMES',
@@ -959,6 +1137,12 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
         tracker
       );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematics/lazyDispatch.ts'),
+        '  // @FLOW_FORGE:LAZY_SCHEMATIC_ROUTES',
+        `  {\n    test: (t) => t.startsWith('${diagPrefix}'),\n    loaders: [\n      (t) => import('./${slug}Schematics').then((m) => m.render${pascal}SchematicSvg(t)),\n    ],\n  },`,
+        tracker
+      );
 
       const mRaw = fs.readFileSync(jsonAbs, 'utf8');
       tracker.originals.set(jsonAbs, mRaw);
@@ -976,6 +1160,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       const info = parseManifestEntries(repoRoot, 'sensor_fab');
       const vol = info.nextSubView;
       const prefix = `fab-v${vol}-`;
+      const diagPrefix = prefix.replace(/-/g, '_');
       verifyUnit = 'sensor_fab';
       verifySubView = vol;
       certKey = 'EXCL';
@@ -999,7 +1184,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
           exitCode: EXIT_OK,
           lines: [
             `FLOW1|cmd=forge:create|status=DRY_RUN|phase=sensor_fab|slug=${slug}|vol=${vol}|starter_parts=${specs.length}`,
-            `FORGE_PLAN|creates=${partsTsRel},${ovRel},${schemRel}|updates=sensor_fab_volumes.ts,sensor_fab.ts,sensor_fab.json,schematicsRegistry.ts`,
+            `FORGE_PLAN|creates=${partsTsRel},${ovRel},${schemRel}|updates=sensor_fab_volumes.ts,sensor_fab.ts,sensor_fab.json,schematicsRegistry.ts,lazyDispatch.ts`,
           ],
         };
       }
@@ -1056,6 +1241,12 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
         tracker
       );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematics/lazyDispatch.ts'),
+        '  // @FLOW_FORGE:LAZY_SCHEMATIC_ROUTES',
+        `  {\n    test: (t) => t.startsWith('${diagPrefix}'),\n    loaders: [\n      (t) => import('./${slug}Schematics').then((m) => m.render${pascal}SchematicSvg(t)),\n    ],\n  },`,
+        tracker
+      );
 
       const fRaw = fs.readFileSync(jsonAbs, 'utf8');
       tracker.originals.set(jsonAbs, fRaw);
@@ -1071,12 +1262,15 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       );
     } else if (phase === 'standalone') {
       const prefix = `${toKebabCase(slug)}-`;
+      const diagPrefix = prefix.replace(/-/g, '_');
       verifyUnit = slug;
       certKey = slug;
       const pascal = toPascalCase(slug);
       const camel = toCamelCase(slug);
       const specs = parsePartsSpec(opts.partsSpec, prefix, titleJa, {});
       const newJsonParts = buildJsonPartEntries(specs, slug, 1);
+      const examConfig = buildForgeExamConfig('standalone', opts);
+      const { camDist, camExp, camTargetY } = computeCameraFraming(specs);
 
       const jsonRel = `src/data/${slug}.json`;
       const partsTsRel = `src/assemblies/${slug}/${slug}Parts.ts`;
@@ -1089,8 +1283,8 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
           ok: true,
           exitCode: EXIT_OK,
           lines: [
-            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=standalone|slug=${slug}|cert_key=${certKey}|starter_parts=${specs.length}`,
-            `FORGE_PLAN|creates=${jsonRel},${partsTsRel},${unitTsRel},${poseRel},${schemRel}|updates=types.ts,registry.ts,ZeroTextControls.ts,schematicsRegistry.ts`,
+            `FLOW1|cmd=forge:create|status=DRY_RUN|phase=standalone|slug=${slug}|cert_key=${certKey}|profile=${examConfig.domainProfile}|bus_v=${examConfig.busVoltageV}|starter_parts=${specs.length}`,
+            `FORGE_PLAN|creates=${jsonRel},${partsTsRel},${unitTsRel},${poseRel},${schemRel}|updates=types.ts,registry.ts,ZeroTextControls.ts,schematicsRegistry.ts,lazyDispatch.ts,CadViewport.ts`,
           ],
         };
       }
@@ -1101,6 +1295,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         nameJa: titleJa,
         nameEn: title,
         declaredPartCount: newJsonParts.length,
+        examConfig,
         parts: newJsonParts,
       };
       writeNewFileTracked(path.join(repoRoot, jsonRel), JSON.stringify(unitDataObj, null, 2) + '\n', tracker);
@@ -1139,10 +1334,22 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
         `  const ${camel}Svg = render${pascal}SchematicSvg(type);\n  if (${camel}Svg) return ${camel}Svg;`,
         tracker
       );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/ui/schematics/lazyDispatch.ts'),
+        '  // @FLOW_FORGE:LAZY_SCHEMATIC_ROUTES',
+        `  {\n    test: (t) => t.startsWith('${diagPrefix}'),\n    loaders: [\n      (t) => import('./${slug}Schematics').then((m) => m.render${pascal}SchematicSvg(t)),\n    ],\n  },`,
+        tracker
+      );
+      insertBeforeAnchor(
+        path.join(repoRoot, 'src/engine/CadViewport.ts'),
+        '    // @FLOW_FORGE:CAMERA_PRESETS',
+        `    } else if (this.mode === '${slug}') {\n      d = ${camDist} + e * ${camExp};\n      target = new THREE.Vector3(0, ${camTargetY}, 0);`,
+        tracker
+      );
 
       slots.push(
         `FORGE_SLOT|1|3D_CAD|${resolveFlowSlotLoc(repoRoot, partsTsRel, '3D_GEOMETRY')}|Edit standalone 3D CAD geometry inside @FLOW_SLOT:3D_GEOMETRY_START..END`,
-        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, jsonRel, prefix)}|Expand parts metadata & technical explanations`,
+        `FORGE_SLOT|2|PARTS_JSON|${resolveJsonPrefixLoc(repoRoot, jsonRel, prefix)}|Expand parts metadata & technical explanations (profile=${examConfig.domainProfile}, busV=${examConfig.busVoltageV}V)`,
         `FORGE_SLOT|3|SCHEMATICS|${resolveFlowSlotLoc(repoRoot, schemRel, 'SCHEMATICS')}|Draw bespoke SVG schematics inside @FLOW_SLOT:SCHEMATICS_START..END`,
         `FORGE_SLOT|4|UNIT_ENTRY|${resolveFlowSlotLoc(repoRoot, unitTsRel, 'UNIT_OPTIONS')}|Optional heroSpecs, dynamic rig, or physics overlay`
       );
@@ -1173,7 +1380,7 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       );
     }
 
-    // Post-forge verification & SSOT auto-sync (unless skipVerify / isolated selftest)
+    // Post-forge verification, health ledger refresh & SSOT auto-sync (unless skipVerify / isolated selftest)
     let verifySummary = 'skipped';
     if (!opts.skipVerify && !opts.repoRootOverride && phase !== 'existing') {
       const cat = spawnSync('node', ['scripts/generate_catalogs.mjs', '--sync-registry'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
@@ -1182,8 +1389,9 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
       if (tsc.status !== 0) throw new Error(`tsc --noEmit failed: ${(tsc.stderr || tsc.stdout).slice(0, 300)}`);
       const val = spawnSync('node', ['scripts/validate_parts.mjs', `--unit=${verifyUnit}`, '--ai'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
       if (val.status !== 0) throw new Error(`validate_parts failed: ${(val.stderr || val.stdout).slice(0, 300)}`);
+      await refreshUnitHealthCatalog(ctx, { unit: verifyUnit, subView: verifySubView });
       await syncTwoBooks(ctx);
-      verifySummary = 'catalog+tsc+validate+doc_sync=PASS';
+      verifySummary = 'catalog+tsc+validate+health+doc_sync=PASS';
     }
 
     const svFlag = verifySubView != null ? ` --subview=${verifySubView}` : '';
@@ -1214,8 +1422,13 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
 }
 
 /**
- * Isolated `/tmp` selftest proving `forge inspect`, all 4 phase scaffolds (`original`, `mirai_2028`,
- * `sensor_fab`, `standalone`), and SEC-05 path-traversal blocking with zero live repo mutation.
+ * Isolated `/tmp` selftest proving:
+ *   1. `forge inspect` (<150ms, <=350 tok) across all 4 phases
+ *   2. SEC-05 path-traversal slug rejection (EXIT 6)
+ *   3. All 4 phase scaffolds (`original`, `mirai_2028`, `sensor_fab`, `standalone`) with `examConfig`,
+ *      `lazyDispatch.ts`, `originalStudios/`, and `CadViewport.ts` wiring
+ *   4. Mathematical 0-clash + Y=0 grounding + <=0.03mm seated contact verification
+ *   5. Real in-process TypeScript (`ts.createProgram`) type-check over all forged & wired TS files!
  */
 export async function runForgeSelftest(ctx, agent) {
   const checks = [];
@@ -1250,10 +1463,12 @@ export async function runForgeSelftest(ctx, agent) {
     return 'EXIT 6 SEC05_INVALID_SLUG';
   });
 
-  // 3. Isolated /tmp scaffold proof for ALL 4 phases (zero live repo edits!)
-  await check('3_isolated_tmp_forge_all_4_phases', async () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flow_forge_st_'));
-    try {
+  // 3 + 4 + 5: Isolated /tmp scaffold, algebraic 0-clash/seat proof & real in-process TS typecheck
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flow_forge_st_'));
+  let forgedDiagTypes = [];
+  let forgedTsRelPaths = [];
+  try {
+    await check('3_isolated_tmp_forge_all_4_phases', async () => {
       const copyList = [
         'src/units/original_exhibits.ts',
         'src/units/original.ts',
@@ -1265,9 +1480,13 @@ export async function runForgeSelftest(ctx, agent) {
         'src/units/sensor_fab.ts',
         'src/data/sensor_fab.json',
         'src/assemblies/types.ts',
+        'src/assemblies/diagram_types.gen.ts',
         'src/units/registry.ts',
         'src/ui/ZeroTextControls.ts',
         'src/ui/schematicsRegistry.ts',
+        'src/ui/schematics/lazyDispatch.ts',
+        'src/ui/originalStudios/registry.ts',
+        'src/engine/CadViewport.ts',
       ];
       for (const rel of copyList) {
         const src = path.join(ctx.repoRoot, rel);
@@ -1285,6 +1504,12 @@ export async function runForgeSelftest(ctx, agent) {
       const origJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/original.json'), 'utf8'));
       const sv2Parts = origJ.parts.filter((p) => p.originalSubView === 2);
       if (sv2Parts.length !== 3) throw new Error(`Expected 3 sv2 parts, got ${sv2Parts.length}`);
+      if (origJ.examConfigBySubView?.['2']?.domainProfile !== 'mechatronics' || origJ.examConfigBySubView?.['2']?.busVoltageV !== 18.5) {
+        throw new Error('original sv2 examConfigBySubView missing or invalid');
+      }
+      if (!fs.existsSync(path.join(tmpRoot, 'src/ui/originalStudios/hotaruTestStudio.ts'))) {
+        throw new Error('original sv2 studio module not created');
+      }
 
       const r2 = await createPhaseScaffold(ctx, agent, {
         phase: 'mirai_2028', slug: 'quantum_optic', title: 'FH49 Quantum Optic', repoRootOverride: tmpRoot, skipVerify: true,
@@ -1303,12 +1528,123 @@ export async function runForgeSelftest(ctx, agent) {
       if (!fs.existsSync(path.join(tmpRoot, 'src/units/gimbal_test.ts'))) {
         throw new Error('standalone unit TS not created');
       }
+      const saJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/gimbal_test.json'), 'utf8'));
+      if (saJ.examConfig?.domainProfile !== 'mechanical_passive' || saJ.examConfig?.busVoltageV !== 0) {
+        throw new Error(`standalone examConfig invalid: ${JSON.stringify(saJ.examConfig)}`);
+      }
 
-      return 'original(sv2)+mirai(sv9)+fab(vol6)+standalone(gimbal_test) wired cleanly with :start-end slots';
-    } finally {
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
-    }
-  });
+      const lazySrc = fs.readFileSync(path.join(tmpRoot, 'src/ui/schematics/lazyDispatch.ts'), 'utf8');
+      const regStudioSrc = fs.readFileSync(path.join(tmpRoot, 'src/ui/originalStudios/registry.ts'), 'utf8');
+      const vpSrc = fs.readFileSync(path.join(tmpRoot, 'src/engine/CadViewport.ts'), 'utf8');
+      if (!lazySrc.includes('gimbal_testSchematics') || !lazySrc.includes('hotaru_testSchematics')) {
+        throw new Error('lazyDispatch.ts not wired by forge');
+      }
+      if (!regStudioSrc.includes('hotaruTestStudio')) {
+        throw new Error('originalStudios/registry.ts not wired by forge');
+      }
+      if (!vpSrc.includes("this.mode === 'gimbal_test'") || !vpSrc.includes('this.originalSubView === 2')) {
+        throw new Error('CadViewport.ts camera presets not wired by forge');
+      }
+
+      const miraiJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/mirai_2028.json'), 'utf8'));
+      const fabJ = JSON.parse(fs.readFileSync(path.join(tmpRoot, 'src/data/sensor_fab.json'), 'utf8'));
+      forgedDiagTypes = [
+        ...sv2Parts.map((p) => p.diagramType),
+        ...miraiJ.parts.filter((p) => p.miraiSubView === 9).map((p) => p.diagramType),
+        ...fabJ.parts.filter((p) => p.fabVolume === 6).map((p) => p.diagramType),
+        ...saJ.parts.map((p) => p.diagramType),
+      ];
+      forgedTsRelPaths = [
+        ...r1.created,
+        ...r2.created,
+        ...r3.created,
+        ...r4.created,
+        'src/units/original_exhibits.ts',
+        'src/units/original.ts',
+        'src/units/mirai_volumes.ts',
+        'src/units/mirai_2028.ts',
+        'src/units/sensor_fab_volumes.ts',
+        'src/units/sensor_fab.ts',
+        'src/assemblies/types.ts',
+        'src/units/registry.ts',
+        'src/ui/ZeroTextControls.ts',
+        'src/ui/schematicsRegistry.ts',
+        'src/ui/schematics/lazyDispatch.ts',
+        'src/ui/originalStudios/registry.ts',
+        'src/engine/CadViewport.ts',
+      ].filter((p) => p.endsWith('.ts'));
+
+      return 'original(sv2+studio+examCfg)+mirai(sv9)+fab(vol6)+standalone(passive+cam+lazy) wired cleanly';
+    });
+
+    await check('4_algebraic_zero_clash_and_seated_contact', () => {
+      const defStack = verifyAlgebraicPartStack(parsePartsSpec(null, 'test-def-', 'Default'));
+      const customStack = verifyAlgebraicPartStack(parsePartsSpec('base,frame,core,optic,cap', 'test-cst-', 'Custom'));
+      return `default(${defStack.parts}p,0c,gap=${defStack.maxGapMm}mm) + custom(${customStack.parts}p,0c,gap=${customStack.maxGapMm}mm)`;
+    });
+
+    await check('5_in_process_typescript_typecheck', async () => {
+      const t0 = performance.now();
+      const tsMod = await import('typescript');
+      const ts = tsMod.default || tsMod;
+
+      // Mirror `catalog --sync-registry` by appending forged diagramType literals into tmpRoot copy
+      const diagGenAbs = path.join(tmpRoot, 'src/assemblies/diagram_types.gen.ts');
+      const origDiagGen = fs.readFileSync(diagGenAbs, 'utf8');
+      const extraUnion = [...new Set(forgedDiagTypes)].map((t) => `  | '${t}'`).join('\n');
+      fs.writeFileSync(diagGenAbs, origDiagGen.replace(/;\s*$/, `\n${extraUnion};\n`), 'utf8');
+
+      const cfgPath = path.join(ctx.repoRoot, 'tsconfig.json');
+      const cfgRaw = ts.readConfigFile(cfgPath, (p) => fs.readFileSync(p, 'utf8'));
+      const parsed = ts.parseJsonConfigFileContent(cfgRaw.config, ts.sys, tmpRoot);
+      const compilerOptions = {
+        ...parsed.options,
+        noEmit: true,
+        incremental: false,
+        tsBuildInfoFile: undefined,
+      };
+
+      const resolveOverlay = (p) => {
+        if (fs.existsSync(p)) return p;
+        const rel = path.relative(tmpRoot, p);
+        if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+          const fb = path.join(ctx.repoRoot, rel);
+          if (fs.existsSync(fb)) return fb;
+        }
+        return p;
+      };
+
+      const baseHost = ts.createCompilerHost(compilerOptions, true);
+      const overlayHost = {
+        ...baseHost,
+        getCurrentDirectory: () => tmpRoot,
+        fileExists: (p) => baseHost.fileExists(resolveOverlay(p)),
+        readFile: (p) => baseHost.readFile(resolveOverlay(p)),
+        directoryExists: (p) => baseHost.directoryExists(resolveOverlay(p)),
+        getDirectories: (p) => baseHost.getDirectories(resolveOverlay(p)),
+        realpath: (p) => (baseHost.realpath ? baseHost.realpath(resolveOverlay(p)) : resolveOverlay(p)),
+        getSourceFile: (fileName, langVer) => {
+          const txt = baseHost.readFile(resolveOverlay(fileName));
+          return txt !== undefined ? ts.createSourceFile(fileName, txt, langVer) : undefined;
+        },
+      };
+
+      const rootNames = [...new Set(forgedTsRelPaths)].map((rel) => path.join(tmpRoot, rel));
+      const program = ts.createProgram({ rootNames, options: compilerOptions, host: overlayHost });
+      const diags = ts.getPreEmitDiagnostics(program);
+      if (diags.length > 0) {
+        const first3 = diags.slice(0, 3).map((d) => {
+          const msg = ts.flattenDiagnosticMessageText(d.messageText, ' ');
+          const loc = d.file ? `${path.relative(tmpRoot, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start || 0).line + 1}` : 'ts';
+          return `${loc} TS${d.code}: ${msg}`;
+        }).join(' | ');
+        throw new Error(`TypeScript diagnostics (${diags.length}): ${first3}`);
+      }
+      return `tsc 0 errors across ${rootNames.length} forged+wired TS files (${Math.round(performance.now() - t0)}ms)`;
+    });
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 
   const passed = checks.filter((c) => c.ok).length;
   return { ok: passed === checks.length, passed, total: checks.length, checks };

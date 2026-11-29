@@ -1,7 +1,7 @@
 # @FLOW_BOOK 1: ENV_OS (FLOW OS 1.1 | FLOW-SPEC/v1.1 | adapter=sony_a7iv_cad)
 
 <!-- @FLOW_AUTO:ENV_HEADER -->
-FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv/28x | PLYA=24s | AUTO=6 | FORGE=5p | SEC=13L/50a
+FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv/28x | PLYA=24s | AUTO=6 | FORGE=5p | SEC=13L/53a
 <!-- /@FLOW_AUTO:ENV_HEADER -->
 
 > **AI Agents ONLY** | **2-Book SSOT**: `AGENTS.md` (`<=20,000 B`, `<=16k` tok) + `README.md` (`<=39k` tok), combined `<=55k` tok (`EXTRA_MANUALS=0`).
@@ -35,7 +35,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 - **`I03` `SEAL`**: Checkpoint every 10–15m via `flow park --checkpoint`; ALWAYS run `flow park --next="<step>" [--artifacts=<DIR>]` before waiting or ending turn.
 - **`I04` `EXAM`**: All clash/seat/FEA/CFD/SPICE/EMC/optics/acoustic/control/boot/SI/visual claims MUST pass unskipped EXAM V1.1 (`flow ship --unit=<U> [--subview=<N>] --full-exam` or `flow auto certify`). `sp` is coordinate-assist ONLY. `CAD_PROXY` != physical validation; real artifacts use `--project=<exam.project.json>` (`REAL_ARTIFACT`).
 - **`I05` `SOLVER_48`**: Fresh VM `sv=0/48` -> `flow exec exam setup` (48/48 solvers + 6 C++17 harnesses). Zero skip/fallback (`--skip-*`/`--only` blocked `EXIT 6`).
-- **`I06` `ANTI_CHEAT` (`SEC-08`)**: Never relax thresholds, drop engines (`<48`), delete tests (`T001..T1080`), delete core files/macros, shrink vol `>5.0%`, delete parts, or forge `TLX11-RECEIPT`/`V1.1証明`. Core edits MUST pass `flow exec exam selftest` (111/111), `flow security selftest` (50/50), `flow selftest`, and `flow doc audit --strict`.
+- **`I06` `ANTI_CHEAT` (`SEC-08`)**: Never relax thresholds, drop engines (`<48`), delete tests (`T001..T1080`), delete core files/macros, shrink vol `>5.0%`, delete parts, or forge `TLX11-RECEIPT`/`V1.1証明`. Core edits MUST pass `flow exec exam selftest`, `flow security selftest` (53/53), `flow selftest`, and `flow doc audit --strict`.
 - **`I07` `RECEIPT`**: Claim done ONLY with uncached `flow finish --policy=worker|integrator [--pr|--merge]` emitting **`FLOW-RECEIPT`** (`BG-RECEIPT` + `SEC-RECEIPT` + `TLX11-RECEIPT` + `CI_ATTESTED|LOCAL_UNATTESTED`).
 - **`I08` `AUTO_FIRST`**: Prefer `flow help`, `flow diagnose`, `flow forge`, `flow heal --apply [--bake]`, `flow auto <dag>`, `flow macro`, `flow swarm`, `flow verify --parallel`, and `flow doc sync`.
 - **`I09` `HUMAN_LOCK`**: `flow human-report` is strictly **`HUMAN_REQUEST_ONLY`**. NEVER invoke autonomously or inside macros (`SEC-13` EXIT 6).
@@ -71,7 +71,8 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 |---|---|---:|---|
 | `help` | `[next\|error <C>\|mat <k\|all>\|permit <csv\|--from-diff>\|intent "<q>"\|priority\|cli]` | 280 | <150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority. |
 | `diagnose` | `[<runId>\|--latest] [--unit=U] [--subview=N] [--tier=A\|B\|all] [--engine=EX..] [--top=10]` | 900 | Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`file:line`, snip, pose/JSON). |
-| `forge` | `<inspect\|create\|selftest> --phase=<original\|mirai_2028\|sensor_fab\|standalone\|existing> [--slug=S --title=T --parts-spec=P --dry-run]` | 350 | Phase introspection + 0-tok seated 3D CAD/UI/JSON/schematic scaffold + atomic rollback + `@FLOW_SLOT`. |
+| `forge` | `<inspect\|create\|selftest> --phase=<original\|mirai_2028\|sensor_fab\|standalone\|existing> [--slug=S --profile=P --bus-v=V --dry-run]` | 350 | Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`. |
+| `export` | `--unit=<U> [--subview=N] [--format=stl\|glb\|step] [--quality=ultra] --out=<path>` | 250 | `SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump). |
 | `status` | `[--unit=U] [--subview=N] [--refresh-health] [--raw]` | 450 | <250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`. |
 | `wake` | `[slug] [--unit=U] [--role=worker\|integrator] [--elevate-integrator --reason=R] [--brief]` | 220 | Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`). |
 | `permit` | `issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] \| status\|verify\|revoke` | 150 | `SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`). |
@@ -86,7 +87,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 | `cert` | `status \| verify [--unit=U] [--subview=N] \| selftest \| regen` | 300 | Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen. |
 | `swarm` | `plan [--units=active\|all\|u1,u2] [--workers=N] \| status \| selftest` | 300 | LPT multi-agent unit sharding, leases/quarantine status, isolation selftest. |
 | `macro` | `register (--spec=F\|--name=ai-X --steps=JSON) \| run\|inspect\|remove <n> \| list\|verify\|suggest` | 400 | `SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`). |
-| `security` | `audit [--full] [--policy=P] \| selftest \| sandbox-selftest \| recover [--allow-dirty] \| attest-status` | 350 | 13L Fortress, 50-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC. |
+| `security` | `audit [--full] [--policy=P] \| selftest \| sandbox-selftest \| recover [--allow-dirty] \| attest-status` | 350 | 13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC. |
 | `doc` | `audit [--strict] \| sync \| tool <name\|list> \| section <1\|2> <@TAG\|toc>` | 250 | Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`). |
 | `slice` | `<path> <start>-<end>` | raw | `SEC-05` confined line reader (repo + `/tmp/{flow_ws,dx_out,tlx_runs}`), auto-redacts. |
 | `exec` | `<exam\|bg\|pp\|sokutei\|sp\|dx> [args...]` | 400 | `SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`). |
@@ -143,7 +144,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 
 ---
 
-## @SECURITY_FORTRESS (`SEC-01`..`SEC-13` | 50-Attack Oracle | `EXIT 6`)
+## @SECURITY_FORTRESS (`SEC-01`..`SEC-13` | 53-Attack Oracle | `EXIT 6`)
 
 - **`SEC-01` Secrets/Entropy**: Blocks PAT/AWS/PEM/JWT/`.env`/tokens & entropy `>=4.65` (len `>=28`); redacts stdout.
 - **`SEC-02` `FLOW-RECEIPT`+OIDC**: Binds `treeSha+kernelSha+BG+SEC+TLX11`; CI keyless OIDC+Fulcio+Rekor; local=`LOCAL_UNATTESTED`.
@@ -156,7 +157,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2937/3473 | EXAM=12p/48e/1080t/48sv
 - **`SEC-09` Audit Ledger**: Append-only SHA-256 chained `.git/flow_os/audit_ledger.ndjson`.
 - **`SEC-10` Permit/Quarantine**: Role/unit scope + 11 `protectedPaths`; breach -> `EXIT 6` + quarantine.
 - **`SEC-11` Hygiene**: Blocks `forbidRootGlobs`, files `>25 MB`, merge conflict markers.
-- **`SEC-12` 50-Attack Oracle**: `flow security selftest` (`ATK01..ATK50` in `/tmp` sandbox, 50/50 PASS).
+- **`SEC-12` 53-Attack Oracle**: `flow security selftest` (`ATK01..ATK53` in `/tmp` sandbox, 53/53 PASS).
 - **`SEC-13` Macro/`I09`/Cert**: Signed `ai-*.macro.json`, blocks var injection, blocks autonomous `human-report`, prevents forged `V1.1証明`.
 
 ---

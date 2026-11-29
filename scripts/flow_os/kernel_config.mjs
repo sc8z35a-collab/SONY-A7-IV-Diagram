@@ -61,6 +61,7 @@ export const DEFAULT_FLOW_CONFIG = Object.freeze({
     help: 280,
     diagnose: 900,
     forge: 350,
+    export: 250,
     status: 450,
     wake: 220,
     permit: 150,

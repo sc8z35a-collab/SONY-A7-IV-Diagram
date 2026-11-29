@@ -5,7 +5,8 @@
 export const FLOW_CLI_TABLE = Object.freeze([
   { cmd: 'help', flags: '[next|error <C>|mat <k|all>|permit <csv|--from-diff>|intent "<q>"|priority|cli]', budgetKey: 'help', notes: '<150ms advisor: state next-step, EX/X/EXIT & material DB decoder, permit pre-calc, priority.' },
   { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10]', budgetKey: 'diagnose', notes: 'Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`file:line`, snip, pose/JSON).' },
-  { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --title=T --parts-spec=P --dry-run]', budgetKey: 'forge', notes: 'Phase introspection + 0-tok seated 3D CAD/UI/JSON/schematic scaffold + atomic rollback + `@FLOW_SLOT`.' },
+  { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --profile=P --bus-v=V --dry-run]', budgetKey: 'forge', notes: 'Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`.' },
+  { cmd: 'export', flags: '--unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>', budgetKey: 'export', notes: '`SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump).' },
   { cmd: 'status', flags: '[--unit=U] [--subview=N] [--refresh-health] [--raw]', budgetKey: 'status', notes: '<250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`.' },
   { cmd: 'wake', flags: '[slug] [--unit=U] [--role=worker|integrator] [--elevate-integrator --reason=R] [--brief]', budgetKey: 'wake', notes: 'Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`).' },
   { cmd: 'permit', flags: 'issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] | status|verify|revoke', budgetKey: 'permit', notes: '`SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`).' },
@@ -20,7 +21,7 @@ export const FLOW_CLI_TABLE = Object.freeze([
   { cmd: 'cert', flags: 'status | verify [--unit=U] [--subview=N] | selftest | regen', budgetKey: 'cert', notes: 'Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen.' },
   { cmd: 'swarm', flags: 'plan [--units=active|all|u1,u2] [--workers=N] | status | selftest', budgetKey: 'swarm', notes: 'LPT multi-agent unit sharding, leases/quarantine status, isolation selftest.' },
   { cmd: 'macro', flags: 'register (--spec=F|--name=ai-X --steps=JSON) | run|inspect|remove <n> | list|verify|suggest', budgetKey: 'macro', notes: '`SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`).' },
-  { cmd: 'security', flags: 'audit [--full] [--policy=P] | selftest | sandbox-selftest | recover [--allow-dirty] | attest-status', budgetKey: 'security', notes: '13L Fortress, 50-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC.' },
+  { cmd: 'security', flags: 'audit [--full] [--policy=P] | selftest | sandbox-selftest | recover [--allow-dirty] | attest-status', budgetKey: 'security', notes: '13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC.' },
   { cmd: 'doc', flags: 'audit [--strict] | sync | tool <name|list> | section <1|2> <@TAG|toc>', budgetKey: 'doc', notes: 'Syncs 14 `@FLOW_AUTO:*` SSOT blocks; enforces 2 books, `<=20KB` Book 1, 0 drift (`EXIT 2`).' },
   { cmd: 'slice', flags: '<path> <start>-<end>', budgetKey: 'raw', notes: '`SEC-05` confined line reader (repo + `/tmp/{flow_ws,dx_out,tlx_runs}`), auto-redacts.' },
   { cmd: 'exec', flags: '<exam|bg|pp|sokutei|sp|dx> [args...]', budgetKey: 'exec', notes: '`SEC-04` passthrough (`exec:exam` 950t); hard-blocks bypass flags (`EXIT 6`).' },
@@ -44,8 +45,14 @@ export const TOOL_SPECS = Object.freeze({
   forge: [
     'TOOL|forge (Universal Phase Introspection & Deterministic 3D CAD Space Scaffolder)',
     'USAGE|flow forge inspect --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--unit=U]',
-    'USAGE|flow forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"] [--parts-spec="<csv|json>"] [--dry-run]',
-    'NOTES|0-LLM-tok deterministic boilerplate/UI/manifest/JSON/schematic/seated-3D-space scaffolder with automatic catalog/tsc/validate/doc sync, atomic rollback, and @FLOW_SLOT AI handoff.',
+    'USAGE|flow forge create --phase=<P> --slug=<slug> --title="<Title>" [--title-ja="<日本語>"] [--subtitle="<Sub>"] [--profile=mechanical_passive|mechatronics] [--bus-v=V] [--parts-spec="<csv|json>"] [--dry-run]',
+    'NOTES|0-LLM-tok deterministic boilerplate/UI/manifest/JSON/studio/schematic/seated-3D-space scaffolder with automatic catalog/tsc/validate/health/doc sync, atomic rollback, and @FLOW_SLOT AI handoff.',
+  ].join('\n'),
+
+  export: [
+    'TOOL|export (SEC-05 Confined Pure-Node STL / GLB / STEP CAD Manufacturing Exporter)',
+    'USAGE|flow export --unit=<U> [--subview=N] [--quality=ultra|high|standard|standard_lite] [--format=stl|glb|step] --out=<path>',
+    'NOTES|Exports world-space 3D CAD geometry directly to binary STL, glTF 2.0 binary GLB, or ISO-10303-21 AP214 STEP. Enforces SEC-05 realpath confinement (blocks .. traversal, symlinks, and .git/.env).',
   ].join('\n'),
 
   status: [
@@ -74,9 +81,9 @@ export const TOOL_SPECS = Object.freeze({
   ].join('\n'),
 
   security: [
-    'TOOL|security (FLOW Security 13-Layer Fortress + 50-Attack Red-Team Oracle + Keyless OIDC/Sigstore + Containment)',
+    'TOOL|security (FLOW Security 13-Layer Fortress + 53-Attack Red-Team Oracle + Keyless OIDC/Sigstore + Containment)',
     'USAGE|flow security audit [--full] [--policy=P] | selftest | recover [--agent=ID] [--allow-dirty] | sandbox-selftest | attest-status | verify-oidc <file> [--bundle=F]',
-    'LAYERS|SEC-01 Secrets+Entropy | SEC-02 Chained Receipt+OIDC/Sigstore+Ed25519 | SEC-03 PI/Bidi/TLX11-Spoof | SEC-04 Sandbox+env-i | SEC-05 Realpath | SEC-06 SupplyChain+.git/config+6-Bins | SEC-07 SAST | SEC-08 AntiCheat+Salami+CoreImmutable | SEC-09 AuditLedger | SEC-10 Permit+Quarantine | SEC-11 Hygiene | SEC-12 50-Attack Oracle | SEC-13 Macro+V11Cert Guard',
+    'LAYERS|SEC-01 Secrets+Entropy | SEC-02 Chained Receipt+OIDC/Sigstore+Ed25519 | SEC-03 PI/Bidi/TLX11-Spoof | SEC-04 Sandbox+env-i | SEC-05 Realpath | SEC-06 SupplyChain+.git/config+6-Bins | SEC-07 SAST | SEC-08 AntiCheat+Salami+CoreImmutable | SEC-09 AuditLedger | SEC-10 Permit+Quarantine | SEC-11 Hygiene | SEC-12 53-Attack Oracle | SEC-13 Macro+V11Cert Guard',
   ].join('\n'),
 
   exam: [

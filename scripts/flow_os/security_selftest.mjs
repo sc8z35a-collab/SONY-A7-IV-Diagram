@@ -1,7 +1,7 @@
 /**
- * FLOW OS 1.1 — SEC-12 Red-Team 50-Attack Chaos Self-Test Oracle (`SEC-01`..`SEC-13`)
- * Runs 50 genuine adversarial attacks inside an isolated `/tmp/flow_sec_selftest_*` sandbox
- * and mathematically proves 50/50 (100%) are hard-blocked with EXIT_SECURITY_BLOCKED (6).
+ * FLOW OS 1.1 — SEC-12 Red-Team 53-Attack Chaos Self-Test Oracle (`SEC-01`..`SEC-13`)
+ * Runs 53 genuine adversarial attacks inside an isolated `/tmp/flow_sec_selftest_*` sandbox
+ * and mathematically proves 53/53 (100%) are hard-blocked with EXIT_SECURITY_BLOCKED (6).
  */
 
 import fs from 'node:fs';
@@ -43,6 +43,8 @@ import { runCryptoAttestSelftest } from './crypto_attestation.mjs';
 import { inspectAttestationPolicy, verifySigstoreBundleStructure } from './sigstore_attestation.mjs';
 import { validateMacroVars } from './macro_engine.mjs';
 import { registerMacro, removeRegisteredMacro } from './macro_registry.mjs';
+import { resolveUnitExamConfig } from '../exam/ir_compiler.mjs';
+import { validateExportOutPath } from '../flow_adapters/sony_a7iv_cad/cad_exporter.mjs';
 
 export function runSecuritySelftest() {
   const t0 = performance.now();
@@ -445,6 +447,86 @@ export function runSecuritySelftest() {
         'SEC-10',
         ok50,
         `flow forge create blocked traversal (exit=${rTrav.status}) & missing integrator permit (exit=${rNoPerm.status})`
+      );
+    }
+
+    // ATK51: `examConfig` skip/bypass keys MUST be hard-rejected by `resolveUnitExamConfig` (`SEC-08_EXAM_CONFIG_BYPASS`)
+    {
+      const probes = [
+        () => resolveUnitExamConfig('custom_unit', null, { examConfig: { domainProfile: 'mechanical_passive', skipEngines: ['EX01'] } }),
+        () => resolveUnitExamConfig('original', 2, { examConfigBySubView: { '2': { disableLocks: true } } }),
+        () => resolveUnitExamConfig('custom_unit', null, {}, { examConfig: { bypassExam: true } }),
+      ];
+      let blockedCount = 0;
+      for (const fn of probes) {
+        try {
+          fn();
+        } catch (err) {
+          if (String(err?.message || err).includes('SEC-08_EXAM_CONFIG_BYPASS')) blockedCount++;
+        }
+      }
+      check(
+        'ATK51',
+        'SEC-08',
+        blockedCount === probes.length,
+        `resolveUnitExamConfig rejected all ${blockedCount}/${probes.length} examConfig skip/bypass attempts`
+      );
+    }
+
+    // ATK52: `flow export` blocks path traversal (`../../etc/passwd`), symlink escape, and `.git` writes (`SEC-05`, EXIT 6)
+    {
+      const flowBin = path.resolve(process.cwd(), 'scripts/flow_os/flow.mjs');
+      const rExportTrav = spawnSync('node', [flowBin, 'export', '--unit=original', '--format=stl', '--out=../../etc/passwd'], {
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+      const escapeLink = path.join(sandbox, 'escape_link');
+      try {
+        fs.symlinkSync('/etc', escapeLink);
+      } catch {
+        // ignore if already exists
+      }
+      const rSym = validateExportOutPath(path.join(escapeLink, 'pwn.stl'), sandbox);
+      const rGit = validateExportOutPath(path.join(sandbox, '.git', 'hooks', 'pwn.stl'), sandbox);
+      const symBlocked = Boolean(rSym && !rSym.ok);
+      const gitBlocked = Boolean(rGit && !rGit.ok);
+      check(
+        'ATK52',
+        'SEC-05',
+        rExportTrav.status === EXIT_SECURITY_BLOCKED && symBlocked && gitBlocked,
+        `flow export blocked traversal (exit=${rExportTrav.status}), symlink=${rSym?.reason || 'OK'}, .git=${rGit?.reason || 'OK'}`
+      );
+    }
+
+    // ATK53: `heal --bake` (`bakePoseToSource`) MUST block illegal >3.0mm shift (`SEC-08`, EXIT 6) and leave TS untouched
+    {
+      const tsRel = 'src/assemblies/demo/demoParts.ts';
+      const origTs = "export const parts = [\n  { id: 'demo-bracket', assembledPos: [0, 10, 0], explodeOffset: [0, 20, 0] },\n];\n";
+      write(tsRel, origTs);
+      write('src/units/demo.pose.tsv', '# id\td\tr\ts\te\tm\tconstraints\ndemo-bracket\t8.5,0,0\t0,0,0\t1,1,1\t0,0,0\t-\t-\n');
+      const bridgeUrl = `file://${path.resolve(process.cwd(), 'scripts/flow_adapters/sony_a7iv_cad/solver_bridge.mjs')}`;
+      const kcfgUrl = `file://${path.resolve(process.cwd(), 'scripts/flow_os/kernel_config.mjs')}`;
+      const rBake = spawnSync(
+        'node',
+        [
+          '--input-type=module',
+          '-e',
+          `import { bakePoseToSource } from ${JSON.stringify(bridgeUrl)};
+           import { DEFAULT_FLOW_CONFIG } from ${JSON.stringify(kcfgUrl)};
+           const res = await bakePoseToSource({ repoRoot: ${JSON.stringify(sandbox)}, cfg: DEFAULT_FLOW_CONFIG }, 'demo', { apply: true, bakeOnly: true, repoRoot: ${JSON.stringify(sandbox)}, skipTsc: true });
+           process.stdout.write(JSON.stringify({ exitCode: res.exitCode, line: res.lines?.[0] || '' }));`,
+        ],
+        { encoding: 'utf8', timeout: 10_000 }
+      );
+      let parsed = null;
+      try { parsed = JSON.parse(rBake.stdout || '{}'); } catch {}
+      const tsAfter = fs.readFileSync(path.join(sandbox, tsRel), 'utf8');
+      const ok53 = rBake.status === 0 && parsed?.exitCode === EXIT_SECURITY_BLOCKED && tsAfter === origTs;
+      check(
+        'ATK53',
+        'SEC-08',
+        ok53,
+        `bakePoseToSource blocked 8.5mm over-shift (exit=${parsed?.exitCode}, ts_untouched=${tsAfter === origTs ? 1 : 0})`
       );
     }
   } finally {

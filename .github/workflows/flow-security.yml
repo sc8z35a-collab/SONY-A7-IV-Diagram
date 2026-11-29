@@ -21,7 +21,7 @@ concurrency:
 jobs:
   flow-security-gate:
     # NOTE: Keep job display name pinned to GitHub Repository Ruleset #28292849 required_status_checks context;
-    # the live step below executes the full SEC-12 50/50 Oracle (+ 13-Layer Audit, SSOT Docs, Build, OIDC).
+    # the live step below executes the full SEC-12 53/53 Oracle (+ 13-Layer Audit, SSOT Docs, Build, OIDC).
     name: FLOW Security Gate (46-Attack Oracle, 13-Layer Audit, SSOT Docs, Build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -43,7 +43,7 @@ jobs:
       - name: Enable unprivileged Linux userns for kernel solver sandbox (Ubuntu 24.04 runner)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
-      - name: FLOW OS Complete Self-Proof (SEC-12 50/50 + Permit + Sandbox + OIDC + Swarm + Macro + Help/Diagnose/Forge/Cache + 2-Book)
+      - name: FLOW OS Complete Self-Proof (SEC-12 53/53 + Permit + Sandbox + OIDC + Swarm + Macro + Help/Diagnose/Forge/Cache + 2-Book)
         run: FLOW_NO_CACHE=1 npm run flow -- selftest --raw
 
       - name: 13-Layer Security Fortress Full Audit

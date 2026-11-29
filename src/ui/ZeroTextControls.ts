@@ -40,6 +40,7 @@ export interface ZeroTextUIHandlers {
   onOpenMiraiStudio?: (tab: 'reports' | 'matrix' | 'glossary') => void;
   onOriginalSubViewChange?: (subView: number) => void;
   onOpenOriginalStudio?: (tab: 'principles' | 'bom' | 'power_rl') => void;
+  onExportCad?: (format: 'stl' | 'glb') => void;
   onResetVisibility: () => void;
   onFullscreenToggle: () => void;
   onCameraPreset: (preset: CameraPreset) => void;
@@ -102,6 +103,7 @@ interface AssemblyPaletteItem {
 
 interface AssemblyPaletteGroup {
   readonly heading: string;
+  readonly collapsible?: boolean;
   readonly items: readonly AssemblyPaletteItem[];
 }
 
@@ -167,6 +169,12 @@ const ASSEMBLY_GROUPS: readonly AssemblyPaletteGroup[] = [
       { mode: 'mishoe', label: 'MIシュー', sub: '21ピン電子インターフェース', icon: ICONS.mishoe },
       { mode: 'mic', label: 'ECMマイク', sub: 'デジタル音響収録', icon: ICONS.mic },
       { mode: 'drybox', label: '防湿庫', sub: '光学機材保存環境', icon: ICONS.drybox },
+    ],
+  },
+  {
+    heading: 'Projects / Standalone 3D',
+    collapsible: true,
+    items: [
       // @FLOW_FORGE:STANDALONE_GROUP_ITEMS
     ],
   },
@@ -296,15 +304,55 @@ export class ZeroTextControls {
     this.paletteEl.className = 'assembly-palette-popover';
     this.paletteEl.setAttribute('aria-hidden', 'true');
 
+    // Searchable filter bar so forged Standalone 3D projects & all 23+ assemblies never overflow the dock (D9)
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'assembly-palette-search-wrap';
+    searchWrap.style.cssText = 'padding: 6px 8px 8px; border-bottom: 1px solid rgba(148,163,184,0.18); margin-bottom: 6px;';
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.className = 'assembly-palette-search';
+    searchInput.placeholder = '3Dモデル / プロジェクト検索...';
+    searchInput.setAttribute('aria-label', '3Dアセンブリ・プロジェクト検索');
+    searchInput.style.cssText = 'width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.06); color: inherit; font-size: 12px; outline: none;';
+    searchWrap.appendChild(searchInput);
+    this.paletteEl.appendChild(searchWrap);
+
+    const sectionRefs: Array<{
+      sec: HTMLElement;
+      grid: HTMLElement;
+      collapsible: boolean;
+      items: Array<{ btn: HTMLButtonElement; hay: string }>;
+    }> = [];
+
     for (const group of ASSEMBLY_GROUPS) {
+      if (group.collapsible && group.items.length === 0) continue;
       const sec = document.createElement('div');
       sec.className = 'assembly-palette-section';
       const head = document.createElement('div');
       head.className = 'assembly-palette-heading';
-      head.textContent = group.heading;
       const grid = document.createElement('div');
       grid.className = 'assembly-palette-grid';
 
+      if (group.collapsible) {
+        let collapsed = group.items.length > 6;
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.style.cssText = 'all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; width: 100%;';
+        const renderHead = () => {
+          toggleBtn.textContent = `${collapsed ? '▸' : '▾'} ${group.heading} (${group.items.length})`;
+          grid.style.display = collapsed ? 'none' : '';
+        };
+        toggleBtn.addEventListener('click', () => {
+          collapsed = !collapsed;
+          renderHead();
+        });
+        renderHead();
+        head.appendChild(toggleBtn);
+      } else {
+        head.textContent = group.heading;
+      }
+
+      const itemEntries: Array<{ btn: HTMLButtonElement; hay: string }> = [];
       for (const item of group.items) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -327,12 +375,28 @@ export class ZeroTextControls {
           handlers.onModeChange(item.mode);
         });
         this.paletteBtns.set(item.mode, btn);
+        itemEntries.push({ btn, hay: `${item.mode} ${item.label} ${item.sub} ${group.heading}`.toLowerCase() });
         grid.appendChild(btn);
       }
 
       sec.append(head, grid);
       this.paletteEl.appendChild(sec);
+      sectionRefs.push({ sec, grid, collapsible: Boolean(group.collapsible), items: itemEntries });
     }
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      for (const sr of sectionRefs) {
+        let visibleCount = 0;
+        for (const it of sr.items) {
+          const match = !q || it.hay.includes(q);
+          it.btn.style.display = match ? '' : 'none';
+          if (match) visibleCount++;
+        }
+        sr.sec.style.display = visibleCount > 0 ? '' : 'none';
+        if (q && visibleCount > 0) sr.grid.style.display = '';
+      }
+    });
 
     selectorWrap.append(this.assemblyTriggerBtn);
 
@@ -696,7 +760,29 @@ export class ZeroTextControls {
     this.resetVisBtn.disabled = true;
     this.resetVisBtn.addEventListener('click', () => handlers.onResetVisibility());
 
-    bottomDock.append(explodeCluster, secCluster, this.resetVisBtn);
+    // 4. Compact lazy STL / GLB CAD download pill (D17 — zero bytes loaded until clicked)
+    const exportCluster = document.createElement('div');
+    exportCluster.className = 'dock-cluster dock-export';
+    const exportSeg = document.createElement('div');
+    exportSeg.className = 'studio-seg-pill dock-seg';
+    exportSeg.setAttribute('role', 'group');
+    exportSeg.setAttribute('aria-label', '3D CADデータ出力');
+    const makeExpBtn = (fmt: 'stl' | 'glb', label: string, tip: string) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'studio-seg-item';
+      b.textContent = label;
+      b.title = tip;
+      b.addEventListener('click', () => handlers.onExportCad?.(fmt));
+      return b;
+    };
+    exportSeg.append(
+      makeExpBtn('stl', 'STL', '表示中の3DモデルをバイナリSTL形式でダウンロード（3Dプリント・CAM用）'),
+      makeExpBtn('glb', 'GLB', '表示中の3DモデルをglTF 2.0バイナリGLB形式でダウンロード')
+    );
+    exportCluster.appendChild(exportSeg);
+
+    bottomDock.append(explodeCluster, secCluster, exportCluster, this.resetVisBtn);
 
     // Close assembly palette on outside click or Escape (bound for clean dispose())
     this.boundDocClick = (e: MouseEvent) => {
