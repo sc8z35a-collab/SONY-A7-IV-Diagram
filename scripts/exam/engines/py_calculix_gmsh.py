@@ -366,6 +366,7 @@ def run_fea_suite(meta_path, run_dir):
     coffin_cycles = 0.5 * ((gamma_shear / (2.0 * 0.325)) ** (-1.0 / 0.442))
 
     return {
+        "chassisPartId": ch["id"],
         "chassisYieldMpa": sy,
         "deadLoadN": round(dead_load_n, 4),
         "applied15N": round(applied_15, 4),

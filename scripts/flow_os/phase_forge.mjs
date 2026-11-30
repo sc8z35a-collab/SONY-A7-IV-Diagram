@@ -1385,13 +1385,29 @@ export async function createPhaseScaffold(ctx, agent, opts = {}) {
     // Post-forge verification, health ledger refresh & SSOT auto-sync (unless skipVerify / isolated selftest)
     let verifySummary = 'skipped';
     if (!opts.skipVerify && !opts.repoRootOverride && phase !== 'existing') {
-      const cat = spawnSync('node', ['scripts/generate_catalogs.mjs', '--sync-registry'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
-      if (cat.status !== 0) throw new Error(`catalog --sync-registry failed: ${(cat.stderr || cat.stdout).slice(0, 300)}`);
-      const tsc = spawnSync('npx', ['tsc', '--noEmit'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
-      if (tsc.status !== 0) throw new Error(`tsc --noEmit failed: ${(tsc.stderr || tsc.stdout).slice(0, 300)}`);
+      const catalogDir = path.join(repoRoot, 'catalog');
+      const generated = [
+        ...fs.readdirSync(catalogDir, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath || entry.path, entry.name)),
+        ...[
+          `catalog/names/${verifyUnit}.txt`, `catalog/spatial/${verifyUnit}.tsv`,
+          'catalog/UNIT_HEALTH.tsv', 'src/units/registry.ts', 'src/assemblies/diagram_types.gen.ts',
+          'src/playground/playground_index.json', 'src/playground/playground_templates.json', 'AGENTS.md', 'README.md',
+        ].map((rel) => path.join(repoRoot, rel)),
+      ];
+      for (const abs of new Set(generated)) {
+        if (tracker.originals.has(abs) || tracker.created.includes(abs)) continue;
+        if (fs.existsSync(abs)) tracker.originals.set(abs, fs.readFileSync(abs));
+        else tracker.created.push(abs);
+      }
+      const cat = spawnSync('node', ['scripts/generate_catalogs.mjs', '--sync-registry', `--unit=${verifyUnit}`, '--ai'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
+      if (cat.status !== 0) throw new Error(`catalog failed: ${(cat.stderr || cat.stdout || cat.error?.message || '').slice(0, 300)}`);
       const val = spawnSync('node', ['scripts/validate_parts.mjs', `--unit=${verifyUnit}`, '--ai'], { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 });
-      if (val.status !== 0) throw new Error(`validate_parts failed: ${(val.stderr || val.stdout).slice(0, 300)}`);
-      await refreshUnitHealthCatalog(ctx, { unit: verifyUnit, subView: verifySubView });
+      if (val.status !== 0) throw new Error(`validate_parts failed: ${(val.stderr || val.stdout || val.error?.message || '').slice(0, 300)}`);
+      const health = await refreshUnitHealthCatalog(ctx, {
+        unit: verifyUnit, subView: verifyUnit === 'original' ? verifySubView : null,
+      });
+      if (!health.ok) throw new Error(`health refresh failed: ${health.error}`);
       await syncTwoBooks(ctx);
       verifySummary = 'catalog+tsc+validate+health+doc_sync=PASS';
     }

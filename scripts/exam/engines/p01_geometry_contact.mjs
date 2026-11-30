@@ -657,12 +657,19 @@ export async function runEX05(ctx) {
   });
   const badSelfInt = (cgal.parts || []).find((cp) => cp.selfInt > 0);
   const badNonMan = (cgal.parts || []).find((cp) => cp.nonManifold > 0);
+  const triangleDefects = (field) => {
+    const counts = (cgal.parts || [])
+      .filter((part) => part[field] > 0 && ir.parts[part.partIdx]?.id)
+      .map((part) => ({ partId: ir.parts[part.partIdx].id, triangles: part[field] }))
+      .sort((a, b) => b.triangles - a.triangles);
+    return { parts: counts.map((part) => part.partId), detail: { triangleDefects: counts } };
+  };
 
   const spVolSum = ir.parts.reduce((s, p) => s + p.volumeMm3, 0);
 
   const tests = [
     makeTestResult('T061', cgal.totalNonFinite === 0 ? 'PASS' : 'FAIL', { metric: 'nan_verts', actual: cgal.totalNonFinite, op: '==', limit: 0, sv: 'CGAL_5.6' }),
-    makeTestResult('T062', cgal.totalDegenerate === 0 ? 'PASS' : 'FAIL', { metric: 'degen_tris', actual: cgal.totalDegenerate, op: '==', limit: 0, sv: 'CGAL_5.6' }),
+    makeTestResult('T062', cgal.totalDegenerate === 0 ? 'PASS' : 'FAIL', { metric: 'degen_tris', actual: cgal.totalDegenerate, op: '==', limit: 0, sv: 'CGAL_5.6', ...triangleDefects('degen') }),
     makeTestResult('T063', cgal.totalSelfIntersections === 0 ? 'PASS' : 'FAIL', {
       metric: 'self_intersections', actual: cgal.totalSelfIntersections, op: '==', limit: 0,
       parts: badSelfInt ? [ir.parts[badSelfInt.partIdx]?.id] : [],
@@ -682,7 +689,7 @@ export async function runEX05(ctx) {
       parts: openStruct[0] ? [ir.parts[openStruct[0].partIdx]?.id] : [],
       src: openStruct[0] ? ir.parts[openStruct[0].partIdx]?.srcLoc : '-', sv: 'CGAL_5.6',
     }),
-    makeTestResult('T068', cgal.totalExtremeAspect === 0 ? 'PASS' : 'FAIL', { metric: 'ext_aspect_tris', actual: cgal.totalExtremeAspect, op: '==', limit: 0, sv: 'CGAL_5.6' }),
+    makeTestResult('T068', cgal.totalExtremeAspect === 0 ? 'PASS' : 'FAIL', { metric: 'ext_aspect_tris', actual: cgal.totalExtremeAspect, op: '==', limit: 0, sv: 'CGAL_5.6', ...triangleDefects('extAspect') }),
     makeTestResult('T069', gmshRes.ok && gmshRes.minJacobian > 0 ? 'PASS' : 'FAIL', { metric: 'gmsh_min_jac', actual: Number((gmshRes.minJacobian || 0).toFixed(4)), op: '>', limit: 0, sv: 'GMSH_4.12' }),
     makeTestResult('T070', cgal.totalNonFinite === 0 ? 'PASS' : 'FAIL', { metric: 'finite_normals', actual: 1, op: '==', limit: 1, sv: 'CGAL_5.6' }),
     makeTestResult('T071', cgal.totalNonManifold === 0 ? 'PASS' : 'FAIL', { metric: 'dup_faces', actual: cgal.totalNonManifold, op: '==', limit: 0, sv: 'CGAL_5.6' }),

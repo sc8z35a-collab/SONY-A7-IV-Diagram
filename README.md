@@ -88,11 +88,11 @@
 ### Live 21-Unit Spatial Health Summary (Auto-Synced SSOT)
 
 <!-- @FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
-- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=1/22 | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=1/22 (original_sv2) | 0-Clash/Explode=3/22 (welcome, original, original_sv2) | Pose=0 rows (0u).
+- Live Health Baseline (catalog/UNIT_HEALTH.tsv + verification/certificates/ + src/units/*.pose.tsv): Certified=0/22 | Full-Clean (0 clash & 0 EX02 >0.08mm gap)=1/22 (original_sv2) | 0-Clash/Explode=3/22 (welcome, original, original_sv2) | Pose=0 rows (0u).
 - Spatial Totals (sp ultra + explode-8 + EX02 0.08mm BFS): clash=13816, ex02_gap08=381, sp_float4=0, smt=81, explode=5224 | Top clash: lcd:3102, shutter:2194, cfexpress:1563, integrated:1029, battery:813 | Instant read (<200ms): `node scripts/flow_os/flow.mjs status --raw`.
 <!-- /@FLOW_AUTO:UNIT_HEALTH_SUMMARY -->
 
-> Cold-Start Notes: Fresh VM reports `sv=0/48` until `flow exec exam setup` (~3–5m cold, `<5s` warm). Rank next highest-ROI target via `node scripts/flow_os/flow.mjs help priority --top=5`.
+> Fresh VMs need `npm ci` and `flow exec exam setup`. Setup installs missing packages on Ubuntu 24.04 and reuses local harnesses when the sources, headers and toolchain match. Snapshot a provisioned VM for fast repeat starts. On the same Ubuntu/toolchain, a trusted `setup --export-prebuild=<tar.gz>` archive can restore the six harnesses with `setup --import-prebuild=<tar.gz>`. The host still needs the system solver packages. Read readiness with `flow exec exam setup --verify-only`.
 
 ---
 
@@ -123,7 +123,7 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
 | npm run mirai:content | `node scripts/build_mirai_content.mjs` | Compile `reports/fh_mirai_2028/*.md` into `miraiContent.gen.ts` |
 | npm run validate | `node scripts/validate_parts.mjs` | Universal V2/V3 CI guardrail (syntax, JSON==3D, 0 raw mats, 0 GC, 4-tier budgets, catalog freshness) |
 | npm run verify:wlk220 | `node scripts/verify_wlk220_industrial.mjs` | Verify Welcome / WLK-220 optical showcase invariants |
-| npm run build | `tsc --noEmit && vite build && rm -rf docs && cp -r dist docs && touch docs/.nojekyll` | Production Vite build (`dist/` -> `docs/` GitHub Pages bundle) |
+| npm run build | `tsc --noEmit && vite build --logLevel warn && node scripts/lib/publish_web.mjs` | Production Vite build (`dist/` -> `docs/` GitHub Pages bundle) |
 | npm run preview | `vite preview --host 0.0.0.0 --port 5173` | Preview built `dist/` bundle locally |
 | npm run cap:sync | `npm run build && npx cap sync android` | Sync web bundle into Capacitor Android project (`android/`) |
 | npm run android:apk | `npm run cap:sync && cd android && ./gradlew assembleDebug` | Build Capacitor Android APK |
@@ -131,7 +131,7 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
 > Auxiliary package.json scripts (9): bg, sp, dx, pp, capture, sokutei, exam, tlx, sim20 (details: `node scripts/flow_os/flow.mjs slice package.json 1-45`).
 <!-- /@FLOW_AUTO:NPM_SCRIPTS_TABLE -->
 
-> 1-Command Sync: `npm run catalog -- --sync-registry` updates catalogs, `registry.ts` `declaredPartCount`, and missing `DiagramType` literals in `diagram_types.gen.ts` (`--sync-diagram-types` for types only). Always run `npm run build` before `pp1.1` / `EX22` / `EX24` / `integrator` `finish`.
+> During edits, use `npm run catalog -- --unit=original --ai` and `npm run validate -- --unit=original --ai` to scope geometry builds. Catalog also generates the Code Atlas. Scope includes dependent camera composites for feeder units. Validation still checks the global JSON, catalog and TypeScript contracts. Final gates run whole-project checks.
 
 ---
 
@@ -214,8 +214,18 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
   - P02–03 (`EX06–10,25–26`): CalculiX SF `>=1.5`, modal WARN `f1>=80Hz`/`f2>=120Hz` + `hasCompliant` (`>=1 ELASTOMER`), PCB bow `<=0.05mm`, drop `<100G`, Miner `<0.25`, Coffin-Manson `>=3000` cyc.
   - P04–05 (`EX11–15,27–29`): 16-step CCD=0, fastener/seal `>=2` contacts (`<=0.08mm`), wall (`cnc>=0.50`, `cast>=0.80`, `glass>=0.30`, `sheet/pcb/elastomer>=0.04mm`), TIM `<=0.08mm` (target `<=0.04mm`), `tMaxC` (`60°C` batt, `85°C` PMMA, `125°C` IC/Mg), `Q_in==Q_out <=5%`.
   - P06–09 (`EX16–21,30–35`): SPICE PDN/KiCad ERC=0/DRC=0, EX20 cone occl=0%, EX21 `|fHelm-f1|/fHelm >=0.12` (`T423` WARN), EX34 `ΔE°>0.50V=0`, `Mg-Cu=0`, `>0.25V <=20` (`T460` WARN), `MTBF>=50kh`.
-  - P10–12 (`EX22–24,36–48`): pp1.1 5-view islands=1 `cov>=2%`, `JSON==3D`, `docs/index.html` (`T510`), `ultra<1.3M` tris (`<=64MB`), EX47 Hertz `SF=1.6*minYield/p0>=1.5`, `p0<=1200MPa`, EX48 `igraph` 1-comp (`<=0.12mm`) & `screw_pierce=0`.
-- **VM Runtime (2 vCPU / 8 GB)**: `status --raw` ~150–210ms (`<=520` tok) | `help` <150ms (`<=280` tok) | `forge inspect` <100ms (`<=450` tok) | `exam setup` ~3–5m cold / `<5s` warm | `exam --unit=<U>` ~15–45s.
+  - P10–12 (`EX22–24,36–48`): pp1.1 5-view islands=1 `cov>=2%`, `JSON==3D`, EXAM candidate `index.html` (`T510`), `ultra<1.3M` tris (`<=64MB`), EX47 Hertz `SF=1.6*minYield/p0>=1.5`, `p0<=1200MPa`, EX48 `igraph` 1-comp (`<=0.12mm`) & `screw_pierce=0`.
+
+### Local iteration and publication
+
+1. For the second Original exhibit, run `flow exec exam --unit=original --subview=2 --check`. EXAM builds a temporary web bundle from current sources for its browser tests. The check writes run artifacts only.
+2. For actionable failures, run `flow diagnose --latest --unit=original --subview=2 --engine=EX05,EX21,EX47 --compact`. Use the printed run ID and paging command to stay on the same report. `--verbose --raw` exposes source snippets and the longer report.
+3. Run `flow ship --unit=original --subview=2 --policy=integrator` for the uncached release run. EXAM must pass before publication to `docs/`. The build is reused when the certificate registry is identical and rebuilt when the certificate payload changes. A matching certificate keeps its original issuance time.
+4. Commit the result with `git commit -q`, then run `flow finish --policy=integrator --unit=original --subview=2 --require-exam`. A manual-only edit to the two FLOW books keeps the EXAM receipt usable and still goes through the strict documentation, security and final tree gates.
+
+Use `flow status --refresh-health --unit=original --subview=2` to remeasure just one exhibit. With no unit, changed source rows are refreshed. Shared CAD changes need an explicit scope or `--all`. A cold whole-project refresh can take several minutes.
+
+`npm run build` shows build warnings and the publication result. Use `npx vite build --logLevel info` for the complete chunk list and `git pull -q` for a quieter sync.
 
 ---
 
@@ -238,6 +248,8 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
 <!-- /@FLOW_AUTO:EXAM_IR_AND_MATERIAL_DB -->
 
 - **On-Demand EXAM IR & Physics Rule Lookups (<50ms, zero source-reading)**:
+  - `flow help rules config --unit=original --subview=2` prints the effective profile, voltage, temperatures and input file. In `src/data/<unit>.json`, set `"examConfig":{"domainProfile":"mechatronics","busVoltageV":18.5}` for unit defaults. Set `"examConfigBySubView":{"2":{"busVoltageV":18.5,"maxTjC":125}}` for fields that override the unit defaults on exhibit 2.
+  - `flow help rules geometry` explains the outward default bevel in `makeRoundedPlateY` and its explicit `bevelMm=0` option. `flow help mat mats.mountSpringSteel` resolves the legacy render material to EXAM's CuBe C17200 preset (−0.35 V).
   - `node scripts/flow_os/flow.mjs help rules flags` — 10 `PART_FLAGS` classification regexes (`GROUNDED..SMT` in `ir_compiler.mjs`)
   - `node scripts/flow_os/flow.mjs help rules power` — `inferPartPowerW` wattages, nominal `busVoltageV` (`welcome=12V`, `original=18.5V`, `drybox=24V`, others `7.2V`, `mechanical_passive=0V/0W`), material lookup fallback
   - `node scripts/flow_os/flow.mjs help rules galvanic` — `EX34` galvanic `ΔE°` rules (`>0.50V` FAIL, `Mg-Cu` FAIL, `>0.25V <=20` WARN) & top Tier-B traps (`EX06`/`EX21`/`EX47`/`EX48`)
@@ -256,7 +268,7 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
    - CalculiX Modal (`EX06–10`): models largest XZ-footprint `CHASSIS` part; stiffen/upgrade matKey if `f1<80Hz`/`f2<120Hz`; keep `>=1 ELASTOMER` (`hasCompliant=true`).
    - DFM (`EX13`) & Fasteners (`EX12`): every fastener/seal needs `>=2` contacts (`<=0.08mm`); avoid `cnc_metal`/`cast_metal` on `<0.50mm` walls.
    - CFD (`EX15/29`) & Acoustics (`EX21`): avoid accidental `HEAT_SOURCE` keywords in passive IDs; seat TIM `<=0.04mm`; separate `|fHelm - f1|/fHelm >=0.12`.
-   - `EX47` Hertz `minYieldMpa`: `min(sy>20MPa)` across ALL `CHASSIS|FASTENER` parts — never assign `ptfe_washer`/`sac305_solder`/`ndfeb_n52`/`pa66_gf30` to `CHASSIS`/`FASTENER`.
+   - `EX47` Hertz reports p0 in MPa, the safety factor, the yield term, mass, and Young’s modulus. The yield term uses the lower of 220 MPa and eligible chassis/fastener yields above 20 MPa, multiplied by 1.6. Use the reported inputs to trace the failure.
    - `EX48` Screw Pierce & `igraph`: fails if ANY `FASTENER` AABB overlaps ANY `PCB` AABB `>0.1mm` in XZ while Y overlaps `[pcb.minY-0.05, pcb.maxY+0.05]`; keep `igraph` 1-comp `<=0.12mm`.
 
 ### @PERF_AND_HISTORY

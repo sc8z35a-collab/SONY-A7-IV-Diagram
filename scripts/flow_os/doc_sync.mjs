@@ -263,6 +263,8 @@ export async function collectLiveDocMetrics(repoRoot) {
   let unitHealth = null;
   const healthAbs = path.join(repoRoot, 'catalog/UNIT_HEALTH.tsv');
   if (fs.existsSync(healthAbs)) {
+    const certRegistryPath = path.join(repoRoot, 'src/units/v1_1_certificates.gen.ts');
+    const certRegistry = fs.existsSync(certRegistryPath) ? fs.readFileSync(certRegistryPath, 'utf8') : '';
     const lines = fs.readFileSync(healthAbs, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
     const cols = (lines[0] || '').split('\t');
     const examRows = [];
@@ -275,7 +277,7 @@ export async function collectLiveDocMetrics(repoRoot) {
       if (fs.existsSync(certAbs)) {
         try {
           const cj = JSON.parse(fs.readFileSync(certAbs, 'utf8'));
-          if (cj.status === 'CERTIFIED') liveCert = 'CERTIFIED';
+          if (cj.status === 'CERTIFIED' && certRegistry.includes(JSON.stringify(cj.certId))) liveCert = 'CERTIFIED';
           else if (String(cj.status || '').startsWith('REVOKED')) liveCert = 'REVOKED';
         } catch {
           liveCert = 'REVOKED';

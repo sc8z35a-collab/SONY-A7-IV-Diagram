@@ -138,7 +138,7 @@ export async function runEX07(ctx) {
     solvers: ['CCX_2.21'],
     metrics: { f1_hz: f1.toFixed(1), f2_hz: (freqs[1] || 0).toFixed(1), f3_hz: (freqs[2] || 0).toFixed(1), q: qFactor },
     tests,
-    cross: { f1Hz: f1 },
+    cross: { f1Hz: f1, modalPartId: fea.chassisPartId },
   };
 }
 

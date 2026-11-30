@@ -4,18 +4,18 @@
 
 export const FLOW_CLI_TABLE = Object.freeze([
   { cmd: 'help', flags: '[next|error <C>|mat <k|all>|rules <k>|permit <csv|--from-diff>|intent "<q>"|priority|cli]', budgetKey: 'help', notes: '<150ms advisor: state next-step, EX/X/EXIT, material DB, EXAM rules, permit pre-calc, priority.' },
-  { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]', budgetKey: 'diagnose', notes: 'Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`--compact` 1-line triage).' },
+  { cmd: 'diagnose', flags: '[<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact|--verbose]', budgetKey: 'diagnose', notes: 'EXAM findings with measured values, units, part IDs, source locations and runnable paging.' },
   { cmd: 'forge', flags: '<inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --profile=P --bus-v=V --dry-run]', budgetKey: 'forge', notes: 'Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`.' },
   { cmd: 'export', flags: '--unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>', budgetKey: 'export', notes: '`SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump).' },
-  { cmd: 'status', flags: '[--unit=U] [--subview=N] [--refresh-health] [--raw]', budgetKey: 'status', notes: '<250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`.' },
+  { cmd: 'status', flags: '[--unit=U] [--subview=N] [--refresh-health [--all]] [--raw]', budgetKey: 'status', notes: 'Environment and health summary. Refresh changed rows by default. `--all` refreshes every unit.' },
   { cmd: 'wake', flags: '[slug] [--unit=U] [--role=worker|integrator] [--elevate-integrator --reason=R] [--brief]', budgetKey: 'wake', notes: 'Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`).' },
   { cmd: 'permit', flags: 'issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] | status|verify|revoke', budgetKey: 'permit', notes: '`SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`).' },
   { cmd: 'auto', flags: '<bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]', budgetKey: 'auto', notes: '6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached).' },
   { cmd: 'inspect', flags: '<unit|partId|file#Sym|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]', budgetKey: 'inspect', notes: 'Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule).' },
   { cmd: 'heal', flags: '[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] | selftest', budgetKey: 'heal', notes: '0-tok SciPy LP + EX-DELTA Tier-A repair -> `<U>.pose.tsv`; `--bake --apply` for Stage-2.' },
-  { cmd: 'verify', flags: '[--suite=build|selftest|all|<csv>] [--parallel] [--cached|--no-cache]', budgetKey: 'verify', notes: '`build`=(catalog,atlas,tsc,validate); `selftest`=(bg,dx,sp,flow); `all`=8. Cache OFF on finish/ship.' },
+  { cmd: 'verify', flags: '[--suite=build|selftest|all|<check[,check]>] [--parallel] [--cached|--no-cache]', budgetKey: 'verify', notes: '`build` runs catalog (includes atlas), then validate (includes tsc). `selftest` runs bg, dx, sp and flow.' },
   { cmd: 'cache', flags: 'status | clear', budgetKey: 'cache', notes: 'Inspect/clear `.git/flow_os/` content-hash test cache.' },
-  { cmd: 'ship', flags: '--unit=<U> [--subview=N] [--policy=worker|integrator] [--full-exam] [--visual]', budgetKey: 'ship', notes: '**UNCACHED**: catalog->atlas->tsc->validate->build->EXAM(48e/1080t)->health+doc sync->`TLX11-RECEIPT`.' },
+  { cmd: 'ship', flags: '--unit=<U> [--subview=N] [--policy=worker|integrator] [--visual]', budgetKey: 'ship', notes: 'Uncached full EXAM. Integrator publishes the verified web build with the issued certificate and updates health/books.' },
   { cmd: 'park', flags: '[--checkpoint] [--next="<text>"] [--artifacts=DIR]', budgetKey: 'park', notes: 'Stops `pp`, `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges spills.' },
   { cmd: 'finish', flags: '[--policy=worker|integrator] [--unit=U] [--subview=N] [--require-exam] [--pr] [--merge]', budgetKey: 'finish', notes: '**UNCACHED**: permit->13L sec->`doc audit --strict`->`bg gate`/`land --pr`->**`FLOW-RECEIPT`**.' },
   { cmd: 'cert', flags: 'status | verify [--unit=U] [--subview=N] | selftest | regen', budgetKey: 'cert', notes: 'Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen.' },
@@ -32,13 +32,13 @@ export const FLOW_CLI_TABLE = Object.freeze([
 export const TOOL_SPECS = Object.freeze({
   help: [
     'TOOL|help (FLOW OS 1.1 State-Aware AI Decision & Operations Advisory Center — <150ms, <=280 tok)',
-    'USAGE|flow help [next|error <EXIT/SEC/EX/X>|mat <key|preset|all>|rules <flags|power|galvanic|thresholds|all>|permit <csv|--from-diff>|intent "<goal>"|priority [--top=5]|cli|selftest]',
+    'USAGE|flow help [next|error <EXIT/SEC/EX/X>|mat <key|preset|all>|rules <flags|power|config|geometry|galvanic|thresholds>|permit <csv|--from-diff>|intent "<goal>"|priority [--top=5]|cli|selftest]',
     'NOTES|Live state machine inspecting git/permit/quarantine/48sv/doc-drift/latest EXAM run; material DB (`help mat`) & EXAM IR rules (`help rules`); zero-quarantine permit pre-calculator.',
   ].join('\n'),
 
   diagnose: [
     'TOOL|diagnose (EXAM Auto-Root-Cause & Exact Code-Direct Prescription Engine — TLX1_RX)',
-    'USAGE|flow diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--part=substr] [--top=10] [--offset=N] [--compact] | selftest',
+    'USAGE|flow diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--part=substr] [--top=10] [--offset=N] [--compact|--verbose] | selftest',
     'NOTES|Auto-compiled on every non-PASS EXAM run (/tmp/tlx_runs/<runId>/prescription.json): 5-tier AST/template/pose/JSON/Stage-2 source trace + cascade collapse + exact fix directive.',
   ].join('\n'),
 
@@ -57,8 +57,8 @@ export const TOOL_SPECS = Object.freeze({
 
   status: [
     'TOOL|status (1-Shot <250ms / <=520tok Cold-Start Environment, Security, VM, DAG, SubViews & 21-Unit Health Snapshot)',
-    'USAGE|flow status [--unit=U] [--subview=N] [--refresh-health] [--raw]',
-    'NOTES|Reads pre-computed catalog/UNIT_HEALTH.tsv (<5ms) + live cert/pose/src_sha/SUBVIEWS overlay. Pass --refresh-health [--unit=U] [--subview=N] to recompute spatial baseline; follow with `flow doc sync`.',
+    'USAGE|flow status [--unit=U [--subview=N]] [--refresh-health] [--raw] | flow status --refresh-health --all',
+    'NOTES|Refresh changed source rows or one explicit target. Use --all after shared CAD changes. --raw includes per-unit rows.',
   ].join('\n'),
 
   permit: [
@@ -88,10 +88,10 @@ export const TOOL_SPECS = Object.freeze({
 
   exam: [
     'TOOL|exam (THE LAST EXAM V1.1 — 12 Pillars / 48 Engines / 1,080 Fixed Tests / 48 Real Solvers / 28 Cross-Locks)',
-    'USAGE|flow exec exam setup | setup --verify-only | selftest | cert-status | cert-verify --unit=U [--subview=N] | --unit=U [--subview=N] | --all-units | --project=<exam.project.json> | --playground=<f.tlx11.json> | query <id> --status=FAIL | list',
+    'USAGE|flow exec exam setup | setup --verify-only | selftest | cert-status | cert-verify --unit=U [--subview=N] | --unit=U [--subview=N] [--check] | --all-units | --project=<exam.project.json> | --playground=<f.tlx11.json> | query <id> --status=FAIL | list',
     'SUBVIEW|For multi-exhibit `original`, `--subview=1` (or omitted) keys `original.v1_1.cert.json`; `--subview=2+` isolates parts/RAY_PRESETS/EX22 and keys `original_sv<N>.v1_1.cert.json`.',
     'MODES|CAD_PROXY (3D showcase units) vs REAL_ARTIFACT (--project=<exam.project.json> real STEP/KiCad/SPICE/RTL; missing artifacts reported honestly).',
-    'OUTPUT|Default compact FAIL/WARN/DIFF + auto TLX1_RX code prescription (~70t PASS); lossless DB at /tmp/tlx_runs/<id>/{results.ndjson,prescription.json}.',
+    'OUTPUT|--check runs a local EXAM with scoped runtime validation and no certificate/deployment writes. Failed runs report measured causes and the full report path. Use --verbose --raw for detailed output.',
   ].join('\n'),
 
   bg: [

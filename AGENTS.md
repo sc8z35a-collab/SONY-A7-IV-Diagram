@@ -6,7 +6,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 
 > **AI Agents ONLY** | **2-Book SSOT**: `AGENTS.md` (`<=20,000 B`, `<=16k` tok) + `README.md` (`<=39k` tok), combined `<=55k` tok (`EXTRA_MANUALS=0`).
 > **CLI Shorthand**: `flow <cmd>` = `node scripts/flow_os/flow.mjs <cmd>` (or `npm -s run flow -- <cmd>`).
-> **1-Shot Cold Start (<250ms)**: Read `AGENTS.md` + `README.md` + run `node scripts/flow_os/flow.mjs status --raw` (or `flow help next`). Zero file diving.
+> **Cold Start**: Run `npm ci` on a fresh checkout. Read `AGENTS.md` and use `flow status` or `flow help next`; `flow status --raw` adds the unit table.
 
 ### Deterministic Exit Codes (FLOW OS 1.1, `bg`, `sp`, EXAM V1.1)
 
@@ -53,8 +53,8 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 
 1. Run `flow status --raw` (`sv=0/48` -> `flow exec exam setup`) + `flow help priority --top=5` (Stage-1 [19u] -> Stage-2 [`camera_body`, `integrated`]; excludes `sensor_fab`, `mirai_2028`).
 2. **Stage-2 Propagation** *(Book 2 `@COMPOSITE_PROPAGATION_CONTRACT`)*: For the 8 Stage-2 feeders (`lens,mount,body,evf,shutter,sensor,mainboard,lcd`), use `flow heal --unit=<U> --bake --apply` or edit Layer M TS (`.pose.tsv` does NOT propagate).
-3. **Convergence Loop**: `flow heal --unit=<U> --apply [--bake]` -> `flow ship --unit=<U> [--subview=<N>] --policy=integrator --full-exam`. On FAIL/WARN, act on inline `TLX1_RX` (or `flow diagnose <runId>`): run `RX_STEP1`, then apply Tier-B `RX_CODE`/`RX_SNIP`/`RX_FIX` edits until `FAIL=0,WARN=0,ERR=0,SKIP=0` -> engraves `V1.1証明`.
-4. **Finalize**: `flow status --refresh-health` -> `flow doc sync` -> `flow cert status` -> `flow finish --policy=integrator --pr`.
+3. **Convergence Loop**: Run `flow exec exam --unit=<U> [--subview=N] --check` after edits. Follow the measured findings in the output or run `flow diagnose <runId>` for source locations and fixes.
+4. **Finalize**: Run `flow ship --unit=<U> [--subview=N] --policy=integrator`, commit the verified output with `git commit -q`, then run `flow finish --policy=integrator --unit=<U> [--subview=N] --require-exam --pr`.
 
 ### Scenario B — Add Exhibit / Volume / Stage / Mode (`FLOW FORGE`)
 
@@ -73,18 +73,18 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 | Cmd | Key Flags & Subcommands | Tok | Contract |
 |---|---|---:|---|
 | `help` | `[next\|error <C>\|mat <k\|all>\|rules <k>\|permit <csv\|--from-diff>\|intent "<q>"\|priority\|cli]` | 280 | <150ms advisor: state next-step, EX/X/EXIT, material DB, EXAM rules, permit pre-calc, priority. |
-| `diagnose` | `[<runId>\|--latest] [--unit=U] [--subview=N] [--tier=A\|B\|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]` | 900 | Zero-search EXAM `TLX1_RX` root-cause & code-direct fix cards (`--compact` 1-line triage). |
+| `diagnose` | `[<runId>\|--latest] [--unit=U] [--subview=N] [--tier=A\|B\|all] [--engine=EX..] [--top=10] [--offset=N] [--compact\|--verbose]` | 900 | EXAM findings with measured values, units, part IDs, source locations and runnable paging. |
 | `forge` | `<inspect\|create\|selftest> --phase=<original\|mirai_2028\|sensor_fab\|standalone\|existing> [--slug=S --profile=P --bus-v=V --dry-run]` | 450 | Phase introspection + 0-tok seated 3D CAD/UI/JSON/studio scaffold + atomic rollback + `@FLOW_SLOT`. |
 | `export` | `--unit=<U> [--subview=N] [--format=stl\|glb\|step] [--quality=ultra] --out=<path>` | 250 | `SEC-05` confined pure-Node STL/GLB/STEP CAD exporter (0-skip geometry dump). |
-| `status` | `[--unit=U] [--subview=N] [--refresh-health] [--raw]` | 520 | <250ms cold start: Git/Permit/OIDC/Sbx/Books + VM + 21u health + `SUBVIEWS`. |
+| `status` | `[--unit=U] [--subview=N] [--refresh-health [--all]] [--raw]` | 520 | Environment and health summary. Refresh changed rows by default. `--all` refreshes every unit. |
 | `wake` | `[slug] [--unit=U] [--role=worker\|integrator] [--elevate-integrator --reason=R] [--brief]` | 220 | Boots `bg`, branch, lease, Edit Permit, atlas, solver probe (`EXIT 3`/`5`). |
 | `permit` | `issue [--unit=U] [--ttl=1800] [--role=P] [--elevate-integrator --reason="<6+>"] \| status\|verify\|revoke` | 150 | `SEC-10` Edit Permit Gate (`main` blocked `EXIT 6`; breach -> `flow security recover`). |
 | `auto` | `<bootstrap\|research\|dev\|certify\|fabricate\|factory\|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]` | 850 | 6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached). |
 | `inspect` | `<unit\|partId\|file#Sym\|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]` | 400 | Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule). |
 | `heal` | `[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] \| selftest` | 400 | 0-tok SciPy LP + EX-DELTA Tier-A repair -> `<U>.pose.tsv`; `--bake --apply` for Stage-2. |
-| `verify` | `[--suite=build\|selftest\|all\|<csv>] [--parallel] [--cached\|--no-cache]` | 300 | `build`=(catalog,atlas,tsc,validate); `selftest`=(bg,dx,sp,flow); `all`=8. Cache OFF on finish/ship. |
+| `verify` | `[--suite=build\|selftest\|all\|<check[,check]>] [--parallel] [--cached\|--no-cache]` | 300 | `build` runs catalog (includes atlas), then validate (includes tsc). `selftest` runs bg, dx, sp and flow. |
 | `cache` | `status \| clear` | 150 | Inspect/clear `.git/flow_os/` content-hash test cache. |
-| `ship` | `--unit=<U> [--subview=N] [--policy=worker\|integrator] [--full-exam] [--visual]` | 350 | **UNCACHED**: catalog->atlas->tsc->validate->build->EXAM(48e/1080t)->health+doc sync->`TLX11-RECEIPT`. |
+| `ship` | `--unit=<U> [--subview=N] [--policy=worker\|integrator] [--visual]` | 350 | Uncached full EXAM. Integrator publishes the verified web build with the issued certificate and updates health/books. |
 | `park` | `[--checkpoint] [--next="<text>"] [--artifacts=DIR]` | 150 | Stops `pp`, `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges spills. |
 | `finish` | `[--policy=worker\|integrator] [--unit=U] [--subview=N] [--require-exam] [--pr] [--merge]` | 200 | **UNCACHED**: permit->13L sec->`doc audit --strict`->`bg gate`/`land --pr`->**`FLOW-RECEIPT`**. |
 | `cert` | `status \| verify [--unit=U] [--subview=N] \| selftest \| regen` | 300 | Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen. |
@@ -108,7 +108,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 | bootstrap | 16 | Y | 4 | 16-step VM bootstrap: 48 solvers, catalog/atlas, and uncached selftest proof |
 | research | 14 | N | 6 | 14-step parallel read-only dossier (git, help/diag, inspect, SP, thermal, cert, sec) |
 | dev | 18 | Y | 4 | 18-step diff-aware dev cycle: boot->snap->inspect->heal->build->visual->SEC-13->park |
-| certify | 24 | Y | 4 | 24-step full EXAM V1.1 cert campaign (48sv + heal + build + 48e/1080t + V1.1証明) |
+| certify | 17 | Y | 4 | Full EXAM via ship: heal, verify 48 engines/1,080 tests, publish the certificate and check finish gates |
 | fabricate | 22 | Y | 4 | 22-step unit fabrication: forge scaffold -> heal -> build -> pp -> EXAM -> snap |
 | factory | 30 | Y | 6 | 30-step multi-unit swarm factory: LPT sharding, parallel audits, build, SEC-13, snap |
 <!-- /@FLOW_AUTO:AUTO_PIPELINES -->
@@ -117,7 +117,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 
 | Tool | Core Subcommands | Guardrails |
 |---|---|---|
-| `exam` | `setup\|selftest\|list\|cert-status\|cert-verify\|query` / `--unit=U [--subview=N]\|--all-units\|--project=F` | 12pil/48eng/1080t/48solv/28lock; auto `TLX1_RX`; `--only`/`--skip-*` blocked. |
+| `exam` | `setup\|selftest\|list\|cert-status\|cert-verify\|query` / `--unit=U [--subview=N] [--check]\|--all-units\|--project=F` | 12pil/48eng/1080t/48solv/28lock; `--check` writes run artifacts only; `--only`/`--skip-*` blocked. |
 | `bg` | `boot\|start\|snap\|seal\|status\|recover --mode=three-way\|gate\|sync\|land\|selftest` | Off-VM vault; `--force`/`--allow-main`/`--ignore-orphans`/`--local-only` blocked. |
 | `pp` | `--warm --out=/tmp/flow_ws/pp --unit=U [--original-subview=N\|--ortho-pack]` / `--daemon=stop` | Headless Chrome serving `docs/` (`npm run build` first); stopped by `flow park`. |
 | `sp` | `inspect\|map\|pockets\|sim\|audit\|ray\|thermal-cog\|diff\|selftest` (`--unit=U --ai`) | 0.001mm coordinate-assist ONLY (not cert). |

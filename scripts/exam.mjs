@@ -38,13 +38,15 @@ import { runEX06, runEX07, runEX08, runEX09, runEX10, runEX25, runEX26 } from '.
 import { runEX11, runEX12, runEX13, runEX14, runEX27, runEX28 } from './exam/engines/p03_dfm_dfa_fasteners.mjs';
 import { runEX29, runEX15, runEX16, runEX17, runEX30, runEX31 } from './exam/engines/p04_cfd_spice_wiring_emc.mjs';
 import { runEX18, runEX19, runEX20, runEX21 } from './exam/engines/p05_optics_acoustics.mjs';
-import { runEX22, runEX23, runEX24, runEX32, runEX33, runEX34, runEX35, runEX36 } from './exam/engines/p06_formal_fsm_chem_visual.mjs';
+import { examWebDirectory, runEX22, runEX23, runEX24, runEX32, runEX33, runEX34, runEX35, runEX36 } from './exam/engines/p06_formal_fsm_chem_visual.mjs';
 import { runEX37, runEX38, runEX39, runEX40, runEX41, runEX42 } from './exam/engines/p07_power_boot_control.mjs';
 import { runEX43, runEX44, runEX45, runEX46, runEX47, runEX48 } from './exam/engines/p08_mfg_reliability_cert.mjs';
 import { wrapWithV11DeepChecks } from './exam/engines/v11_deep_checks.mjs';
 import { evaluateCrossSolverLocks } from './exam/engines/cross_solver_lock.mjs';
 import { runSelfTestOracle } from './exam/engines/selftest_oracle.mjs';
-import { CERT_DIR, regenerateCertificatesTs, revokeUnitCertificate, verifyV11CertificateAgainstScene } from './exam/v11_certificate.mjs';
+import { CERT_DIR, computeExamKernelSha256, regenerateCertificatesTs, revokeUnitCertificate, verifyV11CertificateAgainstScene } from './exam/v11_certificate.mjs';
+import { computeTreeFingerprint } from './flow_os/receipt_chain.mjs';
+import { publishWeb } from './lib/publish_web.mjs';
 
 const BASE_RUNNERS = {
   EX01: runEX01, EX02: runEX02, EX03: runEX03, EX04: runEX04, EX05: runEX05,
@@ -81,7 +83,8 @@ function parseArgs(argv) {
 function cmdHelp() {
   process.stdout.write(
     `TLX11_HELP|cmd=node scripts/exam.mjs|pillars=${PILLARS.length}|engines=${ENGINES.length}|tests=${TEST_REGISTRY.length}|locks=${CROSS_SOLVER_LOCKS.length}|solvers=48\n` +
-    `USAGE|node scripts/exam.mjs --unit=<id> [--subview=<N>] [--only=EX01,EX37] [--pillar=P11] [--resume=<runId>] [--max-fails=120] [--progress]\n` +
+    `USAGE|node scripts/exam.mjs --unit=<id> [--subview=<N>] [--check] [--verbose] [--progress]\n` +
+    `CHECK|--check runs EXAM for iteration, with scoped runtime validation and zero certificate or deployment writes.\n` +
     `USAGE|node scripts/exam.mjs --all-units | --playground=<file.tlx11.json> | setup | selftest | cert-status | cert-verify --unit=<id> [--subview=<N>] | query <runId> | list\n` +
     `EXIT|0=PASS_RECEIPT_V11CERT|1=ERR|2=FAIL|3=WARN|4=INVARIANT_MISMATCH|5=SOLVER_MISSING\n`
   );
@@ -174,16 +177,20 @@ function selectEngines(flags) {
   return { list, fullRun };
 }
 
-async function runSingleTarget({ ir, flags, runId, runDir, envCheck }) {
+async function runSingleTarget({ ir, flags, runId, runDir, envCheck, inputTreeSha = null, repositoryChecks = {} }) {
   const t0 = performance.now();
   const { list: selectedEngines, fullRun } = selectEngines(flags);
+  if (selectedEngines.length === 0) throw new Error('No EXAM engines match the requested selection.');
+  const checkOnly = Boolean(flags.check || flags.resume || flags.only || flags.pillar);
   const ctx = {
     ir,
     outputs: {},
     cache: {},
+    repositoryChecks,
     opts: {
       skipChrome: Boolean(flags['skip-chrome']),
       skipRepoChecks: Boolean(flags['skip-repo']),
+      checkOnly,
     },
   };
 
@@ -202,6 +209,9 @@ async function runSingleTarget({ ir, flags, runId, runDir, envCheck }) {
   }
   const crossLocks = evaluateCrossSolverLocks(ir, engineResults);
   const durationSec = (performance.now() - t0) / 1000;
+  if (inputTreeSha && computeTreeFingerprint(REPO_ROOT) !== inputTreeSha) {
+    throw new Error('The working tree changed during EXAM. Rerun after the edits finish.');
+  }
 
   const rep = emitTlx1Report({
     ir,
@@ -212,6 +222,7 @@ async function runSingleTarget({ ir, flags, runId, runDir, envCheck }) {
     crossLocks,
     durationSec,
     fullRun: fullRun && !flags['skip-chrome'] && !flags['skip-repo'],
+    checkOnly,
     solversReady: envCheck.ready,
     solversTotal: envCheck.total,
     maxFails: flags['max-fails'] !== undefined ? Number(flags['max-fails']) : undefined,
@@ -230,6 +241,10 @@ async function main() {
   if (flags.help || flags.h || sub === 'help') {
     cmdHelp();
     process.exit(EXIT_PASS);
+  }
+  if (flags.publish && (flags.check || flags.resume || flags['all-units'] || flags.project || flags.playground
+    || flags.only || flags.pillar || flags['skip-chrome'] || flags['skip-repo'] || flags['cert-out'])) {
+    throw new Error('--publish requires a fresh, complete EXAM for one registered unit.');
   }
 
   if (sub === 'setup') {
@@ -334,6 +349,12 @@ async function main() {
       process.stdout.write(`V11_CERT_VERIFY|u=${certKey}|status=UNVERIFIED|valid=0\n`);
       process.exit(EXIT_PASS);
     }
+    const env = assertAllSolversReady();
+    if (!env.ok) {
+      process.stdout.write(`V11_CERT_VERIFY|u=${certKey}|status=NEEDS_SOLVERS|ready=${env.ready}/${env.total}|fix=flow exec exam setup\n`);
+      process.exitCode = EXIT_SOLVER_MISSING;
+      return;
+    }
     const cert = JSON.parse(fs.readFileSync(cp, 'utf8'));
     const runDir = path.join(TLX_RUNS_BASE, `cert_verify_${certKey}_${Date.now()}`);
     const ir = await compileUnitIr(unitId, { runDir, allTiers: true, subView });
@@ -379,39 +400,110 @@ async function main() {
     const ir = await compilePlaygroundIr(bpPath, { runDir });
     const certOutPath = flags['cert-out'] || bpPath.replace(/(\.tlx11|\.tlx)?\.json$/i, '.v1_1.cert.json');
     const rep = await runSingleTarget({ ir, flags: { ...flags, 'cert-out': certOutPath }, runId, runDir, envCheck });
-    process.exit(rep.exitCode);
+    process.exitCode = rep.exitCode;
+    return;
   }
 
   if (flags['all-units']) {
+    if (flags.resume) throw new Error('--resume needs a single unit and run ID.');
     const units = discoverRegisteredUnits(REPO_ROOT);
     let worstExit = 0;
-    for (const u of units) {
-      const svList = u.unitId === 'original' ? discoverUnitSubViews(REPO_ROOT, 'original') : [];
-      const subViews = svList.length > 1 ? svList.map((s) => s.subView) : [null];
-      for (const sv of subViews) {
-        const key = resolveCertKey(u.unitId, sv);
-        const runId = `${key}_${Date.now()}`;
-        const runDir = path.join(TLX_RUNS_BASE, runId);
-        const ir = await compileUnitIr(u.unitId, { runDir, allTiers: true, subView: sv });
-        const rep = await runSingleTarget({ ir, flags, runId, runDir, envCheck });
-        if (rep.exitCode > worstExit) worstExit = rep.exitCode;
+    fs.mkdirSync(TLX_RUNS_BASE, { recursive: true });
+    const webDir = fs.mkdtempSync(path.join(TLX_RUNS_BASE, '.batch-web-'));
+    const batch = { webDir, tree: null, checks: null };
+    try {
+      for (const u of units) {
+        const svList = u.unitId === 'original' ? discoverUnitSubViews(REPO_ROOT, 'original') : [];
+        const subViews = svList.length > 1 ? svList.map((s) => s.subView) : [null];
+        for (const sv of subViews) {
+          const key = resolveCertKey(u.unitId, sv);
+          const exitCode = await runRegisteredTarget({ unitId: u.unitId, subView: sv, certKey: key, flags, envCheck, batch });
+          if (exitCode > worstExit) worstExit = exitCode;
+        }
       }
+    } finally {
+      fs.rmSync(webDir, { recursive: true, force: true });
     }
-    regenerateCertificatesTs(REPO_ROOT);
-    process.exit(worstExit);
+    if (!flags.check) regenerateCertificatesTs(REPO_ROOT);
+    process.exitCode = worstExit;
+    return;
   }
 
   const unitId = flags.unit || 'welcome';
   const subView = flags.subview !== undefined ? normalizeSubView(flags.subview, unitId) : null;
   const certKey = resolveCertKey(unitId, subView);
-  const runId = flags.resume || `${certKey}_${Date.now()}`;
-  const runDir = path.join(TLX_RUNS_BASE, runId);
-  const ir = await compileUnitIr(unitId, { runDir, allTiers: true, noCache: Boolean(flags['no-cache']), subView });
-  const rep = await runSingleTarget({ ir, flags, runId, runDir, envCheck });
-  process.exit(rep.exitCode);
+  process.exitCode = await runRegisteredTarget({ unitId, subView, certKey, flags, envCheck });
+}
+
+async function runRegisteredTarget({ unitId, subView, certKey, flags, envCheck, batch = null }) {
+  if (!discoverRegisteredUnits(REPO_ROOT).some((entry) => entry.unitId === unitId)) {
+    throw new Error(`Unknown EXAM unit "${unitId}". See flow exec exam list.`);
+  }
+  if (flags.subview && (subView === null || !/^\d+$/.test(String(flags.subview))
+    || !discoverUnitSubViews(REPO_ROOT, unitId).some((entry) => entry.subView === subView))) {
+    throw new Error(`Invalid --subview=${flags.subview} for ${unitId}.`);
+  }
+  if (subView !== null && unitId !== 'original' && !flags.check) {
+    throw new Error(`Certify the whole ${unitId} unit without --subview. Use --check for a single view.`);
+  }
+  if (flags.resume && (typeof flags.resume !== 'string' || !/^[\w.-]+$/.test(flags.resume)
+    || flags.resume === '.' || flags.resume === '..')) throw new Error('Pass the EXAM run ID to --resume.');
+  fs.mkdirSync(TLX_RUNS_BASE, { recursive: true });
+  const runDir = flags.resume ? path.join(TLX_RUNS_BASE, flags.resume) : fs.mkdtempSync(path.join(TLX_RUNS_BASE, `${certKey}_${Date.now()}_`));
+  const runId = path.basename(runDir);
+  const inputTreeSha = computeTreeFingerprint(REPO_ROOT);
+  if (batch && batch.tree !== inputTreeSha) {
+    batch.tree = inputTreeSha;
+    batch.checks = { webDir: batch.webDir };
+  }
+  const repositoryChecks = batch
+    ? (flags.check ? { webDir: batch.webDir, webBuild: batch.checks.webBuild, tsc: batch.checks.tsc } : batch.checks)
+    : {};
+  const resumePath = path.join(runDir, 'resume_inputs.json');
+  const resumeInputs = JSON.stringify({ unitId, subView, tree: inputTreeSha, kernel: computeExamKernelSha256(REPO_ROOT) });
+  if (flags.resume) {
+    if (!fs.existsSync(resumePath) || fs.readFileSync(resumePath, 'utf8') !== resumeInputs) {
+      throw new Error('EXAM checkpoint target or inputs changed. Start a fresh --check run.');
+    }
+  } else {
+    fs.writeFileSync(resumePath, resumeInputs);
+  }
+  const certModule = path.join(REPO_ROOT, 'src/units/v1_1_certificates.gen.ts');
+  const certBefore = flags.publish ? fs.readFileSync(certModule, 'utf8') : null;
+  let keepWeb = false;
+  try {
+    const ir = await compileUnitIr(unitId, { runDir, allTiers: true, noCache: !flags.check || Boolean(flags['no-cache']), subView });
+    const rep = await runSingleTarget({ ir, flags, runId, runDir, envCheck, inputTreeSha, repositoryChecks });
+    if (batch && flags.check) {
+      batch.checks.webBuild = repositoryChecks.webBuild;
+      batch.checks.tsc = repositoryChecks.tsc;
+    }
+    if (flags['keep-web'] && !flags.publish && !batch && rep.exitCode === EXIT_PASS) {
+      keepWeb = true;
+      process.stdout.write(`WEB_CANDIDATE|run=${runId}\n`);
+    }
+    if (rep.exitCode !== EXIT_PASS || !flags.publish) return rep.exitCode;
+    if (rep.receipt === 'NONE' || rep.certStatus !== 'CERTIFIED') throw new Error('EXAM passed without a publishable V1.1 certificate.');
+
+    if (fs.readFileSync(certModule, 'utf8') === certBefore) {
+      const dist = path.join(REPO_ROOT, 'dist');
+      fs.rmSync(dist, { recursive: true, force: true });
+      fs.cpSync(examWebDirectory(runDir), dist, { recursive: true });
+      publishWeb(dist);
+      process.stdout.write('WEB_PUBLISH|status=PASS|bundle=verified_candidate\n');
+    } else {
+      const build = spawnSync('npm', ['run', 'build'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 300_000 });
+      if (build.status !== 0) throw new Error(`Building docs with the new certificate failed: ${(build.stderr || build.stdout || build.error?.message || '').trim().slice(0, 500)}`);
+      if (build.stderr) process.stderr.write(build.stderr);
+      process.stdout.write('WEB_PUBLISH|status=PASS|bundle=rebuilt_with_certificate\n');
+    }
+    return EXIT_PASS;
+  } finally {
+    if (!keepWeb) fs.rmSync(examWebDirectory(runDir), { recursive: true, force: true });
+  }
 }
 
 main().catch((err) => {
-  process.stdout.write(`TLX1|verdict=ERR|msg=${String(err?.stack || err?.message || err).replace(/\n/g, ' ')}\n`);
-  process.exit(EXIT_ERROR);
+  process.stdout.write(`TLX1|verdict=ERR|msg=${String(err?.message || err).replace(/\n/g, ' ')}\n`);
+  process.exitCode = EXIT_ERROR;
 });

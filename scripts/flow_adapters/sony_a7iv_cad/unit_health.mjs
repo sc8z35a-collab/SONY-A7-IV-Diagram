@@ -16,7 +16,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { atomicWriteSync } from '../../flow_os/kernel_config.mjs';
+import { computeFullExamKernelClosure } from '../../exam/kernel_closure.mjs';
 import {
   COMPOSITE_DEPS,
   EXCLUDED_EXAM_UNITS,
@@ -60,13 +62,15 @@ export function countLivePoseRows(repoRoot, unitId) {
     .filter((l) => l.trim() && !l.startsWith('#')).length;
 }
 
-export function readLiveCertStatus(repoRoot, unitId) {
+export function readLiveCertStatus(repoRoot, unitId, liveKernel = null) {
   if (EXCLUDED_EXAM_UNITS.has(unitId)) return 'EXCL';
   const certPath = path.join(repoRoot, 'verification/certificates', `${unitId}.v1_1.cert.json`);
   if (!fs.existsSync(certPath)) return 'UNVERIFIED';
   try {
     const parsed = JSON.parse(fs.readFileSync(certPath, 'utf8'));
-    if (parsed.status === 'CERTIFIED') return 'CERTIFIED';
+    if (parsed.status === 'CERTIFIED') {
+      return liveKernel && parsed.examKernelSha256 !== liveKernel ? 'KERNEL_CHANGED' : 'CERTIFIED';
+    }
     if (String(parsed.status || '').startsWith('REVOKED')) return 'REVOKED';
     return 'UNVERIFIED';
   } catch {
@@ -281,7 +285,7 @@ export function formatSubViewSummaryLine(repoRoot) {
  * Note: Uses SPB3 cache (`noCache: false`, which already keys on transitive source + `pose.tsv` hash)
  * so single-unit updates finish in seconds and full refreshes stay fast.
  */
-export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = null, noCache = false } = {}) {
+export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = null, all = false, noCache = false } = {}) {
   const t0 = performance.now();
   const root = ctx.repoRoot;
   const { rows: idxRows, byUnit: idxMap } = loadIndexRows(root);
@@ -296,8 +300,12 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = nul
       return { ok: false, error: `UNKNOWN_UNIT:${unit}`, refreshed: 0, elapsedMs: 0 };
     }
     const effectiveSv = subView != null ? Number(subView) : parsedTarget.subView;
+    if (effectiveSv != null && (parsedTarget.baseUnit !== 'original'
+      || !discoverSubViewsFast(root, 'original').some((entry) => entry.subView === effectiveSv))) {
+      return { ok: false, error: `UNKNOWN_HEALTH_SUBVIEW:${parsedTarget.baseUnit}/${effectiveSv}`, refreshed: 0, elapsedMs: 0 };
+    }
     const key = resolveUnitCertKey(parsedTarget.baseUnit, effectiveSv);
-    targetSet = new Set([unit, key]);
+    targetSet = new Set([key]);
     if (effectiveSv == null && parsedTarget.baseUnit === 'original') {
       for (const sv of discoverSubViewsFast(root, 'original')) targetSet.add(sv.certKey);
     }
@@ -308,12 +316,25 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = nul
     existingMap.set(r.unit, r);
   }
 
-  const { loadSpatialScene } = await import('../../spatial_engine/scene_extractor.mjs');
-  const { runUnitAudit } = await import('../../spatial_engine/audit_physics.mjs');
-
   const fileHashCache = new Map();
+  const liveKernel = computeFullExamKernelClosure(root).sha256;
   const outRows = [];
-  let refreshedCount = 0;
+  const refreshed = [];
+  const mode = all ? 'all' : unit ? 'unit' : 'changed';
+  if (mode === 'changed') {
+    const baseRef = ctx.cfg?.defaultBranch || 'main';
+    const base = spawnSync('git', ['merge-base', 'HEAD', `origin/${baseRef}`], { cwd: root, encoding: 'utf8' });
+    const diff = spawnSync('git', ['diff', '--name-only', '--no-renames', '-z', base.stdout?.trim() || 'HEAD', '--'], { cwd: root, encoding: 'utf8' });
+    const extra = spawnSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' });
+    const changed = `${diff.stdout || ''}${extra.stdout || ''}`.split('\0').filter(Boolean);
+    if (diff.status !== 0 || extra.status !== 0) {
+      return { ok: false, error: 'Could not read git changes. Specify --unit=U or --all.', refreshed: 0, elapsedMs: 0 };
+    }
+    const shared = changed.find((file) => /^src\/(?:core\/|engine\/|assemblies\/[^/]+\.ts$)/.test(file));
+    if (shared) {
+      return { ok: false, error: `Shared CAD source changed (${shared}). Specify --unit=U or pass --all to refresh every unit.`, refreshed: 0, elapsedMs: 0 };
+    }
+  }
 
   for (const idx of idxRows) {
     const unitId = idx.mode;
@@ -325,7 +346,11 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = nul
 
     if (!examActive) {
       const prev = existingMap.get(unitId);
-      const shouldMeasure = !targetSet || targetSet.has(unitId) || !prev;
+      const shouldMeasure = all || targetSet?.has(unitId) || (!targetSet && prev?.src_sha !== srcSha);
+      if (!shouldMeasure && targetSet && prev) {
+        outRows.push(prev);
+        continue;
+      }
       outRows.push({
         unit: unitId,
         kind: idx.kind === 'composite' ? 'comp' : 'indiv',
@@ -341,7 +366,7 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = nul
         deps: depsStr,
         src_sha: srcSha,
       });
-      if (shouldMeasure) refreshedCount++;
+      if (shouldMeasure) refreshed.push(unitId);
       continue;
     }
 
@@ -352,22 +377,18 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = nul
 
     for (const entry of subEntries) {
       const rowKey = entry.rowKey;
-      const certStatus = readLiveCertStatus(root, rowKey);
+      const certStatus = readLiveCertStatus(root, rowKey, liveKernel);
       const prev = existingMap.get(rowKey);
       const prevHasGap08 = prev && prev.ex02_gap08 !== undefined && prev.ex02_gap08 !== '';
-      const shouldMeasure = !targetSet || targetSet.has(rowKey) || !prev || !prevHasGap08;
+      const shouldMeasure = all || (targetSet ? targetSet.has(rowKey) : (!prevHasGap08 || prev.src_sha !== srcSha));
 
-      if (!shouldMeasure && prev) {
-        outRows.push({
-          ...prev,
-          parts: Number(entry.parts || prev.parts || 0),
-          pose_rows: poseRows,
-          cert: certStatus,
-          deps: depsStr,
-        });
+      if (!shouldMeasure) {
+        if (prev) outRows.push(prev);
         continue;
       }
 
+      const { loadSpatialScene } = await import('../../spatial_engine/scene_extractor.mjs');
+      const { runUnitAudit } = await import('../../spatial_engine/audit_physics.mjs');
       const scene = await loadSpatialScene(unitId, { quality: 'ultra', noCache, subView: entry.subView });
       const audit = runUnitAudit(scene, { explodeSteps: 8, checkFloating: true });
       const ex02Gap08 = computeEx02UnseatedCount(scene, 0.08);
@@ -387,15 +408,19 @@ export async function refreshUnitHealthCatalog(ctx, { unit = null, subView = nul
         deps: depsStr,
         src_sha: srcSha,
       });
-      refreshedCount++;
+      refreshed.push(rowKey);
     }
   }
 
-  atomicWriteSync(path.join(root, HEALTH_TSV_REL), serializeHealthTsv(outRows));
+  const file = path.join(root, HEALTH_TSV_REL);
+  const next = serializeHealthTsv(outRows);
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== next) atomicWriteSync(file, next);
   const summary = readUnitHealthCatalog(ctx);
   return {
     ok: true,
-    refreshed: refreshedCount,
+    refreshed: refreshed.length,
+    targets: refreshed,
+    mode,
     elapsedMs: Math.round(performance.now() - t0),
     file: HEALTH_TSV_REL,
     summary,
@@ -431,11 +456,12 @@ export function readUnitHealthCatalog(ctx) {
   const { byUnit: idxMap } = loadIndexRows(root);
   const rawRows = readTsvRows(abs);
   const fileHashCache = new Map();
+  const liveKernel = computeFullExamKernelClosure(root).sha256;
   const rows = rawRows.map((r) => {
     const unitId = r.unit;
     const { baseUnit } = parseCertKeyBase(unitId);
     const examActive = r.exam === 'YES';
-    const liveCert = readLiveCertStatus(root, unitId);
+    const liveCert = readLiveCertStatus(root, unitId, liveKernel);
     const livePoseRows = countLivePoseRows(root, baseUnit);
     const liveSha = idxMap.has(baseUnit) ? computeUnitSourceSha(root, baseUnit, idxMap, fileHashCache) : r.src_sha;
     const stale = Boolean(r.src_sha && liveSha && r.src_sha !== liveSha);
@@ -524,7 +550,7 @@ export function formatCompactHealthLines(summary, { unit = null, subView = null 
 
   if (unit) {
     const key = resolveUnitCertKey(unit, subView);
-    const r = summary.rows.find((x) => x.unit === key) || summary.rows.find((x) => x.unit === unit);
+    const r = summary.rows.find((x) => x.unit === key);
     if (!r) return [`UNIT_HEALTH|unit=${key}|status=NOT_FOUND`];
     const svField = subView != null ? `|subv=${subView}` : '';
     return [
@@ -547,6 +573,7 @@ export function formatCompactHealthLines(summary, { unit = null, subView = null 
     if (r.explode > 0) segs.push(`exp=${r.explode}`);
     if (r.poseRows > 0) segs.push(`pose=${r.poseRows}`);
     if (r.cert === 'CERTIFIED') segs.push('CERT');
+    if (r.cert === 'KERNEL_CHANGED') segs.push('RECERTIFY');
     if (r.stale) segs.push('STALE');
     return `${r.unit} ${segs.length > 0 ? segs.join(' ') : 'clean'}`;
   });

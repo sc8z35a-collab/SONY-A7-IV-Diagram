@@ -25,12 +25,14 @@ import {
   readCacheJson,
   writeCacheJson,
 } from './lib/hyper_cache.mjs';
+import { expandCompositeScope } from './flow_adapters/sony_a7iv_cad/project_topology.mjs';
+import { validateExamConfigDocument } from './exam/ir_compiler.mjs';
 
 const ROOT = process.cwd();
 const V2_SCAN_DIRS = ['src/core', 'src/units'];
 const DATA_DIR = 'src/data';
 const COMPOSITE_UNIT_IDS = new Set(['integrated', 'camera_body']);
-const FORCE_FULL = process.argv.includes('--full') || process.argv.includes('--no-cache');
+const FORCE_FULL = process.env.FLOW_NO_CACHE === '1' || process.argv.includes('--full') || process.argv.includes('--no-cache');
 const SKIP_CATALOG = process.argv.includes('--skip-catalog');
 const CACHE_KEY = 'validate_parts_v2';
 
@@ -39,10 +41,16 @@ const ARGV = process.argv.slice(2);
 const AI_MODE = ARGV.includes('--ai');
 const SKIP_TSC = ARGV.includes('--skip-tsc');
 const CHANGED_ONLY = ARGV.includes('--changed');
-const UNIT_ARG = ARGV.find((a) => a.startsWith('--unit='));
+const UNIT_ARG = ARGV.find((a) => a === '--unit' || a.startsWith('--unit='));
 let UNIT_FILTER = UNIT_ARG
   ? new Set(UNIT_ARG.slice(7).split(',').map((s) => s.trim()).filter(Boolean))
   : null;
+
+if (ARGV.includes('--help')) {
+  console.log('Usage: npm run validate -- [--unit=U[,V] | --changed] [--no-cache] [--ai]');
+  console.log('The scope limits four-tier runtime builds. JSON, TypeScript and catalog integrity are still checked project-wide.');
+  process.exit(0);
+}
 
 if (CHANGED_ONLY && !UNIT_FILTER) {
   try {
@@ -333,6 +341,11 @@ const dataIntegrityPromise = (async () => {
 
     for (const [relFile, jsonData] of contents) {
       parsedJsonsByRel.set(relFile, jsonData);
+      try {
+        validateExamConfigDocument(jsonData);
+      } catch (err) {
+        dataErrors.push(`${relFile}: ${err.message}`);
+      }
       const isComposite = COMPOSITE_UNIT_IDS.has(jsonData.unitId);
       const localIds = new Set();
 
@@ -474,6 +487,13 @@ try {
   const regMap = parseRegistryFileMap();
   const regEntries = [...regMap.values()];
   registryList = regEntries.map((e) => e.unitId);
+  if (UNIT_FILTER) {
+    if (UNIT_FILTER.size === 0) throw new Error('Specify --unit=<registered mode>.');
+    for (const unit of UNIT_FILTER) {
+      if (!regMap.has(unit)) throw new Error(`Unknown unit '${unit}'. Pass a mode from catalog/INDEX.tsv.`);
+    }
+    UNIT_FILTER = expandCompositeScope(UNIT_FILTER);
+  }
 
   const globalIds = new Set();
   let dupGlobal = 0;
@@ -802,7 +822,7 @@ if (SKIP_CATALOG) {
 if (AI_MODE) {
   const scopeTag = UNIT_FILTER ? `units=[${[...UNIT_FILTER].join(',')}]` : 'units=ALL';
   if (failCount === 0) {
-    console.log(`[validate_parts] PASS checks=${reportLines.length} failures=0 ${scopeTag} Refs:0`);
+    console.log(`[validate_parts] PASS | ${runtimeUnitsVerified} built, ${cachedUnitsReused} cached | ${scopeTag}`);
     process.exit(0);
   } else {
     console.error(`[validate_parts] FAIL failures=${failCount} ${scopeTag}`);

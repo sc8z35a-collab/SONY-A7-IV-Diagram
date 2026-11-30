@@ -39,23 +39,7 @@ if [[ -n "${IMPORT_PREBUILD}" && -f "${IMPORT_PREBUILD}" ]]; then
   cp -f "${NATIVE_BIN}"/* "${CACHE_DIR}/bin/" 2>/dev/null || true
 fi
 
-if [[ "${SKIP_APT}" != "1" && "${FORCE_REBUILD}" != "1" ]]; then
-  if command -v ccx >/dev/null && command -v getdp >/dev/null && command -v cvc5 >/dev/null && \
-     command -v boolector >/dev/null && command -v octave-cli >/dev/null && command -v maxima >/dev/null && \
-     command -v kicad-cli >/dev/null && command -v FreeFem++ >/dev/null && command -v verilator >/dev/null && \
-     command -v ghdl >/dev/null && command -v nextpnr-ice40 >/dev/null && command -v admesh >/dev/null && \
-     [[ -f /usr/include/dart/config.hpp && -f /usr/include/nlopt.h ]]; then
-    echo "[TLX-SETUP] 48 system packages already present (skipping apt-get; pass --force-rebuild to force)."
-    SKIP_APT="1"
-  fi
-fi
-
-if [[ "${SKIP_APT}" != "1" ]]; then
-  echo "[TLX-SETUP] Updating apt package index..."
-  export DEBIAN_FRONTEND=noninteractive
-  sudo apt-get update -qq
-
-  PACKAGES=(
+PACKAGES=(
     # 1. Structural / Thermal / Eigenvalue / Dynamic FEA & 3D Tetra Meshers
     calculix-ccx
     gmsh
@@ -131,13 +115,34 @@ if [[ "${SKIP_APT}" != "1" ]]; then
     # Build tools
     pkg-config
     cmake
+    g++
     libboost-all-dev
     libgmp-dev
     libmpfr-dev
-  )
+)
 
-  echo "[TLX-SETUP] Installing ${#PACKAGES[@]} industrial solver packages..."
-  sudo apt-get install -y --no-install-recommends "${PACKAGES[@]}"
+if [[ "${SKIP_APT}" != "1" ]]; then
+  missing_packages=()
+  for package in "${PACKAGES[@]}"; do
+    status="$(dpkg-query -W -f='${db:Status-Status}' "${package}" 2>/dev/null || true)"
+    if [[ "${status}" != "installed" ]]; then missing_packages+=("${package}"); fi
+  done
+  if (( ${#missing_packages[@]} )); then
+    apt=(apt-get)
+    if (( EUID != 0 )); then
+      if ! command -v sudo >/dev/null || ! sudo -n true; then
+        echo "[TLX-SETUP] Missing ${#missing_packages[@]} packages. Run setup on an Ubuntu 24.04 VM with apt access or use a provisioned VM." >&2
+        exit 5
+      fi
+      apt=(sudo -n apt-get)
+    fi
+    echo "[TLX-SETUP] Installing ${#missing_packages[@]} missing packages (${#PACKAGES[@]} required)..."
+    export DEBIAN_FRONTEND=noninteractive
+    "${apt[@]}" update -qq
+    "${apt[@]}" install -y --no-install-recommends "${missing_packages[@]}"
+  else
+    echo "[TLX-SETUP] All ${#PACKAGES[@]} system packages present. Reusing the installed toolchain."
+  fi
 fi
 
 compile_harness() {
@@ -152,28 +157,36 @@ compile_harness() {
     echo "[TLX-SETUP] WARN: ${src} not yet created; skipping build."
     return 0
   fi
-  local cur_hash
-  cur_hash="$(sha256sum "${src}" | awk '{print $1}')"
+  local cur_hash source_hash
+  source_hash="$(cat "${src}" "${NATIVE_SRC}/tlxm_reader.hpp" | sha256sum | awk '{print $1}')"
+  cur_hash="$(printf '%s\0' "${TOOLCHAIN_KEY}" "${source_hash}" "$@" | sha256sum | awk '{print $1}')"
   if [[ "${FORCE_REBUILD}" != "1" && -x "${out}" && -f "${hash_file}" && "$(cat "${hash_file}")" == "${cur_hash}" ]]; then
     echo "[TLX-SETUP] CACHE_HIT C++17 harness: ${name} (${cur_hash:0:10})"
-    return 0
-  fi
-  if [[ "${FORCE_REBUILD}" != "1" && -x "${cache_bin}" && -f "${cache_hash}" && "$(cat "${cache_hash}")" == "${cur_hash}" ]]; then
+  elif [[ "${FORCE_REBUILD}" != "1" && -x "${cache_bin}" && -f "${cache_hash}" && "$(cat "${cache_hash}")" == "${cur_hash}" ]]; then
     echo "[TLX-SETUP] RESTORE_CACHE C++17 harness: ${name} (${cur_hash:0:10})"
     cp -f "${cache_bin}" "${out}"
     chmod +x "${out}"
-    echo "${cur_hash}" > "${hash_file}"
-    return 0
+  else
+    echo "[TLX-SETUP] Compiling hardened C++17 native harness: ${name}..."
+    g++ -O3 -DNDEBUG -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now "${src}" -o "${out}" "$@" -std=c++17
+    chmod +x "${out}"
+    cp -f "${out}" "${cache_bin}" 2>/dev/null || true
+    echo "${cur_hash}" > "${cache_hash}" 2>/dev/null || true
   fi
-  echo "[TLX-SETUP] Compiling hardened C++17 native harness: ${name}..."
-  g++ -O3 -DNDEBUG -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now "${src}" -o "${out}" "$@" -std=c++17
-  chmod +x "${out}"
   echo "${cur_hash}" > "${hash_file}"
-  cp -f "${out}" "${cache_bin}" 2>/dev/null || true
-  echo "${cur_hash}" > "${cache_hash}" 2>/dev/null || true
+  echo "${source_hash}" > "${NATIVE_BIN}/.${name}.inputs.sha256"
 }
 
 if [[ "${VERIFY_ONLY}" != "1" && -d "${NATIVE_SRC}" ]]; then
+  TOOLCHAIN_KEY="$(
+    {
+      g++ -dumpmachine
+      g++ -dumpfullversion
+      cat /etc/os-release
+      sha256sum "${ROOT_DIR}/scripts/exam_setup.sh" | awk '{print $1}'
+      dpkg-query -W -f='${Package}=${Version}\n' "${PACKAGES[@]}" 2>/dev/null || true
+    } | sha256sum | awk '{print $1}'
+  )"
   # 1. CGAL Exact Geometry Kernel
   compile_harness cgal_geom_kernel \
     -lgmp -lmpfr -lpthread
@@ -256,9 +269,10 @@ def probe_cmd(cmd, args=None, env_extra=None):
             if s:
                 first = s[:140]
                 break
-        return {"ok": True, "path": exe, "version": first or "installed"}
+        loaded = p.returncode >= 0 and p.returncode not in (126, 127) and "error while loading shared libraries" not in first
+        return {"ok": loaded, "path": exe, "version": first or "installed"}
     except Exception as e:
-        return {"ok": True, "path": exe, "version": f"present ({e})"}
+        return {"ok": False, "path": exe, "version": str(e)}
 
 def probe_openfoam():
     for base in ["/usr/lib/openfoam/openfoam1912", "/usr/share/openfoam"]:
@@ -350,4 +364,5 @@ print(f"[TLX-SETUP] MANIFEST ready={ok_count}/{len(solvers)} -> {manifest_path}"
 for k, v in solvers.items():
     if not v.get("ok"):
         print(f"[TLX-SETUP] MISSING: {k} ({v.get('version')})")
+sys.exit(0 if manifest["all_ready"] else 5)
 PY

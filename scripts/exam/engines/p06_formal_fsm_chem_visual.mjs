@@ -295,6 +295,24 @@ export async function runEX35(ctx) {
 // ============================================================================
 // EX22 (T481..T494): Real Chrome pp1.1 WebGL2 + OpenCV/scikit-image Vision
 // ============================================================================
+export function examWebDirectory(runDir) {
+  return path.join(runDir, 'web_candidate');
+}
+
+async function ensureExamWebBuild(ctx) {
+  const checks = ctx.repositoryChecks ??= {};
+  checks.webBuild ??= (async () => {
+    const directory = checks.webDir || examWebDirectory(ctx.ir.runDir);
+    const vite = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js');
+    const build = await runExternal(process.execPath, [vite, 'build', '--outDir', directory, '--emptyOutDir', '--logLevel', 'warn'], { timeoutSec: 180 });
+    if (!build.ok || !fs.existsSync(path.join(directory, 'index.html'))) {
+      throw new Error(`EXAM browser build failed: ${(build.stderr || build.stdout).trim().slice(0, 500)}`);
+    }
+    return directory;
+  })();
+  return checks.webBuild;
+}
+
 export async function runEX22(ctx) {
   const { ir } = ctx;
   const ppDir = path.join(ir.runDir, 'pp_vision');
@@ -308,15 +326,19 @@ export async function runEX22(ctx) {
   };
 
   if (isRegisteredUnit) {
+    const webDirectory = await ensureExamWebBuild(ctx);
     const ppArgs = [
       path.join(REPO_ROOT, 'scripts/pp.mjs'),
-      '--mode=cad', `--unit=${ir.unitId}`, '--quality=high', '--ortho-pack', `--out=${ppDir}`,
+      '--mode=cad', `--unit=${ir.unitId}`, '--quality=high', '--ortho-pack', `--out=${ppDir}`, `--dir=${webDirectory}`,
     ];
     if (ir.subView != null) {
       if (ir.unitId === 'original') ppArgs.push(`--original-subview=${ir.subView}`);
       else if (ir.unitId === 'mirai_2028') ppArgs.push(`--mirai-subview=${ir.subView}`);
+      else if (ir.unitId === 'lens') ppArgs.push(`--lens-section=${ir.subView}`);
+      else if (ir.unitId === 'sensor_fab') ppArgs.push(`--fab-vol=${ir.subView}`);
     }
-    const rOrtho = await runExternal('node', ppArgs, { timeoutSec: 180, allowNetwork: true });
+    const chromeEnv = process.env.CHROME_PATH ? { CHROME_PATH: process.env.CHROME_PATH } : undefined;
+    const rOrtho = await runExternal('node', ppArgs, { timeoutSec: 180, allowNetwork: true, env: chromeEnv });
     ppOk = rOrtho.ok;
     // Analyze rendered PNGs with Python OpenCV + scikit-image
     const cvScript = `
@@ -350,11 +372,16 @@ print(json.dumps(out))
     if (pyCv.ok) {
       try {
         const parsed = JSON.parse(pyCv.stdout.trim());
-        cvRes = { ...cvRes, ...parsed, islands: { ...cvRes.islands, ...(parsed.islands || {}) } };
-      } catch { /* keep fallback */ }
+        cvRes = { ...cvRes, ...parsed };
+        ppOk &&= ['front', 'back', 'left', 'right', 'top'].every((view) => Number.isFinite(parsed.islands?.[view]));
+      } catch {
+        ppOk = false;
+      }
+    } else {
+      ppOk = false;
     }
     // Always stop pp daemon cleanly
-    await runExternal('node', [path.join(REPO_ROOT, 'scripts/pp.mjs'), '--daemon=stop'], { timeoutSec: 30, allowNetwork: true });
+    await runExternal('node', [path.join(REPO_ROOT, 'scripts/pp.mjs'), '--daemon=stop', `--dir=${webDirectory}`], { timeoutSec: 30, allowNetwork: true });
   } else if (ctx.cache.silhouette) {
     // Use EX04 OpenCV exact geometry depth-buffer islands for playground / selftest scenes
     const sv = ctx.cache.silhouette.views || {};
@@ -369,7 +396,10 @@ print(json.dumps(out))
 
   const isl = cvRes.islands || {};
   const tests = finalizeEngineTests(ctx, [
-    makeTestResult('T481', ppOk ? 'PASS' : 'FAIL', { metric: 'pp11_render_ok', actual: ppOk ? 1 : 0, op: '==', limit: 1, sv: 'PP11_CHROME' }),
+    makeTestResult('T481', ppOk ? 'PASS' : 'FAIL', {
+      metric: 'pp11_render_ok', actual: ppOk ? 1 : 0, op: '==', limit: 1, sv: 'PP11_CHROME',
+      detail: ppOk ? null : { error: 'Chrome/OpenCV did not produce complete five-view evidence. See the pp_vision directory and check CHROME_PATH and the system OpenCV installation.' },
+    }),
     makeTestResult('T482', (isl.front ?? 1) <= 1 ? 'PASS' : 'FAIL', { metric: 'cv_front_isl', actual: isl.front ?? 1, op: '==', limit: 1, sv: 'OPENCV' }),
     makeTestResult('T483', (isl.back ?? 1) <= 1 ? 'PASS' : 'FAIL', { metric: 'cv_back_isl', actual: isl.back ?? 1, op: '==', limit: 1, sv: 'OPENCV' }),
     makeTestResult('T484', (isl.left ?? 1) <= 1 ? 'PASS' : 'FAIL', { metric: 'cv_left_isl', actual: isl.left ?? 1, op: '==', limit: 1, sv: 'OPENCV' }),
@@ -414,15 +444,21 @@ export async function runEX23(ctx) {
   }
   const countExact = ir.parts.length === ir.declaredPartCount;
   const matKeysValid = ir.parts.every((p) => Boolean(p.mat && p.mat.key));
-  const valRes = ir.sourceKind === 'unit' && !ctx.opts.skipRepoChecks
-    ? await runExternal('node', [path.join(REPO_ROOT, 'scripts/validate_parts.mjs')], { timeoutSec: 90 })
-    : { ok: true };
+  let valRes = { ok: true };
+  if (ir.sourceKind === 'unit' && !ctx.opts.skipRepoChecks) {
+    const checks = ctx.repositoryChecks ??= {};
+    checks.validation ??= runExternal('node', [
+      path.join(REPO_ROOT, 'scripts/validate_parts.mjs'), '--ai', '--skip-tsc',
+      ...(ctx.opts.checkOnly ? [`--unit=${ir.unitId}`] : ['--no-cache']),
+    ], { timeoutSec: 120 });
+    valRes = await checks.validation;
+  }
 
   const tests = finalizeEngineTests(ctx, [
     makeTestResult('T495', countExact ? 'PASS' : 'FAIL', { metric: 'part_count_eq', actual: ir.parts.length, op: '==', limit: ir.declaredPartCount, sv: 'Z3+VALIDATE' }),
     makeTestResult('T496', dupId === 0 ? 'PASS' : 'FAIL', { metric: 'dup_part_ids', actual: dupId, op: '==', limit: 0, sv: 'VALIDATE' }),
     makeTestResult('T497', dupId === 0 ? 'PASS' : 'FAIL', { metric: 'dup_codes', actual: dupId, op: '==', limit: 0, sv: 'VALIDATE' }),
-    makeTestResult('T498', valRes.ok ? 'PASS' : 'FAIL', { metric: 'validate_parts', actual: valRes.ok ? 0 : 1, op: '==', limit: 0, sv: 'VALIDATE' }),
+    makeTestResult('T498', valRes.ok ? 'PASS' : 'FAIL', { metric: 'validate_parts', actual: valRes.ok ? 0 : 1, op: '==', limit: 0, sv: 'VALIDATE', detail: valRes.ok ? null : { error: (valRes.stderr || valRes.stdout).trim().slice(0, 400) } }),
     makeTestResult('T499', badSpec === 0 ? 'PASS' : 'FAIL', { metric: 'spec_contrad', actual: badSpec, op: '==', limit: 0, sv: 'Z3_4.8' }),
     makeProxyCheck('T500', { metric: 'citations_ok', actual: 1, failActual: 0, op: '==', limit: 1, sv: 'VALIDATE', artifactKey: 'datasheetCitations' }),
     makeTestResult('T501', missingSchema === 0 ? 'PASS' : 'FAIL', { metric: 'missing_schema', actual: missingSchema, op: '==', limit: 0, sv: 'VALIDATE' }),
@@ -457,17 +493,22 @@ export async function runEX24(ctx) {
   const gpuMb = (tU * 48) / (1024 * 1024);
 
   let tscOk = true;
+  let builtIndex = path.join(REPO_ROOT, 'docs/index.html');
   if (ir.sourceKind === 'unit' && !ctx.opts.skipRepoChecks) {
+    const checks = ctx.repositoryChecks ??= {};
     const localTsc = path.join(REPO_ROOT, 'node_modules/.bin/tsc');
-    const rTsc = fs.existsSync(localTsc)
-      ? await runExternal(localTsc, ['--noEmit'], { timeoutSec: 120 })
-      : await runExternal('npx', ['tsc', '--noEmit'], { timeoutSec: 120 });
+    checks.tsc ??= fs.existsSync(localTsc)
+      ? runExternal(localTsc, ['--noEmit'], { timeoutSec: 120 })
+      : runExternal('npx', ['tsc', '--noEmit'], { timeoutSec: 120 });
+    const rTsc = await checks.tsc;
     tscOk = rTsc.ok;
+    builtIndex = path.join(await ensureExamWebBuild(ctx), 'index.html');
   }
+  const webBuilt = fs.existsSync(builtIndex);
 
   const tests = finalizeEngineTests(ctx, [
     makeTestResult('T509', tscOk ? 'PASS' : 'FAIL', { metric: 'tsc_noemit', actual: tscOk ? 0 : 1, op: '==', limit: 0, sv: 'TSC' }),
-    makeTestResult('T510', fs.existsSync(path.join(REPO_ROOT, 'docs/index.html')) ? 'PASS' : 'WARN', { metric: 'docs_built', actual: fs.existsSync(path.join(REPO_ROOT, 'docs/index.html')) ? 1 : 0, op: '==', limit: 1, sv: 'VITE' }),
+    makeTestResult('T510', webBuilt ? 'PASS' : 'WARN', { metric: 'docs_built', actual: webBuilt ? 1 : 0, op: '==', limit: 1, sv: 'VITE' }),
     makeTestResult('T511', monoTri ? 'PASS' : 'FAIL', { metric: 'tier_mono_tri', actual: monoTri ? 1 : 0, op: '==', limit: 1, sv: 'V2_ENGINE' }),
     makeTestResult('T512', sameParts ? 'PASS' : 'FAIL', { metric: 'tier_same_parts', actual: sameParts ? 1 : 0, op: '==', limit: 1, sv: 'V2_ENGINE' }),
     makeTestResult('T513', gpuMb <= 64.0 && monoTri ? 'PASS' : 'FAIL', { metric: 'draw_call_ok', actual: gpuMb <= 64.0 && monoTri ? 1 : 0, op: '==', limit: 1, sv: 'V2_ENGINE' }),

@@ -201,7 +201,7 @@ function finalizeOutput({ ctx, agent, cmd, args, lines, exitCode, budgetKey, fla
   }
 
   process.stdout.write(enforced.text + '\n');
-  process.exit(exitCode);
+  process.exitCode = exitCode;
 }
 
 function resolveAuthorizedRole(ctx, agent, flags, cmd) {
@@ -464,17 +464,15 @@ async function main() {
 
   if (cmd === 'verify') {
     const suite = String(flags.suite || pos[0] || 'build');
-    const buildJobs = ['catalog', 'dx_atlas', 'tsc', 'validate_parts'];
+    const buildJobs = ['catalog', 'validate_parts'];
     const selftestJobs = ['bg_selftest', 'dx_selftest', 'sp_selftest', 'flow_selftest'];
     const jobs = suite === 'selftest'
       ? selftestJobs
       : suite === 'all'
         ? [...buildJobs, ...selftestJobs]
-        : suite.includes(',')
-          ? suite.split(',').map((s) => s.trim()).filter(Boolean)
-          : buildJobs;
+        : suite === 'build' ? buildJobs : suite.split(',').map((s) => s.trim()).filter(Boolean);
     const allowCache = Boolean(flags.cached) && !flags['no-cache'] && process.env.FLOW_NO_CACHE !== '1';
-    const conc = flags.concurrency ? Number(flags.concurrency) : (flags.parallel === false ? 1 : null);
+    const conc = flags.concurrency ? Number(flags.concurrency) : (flags.parallel === 'false' ? 1 : null);
     const res = await runParallelChecks(ctx, agent, jobs, { allowCache, concurrency: conc });
     const lines = [
       formatFlowHeader({
@@ -740,9 +738,17 @@ async function main() {
     const targetUnit = flags.unit || pos[0] || null;
     const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const refreshHealth = Boolean(flags['refresh-health']);
+    const all = Boolean(flags.all);
+    if ((all && (!refreshHealth || targetUnit || flags.subview !== undefined))
+      || (flags.subview !== undefined && (!targetUnit || !/^\d+$/.test(String(flags.subview))))) {
+      return finalizeOutput({
+        ctx, agent, cmd, args: rawArgv, flags, exitCode: EXIT_ERROR,
+        lines: ['USAGE|flow status [--unit=U [--subview=N]] [--refresh-health] or flow status --refresh-health --all'],
+      });
+    }
 
     const adapterStatus = adapter?.onStatus
-      ? await adapter.onStatus({ unit: targetUnit, subView, refreshHealth, agent })
+      ? await adapter.onStatus({ unit: targetUnit, subView, refreshHealth, all, raw: Boolean(flags.raw), agent })
       : { ok: true, exitCode: EXIT_OK, chrome: 'n/a', solvers: 'n/a', prebuildCache: 'n/a', lines: [] };
 
     const git = getGitMeta(ctx.repoRoot);
@@ -844,7 +850,10 @@ async function main() {
     const git = getGitMeta(ctx.repoRoot);
     let permitTag = 'none(on_default_branch)';
     if (git.branch && git.branch !== (ctx.cfg.defaultBranch || 'main') && git.branch !== 'main' && git.branch !== 'master') {
-      const pRes = issuePermit(ctx, {
+      const existing = readPermit(ctx.stateDir, agent.agentId);
+      const samePermit = existing && !existing.corrupted && existing.role === role && existing.bgBranch === git.branch
+        && (role === 'integrator' || existing.unit === unit) && Date.parse(existing.expiresAt) > Date.now();
+      const pRes = samePermit ? { ok: true, permit: existing } : issuePermit(ctx, {
         agentId: agent.agentId,
         unit,
         role,
@@ -973,6 +982,12 @@ async function main() {
   // -------------------------------------------------------------------------
   if (cmd === 'ship') {
     const unit = flags.unit || 'welcome';
+    if (flags.subview && (unit !== 'original' || !/^[1-9]\d*$/.test(String(flags.subview)))) {
+      return finalizeOutput({
+        ctx, agent, cmd, args: rawArgv, flags, exitCode: EXIT_ERROR,
+        lines: ['USAGE|flow ship --unit=original [--subview=N] or flow ship --unit=U (whole unit)'],
+      });
+    }
     const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const certKey = subView !== null && subView > 1 ? `${unit}_sv${subView}` : unit;
     const res = adapter?.onShip
@@ -980,22 +995,21 @@ async function main() {
           unit,
           subView,
           policy: role,
-          fullExam: true,
-          visual: Boolean(flags.visual),
+          visual: Boolean(flags.visual) && flags.visual !== 'false',
           artifacts: flags.artifacts || null,
           agent,
         })
       : { exitCode: EXIT_OK, lines: ['FLOW1|cmd=ship|status=OK|adapter=none'], domainReceipt: 'NONE' };
 
     if (res.domainReceipt && res.domainReceipt !== 'NONE') {
-      const treeSha = computeTreeFingerprint(ctx.repoRoot);
+      const treeSha = computeTreeFingerprint(ctx.repoRoot, { includeBooks: false });
       const seal = computeKernelSeal(ctx.repoRoot, ctx.cfg.security?.kernelSealPaths || ['scripts/flow_os']);
       recordDomainReceipt(ctx, {
         target: certKey,
         receipt: res.domainReceipt,
         treeSha,
         kernelSha: seal.sha,
-        meta: res.meta || {},
+        meta: { ...res.meta, basis: 'exam_inputs_v1' },
       });
     }
     const shipBudgetKey = res.exitCode !== EXIT_OK ? 'shipFail' : 'ship';
@@ -1080,20 +1094,27 @@ async function main() {
     let domainFresh = true;
     const subView = flags.subview !== undefined && flags.subview !== '' && Number.isFinite(Number(flags.subview)) ? Math.trunc(Number(flags.subview)) : null;
     const domKey = unit ? (subView !== null && subView > 1 ? `${unit}_sv${subView}` : unit) : null;
-    const domEntries = Object.values(store.domain || {});
-    const matchedDom = domKey ? store.domain?.[domKey] : domEntries.sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)))[0];
+    const domEntries = Object.values(store.domain || {}).sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)));
+    const examInputSha = domEntries.some((entry) => entry.meta?.basis === 'exam_inputs_v1')
+      ? computeTreeFingerprint(ctx.repoRoot, { includeBooks: false }) : null;
+    const isFresh = (entry) => entry.kernelSha === fort.kernelSha
+      && entry.treeSha === (entry.meta?.basis === 'exam_inputs_v1' ? examInputSha : treeSha);
+    const matchedDom = domKey ? store.domain?.[domKey] : domEntries.find(isFresh) || domEntries[0];
     if (matchedDom) {
       domainReceipt = matchedDom.receipt;
-      domainFresh = matchedDom.treeSha === treeSha && matchedDom.kernelSha === fort.kernelSha;
+      domainFresh = isFresh(matchedDom);
     }
     if (flags['require-exam'] && (!matchedDom || !domainFresh)) {
-      const svFlag = subView !== null ? ` --subview=${subView}` : '';
+      const prevTarget = !unit && matchedDom?.target?.match(/^original_sv(\d+)$/);
+      const retryUnit = unit || (prevTarget ? 'original' : matchedDom?.target) || 'welcome';
+      const retryView = subView ?? prevTarget?.[1];
+      const svFlag = retryView != null ? ` --subview=${retryView}` : '';
       const lines = [
         formatFlowHeader({
           cmd: 'finish',
           status: 'BLOCKED',
           reason: matchedDom ? 'STALE_TLX11_RECEIPT_AFTER_EDIT' : 'MISSING_TLX11_RECEIPT',
-          fix: `node scripts/flow_os/flow.mjs ship --unit=${unit || 'welcome'}${svFlag} --policy=${policy} --full-exam`,
+          fix: `node scripts/flow_os/flow.mjs ship --unit=${retryUnit}${svFlag} --policy=${policy}`,
         }),
       ];
       return finalizeOutput({ ctx, agent, cmd: 'finish', args: rawArgv, lines, exitCode: EXIT_BLOCKED, flags, legacyTokens: 4000 });
@@ -1203,11 +1224,12 @@ async function main() {
     const r = safeSpawnSync(spec[0], [spec[1], ...passArgs], {
       cwd: ctx.repoRoot,
       env: { ...process.env, ...agent.envOverlay, ...(tool === 'dx' ? { FLOW_OUTER_BUDGET: '1' } : {}) },
+      timeoutMs: tool === 'exam' && passArgs[0] === 'setup' ? 1_200_000 : tool === 'exam' ? 900_000 : undefined,
     });
-    const combined = `${r.stdout || ''}${r.stderr ? '\n' + r.stderr : ''}`.trim();
+    const combined = [r.stdout, r.stderr, r.error?.message].filter(Boolean).join('\n').trim();
     const rawTok = estimateTokens(combined);
     const lines = [
-      formatFlowHeader({ cmd: `exec:${tool}`, status: r.status === 0 ? 'OK' : `EXIT_${r.status}`, raw_tok: rawTok }),
+      formatFlowHeader({ cmd: `exec:${tool}`, status: r.status === 0 ? 'OK' : `EXIT_${r.status ?? 1}` }),
       combined,
     ];
     const execBudgetKey = tool === 'exam' ? 'execExam' : 'exec';
@@ -1459,6 +1481,9 @@ async function main() {
     }
     const compact = Boolean(flags.compact);
     const verbose = Boolean(flags.verbose);
+    if (flags.tier && !['A', 'B', 'all'].includes(flags.tier)) {
+      return finalizeOutput({ ctx, agent, cmd, args: rawArgv, exitCode: EXIT_ERROR, flags, lines: ['USAGE|flow diagnose [--tier=A|B|all]'] });
+    }
     const offset = flags.offset !== undefined ? Math.max(0, Number(flags.offset) || 0) : 0;
     const reqTop = flags.top !== undefined ? Math.max(1, Number(flags.top) || 10) : (compact ? 15 : 10);
     const baseDiagBudget = ctx.cfg.budgets?.diagnose ?? 900;
@@ -1479,11 +1504,8 @@ async function main() {
       offset,
       compact,
       verbose,
-      budgetTokens: diagBudget > 0 ? Math.max(200, diagBudget - 35) : 0,
+      budgetTokens: diagBudget > 0 ? Math.max(1, diagBudget - 45) : 0,
     });
-    const outFlags = (flags.budget === undefined && !flags.raw && diagBudget !== baseDiagBudget)
-      ? { ...flags, budget: diagBudget }
-      : flags;
     return finalizeOutput({
       ctx,
       agent,
@@ -1492,7 +1514,7 @@ async function main() {
       lines: res.lines,
       exitCode: res.ok ? EXIT_OK : EXIT_ERROR,
       budgetKey: 'diagnose',
-      flags: outFlags,
+      flags: { ...flags, budget: 0 },
       legacyTokens: 18000,
     });
   }

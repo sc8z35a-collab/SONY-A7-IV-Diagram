@@ -29,6 +29,7 @@ import {
   writeCacheJson,
 } from './lib/hyper_cache.mjs';
 import { buildCodeAtlas } from './dx/atlas_builder.mjs';
+import { expandCompositeScope } from './flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const ROOT = process.cwd();
 const REGISTRY_REL = 'src/units/registry.ts';
@@ -36,7 +37,8 @@ const DIAGRAM_TYPES_REL = 'src/assemblies/diagram_types.gen.ts';
 const COMPOSITE_MODES = new Set(['integrated', 'camera_body']);
 const SYNC_REGISTRY = process.argv.includes('--sync-registry');
 const SYNC_DIAGRAM_TYPES = process.argv.includes('--sync-diagram-types') || SYNC_REGISTRY;
-const FORCE_FULL = process.argv.includes('--full') || process.argv.includes('--no-cache');
+const FORCE_FULL = process.env.FLOW_NO_CACHE === '1' || process.argv.includes('--full') || process.argv.includes('--no-cache');
+const UNIT_ARG = process.argv.find((a) => a === '--unit' || a.startsWith('--unit='));
 const OUT_DIR_ARG = process.argv.find((a) => a.startsWith('--out-dir='))?.slice(10) || null;
 const AI_MODE = process.argv.includes('--ai');
 
@@ -478,10 +480,21 @@ function classifyPlaygroundRole(unitId, part) {
 }
 
 async function main() {
+  if (process.argv.includes('--help')) {
+    console.log('Usage: npm run catalog -- [--unit=U[,V]] [--sync-registry] [--no-cache] [--ai]');
+    console.log('A unit scope updates that mode and dependent camera composites. Run without --unit for the full catalog.');
+    return;
+  }
   const t0 = Date.now();
   const entries = parseRegistryEntries();
+  const requested = UNIT_ARG?.split('=')[1]?.split(',').map((unit) => unit.trim()) || [];
+  if (UNIT_ARG && (requested.length === 0 || requested.some((unit) => !entries.some((entry) => entry.mode === unit)))) {
+    throw new Error('Use --unit=<registered mode> (or comma-separated modes). Run without --unit for a full catalog.');
+  }
+  const selected = UNIT_ARG ? expandCompositeScope(requested) : null;
+  const scopedEntries = selected ? entries.filter((entry) => selected.has(entry.mode)) : entries;
   if (SYNC_REGISTRY) {
-    syncRegistryPartCounts(entries);
+    syncRegistryPartCounts(scopedEntries);
   }
 
   fs.mkdirSync(NAMES_DIR, { recursive: true });
@@ -489,12 +502,12 @@ async function main() {
   fs.mkdirSync(PG_OUT_DIR, { recursive: true });
 
   if (!AI_MODE) {
-    console.log(`[CATALOG] Extracting exact Box3 sizes & PBR buckets for ${entries.length} modes (STD headless)...`);
+    console.log(`[CATALOG] Extracting exact Box3 sizes & PBR buckets for ${scopedEntries.length}/${entries.length} modes (STD headless)...`);
   }
 
   // Read all 22 JSONs in parallel while spatial workers run!
   const [spatialRes, jsonLoaded] = await Promise.all([
-    extractSpatialAndMaterialInfo(entries),
+    extractSpatialAndMaterialInfo(scopedEntries),
     Promise.all(
       entries.map(async (e) => {
         const jsonAbs = path.join(ROOT, e.dataFile);
@@ -505,6 +518,24 @@ async function main() {
   ]);
   const spatialDataByMode = spatialRes.byMode;
   const jsonByMode = new Map(jsonLoaded.map((x) => [x.mode, x]));
+  if (selected) {
+    for (const entry of entries.filter((e) => !selected.has(e.mode))) {
+      const l2Path = path.join(ROOT, entry.l2File);
+      const l2 = fs.existsSync(l2Path) ? (await fsp.readFile(l2Path, 'utf8')).trimEnd().split('\n').slice(1) : [];
+      const fields = new Map(l2.map((line) => {
+        const columns = line.split('\t');
+        return [columns[0], { size: columns[5], mat: columns[7] }];
+      }));
+      const parts = jsonByMode.get(entry.mode).jsonData.parts;
+      if (fields.size !== parts.length || parts.some((part) => !fields.get(part.id)?.mat)) {
+        throw new Error(`Catalog baseline is missing or changed for ${entry.mode}. Include it in --unit or run a full catalog.`);
+      }
+      spatialDataByMode.set(entry.mode, {
+        sizeByPartId: new Map([...fields].map(([id, data]) => [id, data.size])),
+        matByPartId: new Map([...fields].map(([id, data]) => [id, data.mat])),
+      });
+    }
+  }
   syncOrCheckDiagramTypes(entries, jsonByMode, { write: SYNC_DIAGRAM_TYPES && !OUT_DIR_ARG });
 
   const indexRows = [
@@ -652,7 +683,13 @@ async function main() {
   ]);
   const prevTplCache = FORCE_FULL ? null : readCacheJson(PG_TPL_CACHE_KEY);
 
-  if (!FORCE_FULL && prevTplCache?.hash === tplDepHash && prevTplCache?.json) {
+  const templateModes = ['body', 'mount', 'lens', 'shutter', 'sensor', 'mainboard', 'bionz', 'battery', 'cfexpress', 'evf', 'lcd', 'mishoe', 'mic', 'welcome'];
+  if (selected && templateModes.every((mode) => !selected.has(mode)) && fs.existsSync(pgTplRepoPath)) {
+    const currentTemplates = await fsp.readFile(pgTplRepoPath, 'utf8');
+    if (OUT_ROOT !== ROOT) writePromises.push(fsp.writeFile(pgTplPath, currentTemplates, 'utf8'));
+    pgTplBytes = Buffer.byteLength(currentTemplates, 'utf8');
+    pgTplCount = Object.keys(JSON.parse(currentTemplates).parts).length;
+  } else if (!FORCE_FULL && prevTplCache?.hash === tplDepHash && prevTplCache?.json) {
     writePromises.push(fsp.writeFile(pgTplPath, prevTplCache.json, 'utf8'));
     pgTplBytes = Buffer.byteLength(prevTplCache.json, 'utf8');
     pgTplCount = prevTplCache.count || 0;
@@ -757,7 +794,7 @@ async function main() {
 
   if (AI_MODE) {
     console.log(
-      `[catalog] OK modes=${entries.length} indivParts=${totalIndivParts} atlas={sym:${atlasStats.symbols},graph:${atlasStats.graphNodes},mat:${atlasStats.matKeys},schem:${atlasStats.mappedSchematics}/${atlasStats.schematics},css:${atlasStats.cssRules}} ${(elapsedMs / 1000).toFixed(2)}s leaks=0`
+      `[catalog] OK | spatial: ${spatialRes.rebuiltCount} rebuilt, ${spatialRes.cachedCount} cached, ${entries.length - scopedEntries.length} retained | ${totalIndivParts} parts | ${(elapsedMs / 1000).toFixed(2)}s`
     );
     return;
   }

@@ -143,9 +143,20 @@ int main(int argc, char** argv) {
     double minYieldMpa = 220.0;
     double meanYoungMpa = 110000.0;
     double totalMassG = 0.0;
-    for (const auto& p : scene.parts) {
+    double maxYoungMpa = 0.0;
+    int yieldPartIdx = -1;
+    int youngPartIdx = -1;
+    for (size_t i = 0; i < scene.parts.size(); ++i) {
+      const auto& p = scene.parts[i];
       totalMassG += p.massG;
       if ((p.flags & (tlxm::FLAG_CHASSIS | tlxm::FLAG_FASTENER)) != 0 && p.yieldMpa > 20.0) {
+        if (p.yieldMpa < minYieldMpa || (p.yieldMpa == minYieldMpa && yieldPartIdx < 0)) {
+          yieldPartIdx = static_cast<int>(i);
+        }
+        if (p.youngMpa > maxYoungMpa) {
+          maxYoungMpa = p.youngMpa;
+          youngPartIdx = static_cast<int>(i);
+        }
         minYieldMpa = std::min(minYieldMpa, p.yieldMpa);
         meanYoungMpa = 0.5 * (meanYoungMpa + std::max(1000.0, p.youngMpa));
       }
@@ -198,6 +209,13 @@ int main(int argc, char** argv) {
         << "  \"hertzMaxMpa\": " << tlxm::fmtNum(hertzMaxMpa, 2) << ",\n"
         << "  \"subsurfaceShearMpa\": " << tlxm::fmtNum(subsurfaceShearMpa, 2) << ",\n"
         << "  \"hertzSf\": " << tlxm::fmtNum(hertzSf, 3) << ",\n"
+        << "  \"hertzMinYieldMpa\": " << tlxm::fmtNum(minYieldMpa, 2) << ",\n"
+        << "  \"hertzYieldCapMpa\": " << tlxm::fmtNum(minYieldMpa * 1.6, 2) << ",\n"
+        << "  \"hertzMassG\": " << tlxm::fmtNum(totalMassG, 2) << ",\n"
+        << "  \"hertzMeanYoungGpa\": " << tlxm::fmtNum(meanYoungMpa / 1000.0, 2) << ",\n"
+        << "  \"hertzMaxYoungGpa\": " << tlxm::fmtNum(maxYoungMpa / 1000.0, 2) << ",\n"
+        << "  \"hertzYieldPartIdx\": " << yieldPartIdx << ",\n"
+        << "  \"hertzYoungPartIdx\": " << youngPartIdx << ",\n"
         << "  \"wearDepthUm10k\": " << tlxm::fmtNum(wearDepthUm10k, 4) << ",\n"
         << "  \"nloptResidual\": " << tlxm::fmtNum(minf, 8) << "\n"
         << "}\n";

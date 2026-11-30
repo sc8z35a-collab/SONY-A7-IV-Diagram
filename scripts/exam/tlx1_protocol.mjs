@@ -154,6 +154,7 @@ export function emitTlx1Report({
   maxFails = undefined,
   verbose = false,
   certOutPath = null,
+  checkOnly = false,
 }) {
   fs.mkdirSync(runDir, { recursive: true });
   const dbPath = path.join(runDir, 'results.ndjson');
@@ -178,6 +179,7 @@ export function emitTlx1Report({
         fix: `FIX_ENGINE:${def.engine}:emit_${def.id}`,
         src: `scripts/exam/engines/`,
         sv: 'TLX_GUARD',
+        detail: engineResults[def.engine]?.error ? { error: engineResults[def.engine].error.split('\n')[0] } : null,
       }));
     }
   }
@@ -225,7 +227,7 @@ export function emitTlx1Report({
     passCount,
     totalCount: TEST_REGISTRY.length,
     expandedCount,
-    fullRun,
+    fullRun: fullRun && !checkOnly,
     locksOk,
     failCount,
     errCount,
@@ -254,7 +256,7 @@ export function emitTlx1Report({
   }
 
   // Automatic「V1.1証明」Seal Engraving on 100.0000% PASS, or Instant Revocation if previously engraved and now failing/drifted!
-  let certStatus = 'UNVERIFIED';
+  let certStatus = checkOnly ? 'CHECK_ONLY' : 'UNVERIFIED';
   let certId = 'NONE';
   let attestation = 'LOCAL_UNATTESTED';
   if (verdict === 'PASS' && fullRun && receipt !== 'NONE') {
@@ -282,7 +284,7 @@ export function emitTlx1Report({
       certId = engRes.certId;
       attestation = engRes.attestation || 'LOCAL_UNATTESTED';
     }
-  } else if (ir.sourceKind !== 'selftest') {
+  } else if (!checkOnly && fullRun && ir.sourceKind !== 'selftest') {
     const existingCertPath = path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
     if (fs.existsSync(existingCertPath)) {
       try {
@@ -304,7 +306,7 @@ export function emitTlx1Report({
   const lines = [];
   // 1. Header line (compact AI-native wire protocol — FAIL/WARN/DIFF-only by default -> -95% tokens on PASS!)
   lines.push(
-    `TLX1|u=${cleanField(ir.unitId)}${svTag}|v=1.1|mode=${verificationMode}|verdict=${verdict}|pass=${passCount}|fail=${failCount}|warn=${warnCount}|err=${errCount}|skip=${skipCount}|total=${totalExpected}|exp=${expandedCount}|zdp=${zdp.toFixed(4)}|dur_s=${durationSec.toFixed(2)}|ir=${ir.irSha}|sv=${solversReady}/${solversTotal}|rcpt=${receipt}|v11_cert=${certId}`
+    `TLX1|u=${cleanField(ir.unitId)}${svTag}|v=1.1|mode=${verificationMode}${checkOnly ? '|purpose=CHECK' : ''}|verdict=${verdict}|pass=${passCount}|fail=${failCount}|warn=${warnCount}|err=${errCount}|skip=${skipCount}|total=${totalExpected}|exp=${expandedCount}|zdp=${zdp.toFixed(4)}|dur_s=${durationSec.toFixed(2)}|ir=${ir.irSha}|sv=${solversReady}/${solversTotal}|rcpt=${receipt}|v11_cert=${certId}`
   );
   lines.push(`V11_SEAL|unit=${cleanField(certKey)}${svTag}|status=${certStatus}|attest=${attestation}|mode=${verificationMode}|cert=${certId}`);
   if (diffLine) lines.push(diffLine);
@@ -313,7 +315,23 @@ export function emitTlx1Report({
   const bad = normalized
     .filter((t) => t.status !== 'PASS')
     .sort((a, b) => (sevRank[a.sev] ?? 9) - (sevRank[b.sev] ?? 9) || a.id.localeCompare(b.id));
-  const willEmitRx = (bad.length > 0 || locksFailed.length > 0) && ir.sourceKind !== 'selftest';
+  const willEmitRx = (bad.length > 0 || locksFailed > 0) && ir.sourceKind !== 'selftest';
+  let rxPath = null;
+  let rxLines = [];
+  if (willEmitRx) {
+    try {
+      const rx = compileExamPrescription(ir, normalized, crossLocks, engineResults, { runId, runDir });
+      rxPath = rx.rxPath;
+      rxLines = formatPrescriptionLines(rx.dossier, {
+        maxClusters: verbose ? 15 : 6,
+        compact: !verbose,
+        includeSnippets: verbose,
+        budgetTokens: verbose ? 0 : 470,
+      });
+    } catch {
+      rxLines.push(`RX_ERR|run=${runId}|hint=Use flow exec exam query ${runId} --status=FAIL`);
+    }
+  }
 
   // 2 & 3. Pillar + Engine rollups:
   //   - When willEmitRx && !verbose, collapse up to 60 P|/E| lines into 1 compact FAIL_ENG| line so TLX1_RX fits without double-spill!
@@ -365,7 +383,7 @@ export function emitTlx1Report({
   // 4. FAIL / ERR / WARN detail lines (sorted by severity CRIT > HIGH > MED)
   const effectiveMaxFails = Number.isFinite(Number(maxFails))
     ? Number(maxFails)
-    : (verbose ? 40 : (willEmitRx ? 5 : 40));
+    : (verbose ? 40 : (rxPath ? 0 : 5));
 
   const shown = bad.slice(0, effectiveMaxFails);
   for (const f of shown) {
@@ -387,7 +405,7 @@ export function emitTlx1Report({
     if (f.ev && f.ev !== '-') fields.push(`ev=${cleanField(f.ev)}`);
     lines.push(fields.join('|'));
   }
-  if (bad.length > shown.length) {
+  if (bad.length > shown.length && (!rxPath || verbose)) {
     lines.push(`F_TRUNC|shown=${shown.length}|total_bad=${bad.length}|next=node scripts/flow_os/flow.mjs diagnose ${runId}`);
   }
 
@@ -401,21 +419,7 @@ export function emitTlx1Report({
   }
 
   // 6. Auto-Root-Cause & Code-Direct Prescription Dossier (ONLY when FAIL/WARN/ERR/XFAIL -> 0 overhead on PASS!)
-  let rxPath = null;
-  if (willEmitRx) {
-    try {
-      const rx = compileExamPrescription(ir, normalized, crossLocks, engineResults, { runId, runDir });
-      rxPath = rx.rxPath;
-      const rxLines = formatPrescriptionLines(rx.dossier, {
-        maxClusters: verbose ? 15 : 6,
-        includeSnippets: true,
-        budgetTokens: verbose ? 0 : 660,
-      });
-      lines.push(...rxLines);
-    } catch {
-      // never fail report emission if prescription tracer encounters synthetic/missing source
-    }
-  }
+  lines.push(...rxLines);
 
   // 7. Actionable AI next-step summary line
   const srcCounts = new Map();
@@ -433,8 +437,8 @@ export function emitTlx1Report({
     .map(([k, v]) => `${k}:${v}`)
     .join(',') || 'NONE';
   const nextCmd =
-    (failEngines.size > 0 || locksFailed.length > 0)
-      ? `node scripts/flow_os/flow.mjs diagnose ${runId}`
+    (failEngines.size > 0 || locksFailed > 0)
+      ? rxPath ? `node scripts/flow_os/flow.mjs diagnose ${runId}` : `node scripts/flow_os/flow.mjs exec exam query ${runId}`
       : 'DONE';
   lines.push(`S|run=${runId}|top_src=${topSrc}|next=${nextCmd}|db=${dbPath}${rxPath ? `|rx=${rxPath}` : ''}`);
 
@@ -453,6 +457,7 @@ export function emitTlx1Report({
     exitCode,
     verdict,
     receipt,
+    certStatus,
     passCount,
     failCount,
     warnCount,

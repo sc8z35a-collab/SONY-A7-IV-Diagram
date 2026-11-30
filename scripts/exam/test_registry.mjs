@@ -63,7 +63,7 @@ export const ENGINES = Object.freeze([
   { id: 'EX18', pillar: 'P07', name: 'FreeFEM++ Quasi-Static EMC Shielding, Slot λ/20 & RF', solvers: ['FREEFEM', 'NX'], memMb: 900, cpuSlots: 1, timeoutSec: 180, deps: ['EX02'] },
   { id: 'EX19', pillar: 'P07', name: '100,000-Ray 3D Monte-Carlo Optics, TIR, Stray & MTF', solvers: ['NUMPY_MC', 'SCIPY'], memMb: 900, cpuSlots: 1, timeoutSec: 180, deps: ['EX02'] },
   { id: 'EX20', pillar: 'P07', name: 'ToF/Lux/Camera/RF 3D Sightline Cone 0% Occlusion', solvers: ['FCL', 'SP_RAY'], memMb: 500, cpuSlots: 1, timeoutSec: 90, deps: ['EX01'] },
-  { id: 'EX21', pillar: 'P07', name: 'FreeFEM++ Helmholtz Cavity Acoustics & Louver Backpressure', solvers: ['FREEFEM', 'OPENFOAM'], memMb: 900, cpuSlots: 1, timeoutSec: 180, deps: ['EX29'] },
+  { id: 'EX21', pillar: 'P07', name: 'FreeFEM++ Helmholtz Cavity Acoustics & Louver Backpressure', solvers: ['FREEFEM', 'OPENFOAM'], memMb: 900, cpuSlots: 1, timeoutSec: 180, deps: ['EX29', 'EX07'] },
 
   // Pillar 8: Z3 Formal Math Proofs & Yosys/Verilator Control FSM
   { id: 'EX32', pillar: 'P08', name: 'Z3 SMT Mathematical Proof of Zero Contradiction/Deadlock', solvers: ['Z3'], memMb: 700, cpuSlots: 1, timeoutSec: 180, deps: ['EX09', 'EX11', 'EX16'] },

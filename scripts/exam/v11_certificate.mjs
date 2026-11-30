@@ -17,8 +17,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { computeFullExamKernelClosure } from './kernel_closure.mjs';
-import { signWithExternalEd25519 } from '../flow_os/crypto_attestation.mjs';
+import { signWithExternalEd25519, verifyEd25519Attestation } from '../flow_os/crypto_attestation.mjs';
+import { atomicWriteSync } from '../flow_os/kernel_config.mjs';
 import { resolveCertKey } from '../spatial_engine/scene_extractor.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -128,6 +130,15 @@ export function formatV11CertId(payload, sigHex) {
   return `V11-CERT:${payload.unitId}:${payload.primarySha256.slice(0, 12)}:${payload.examKernelSha256.slice(0, 8)}:${payload.testsPassed}/${payload.testsTotal}:${sigHex.slice(0, 16)}`;
 }
 
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function writeIfChanged(file, text) {
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return;
+  atomicWriteSync(file, text);
+}
+
 /**
  * Strictly enforce 100.0000% PASS before engraving「V1.1証明」.
  * Refuses issuance on ANY fail, warn, err, skip, lock failure, or missing solver!
@@ -179,13 +190,15 @@ export function engraveV11Certificate({
 
   const hashes = computeAllTiers3dSha256(ir);
   const examKernelSha256 = computeExamKernelSha256(REPO_ROOT);
-  const manifestPath = '/tmp/tlx_env_manifest.json';
-  const solverManifestSha256 = fs.existsSync(manifestPath)
-    ? crypto.createHash('sha256').update(fs.readFileSync(manifestPath)).digest('hex')
+  const manifest = readJson('/tmp/tlx_env_manifest.json');
+  const solverManifest = manifest && Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== 'generated_at'));
+  const solverManifestSha256 = solverManifest
+    ? crypto.createHash('sha256').update(JSON.stringify(solverManifest)).digest('hex')
     : 'MISSING';
   const verificationMode = ir.verificationMode || (ir.sourceKind === 'real_project' ? 'REAL_ARTIFACT' : 'CAD_PROXY');
 
   const certKey = ir.certKey || resolveCertKey(ir.unitId, ir.subView);
+  const outPath = certOutPath || path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
   const payload = {
     schema: 'v1.1-cert/1.1',
     sealTitleJa: 'THE LAST EXAM V1.1 設計事前検証保証証明 (Verification)',
@@ -215,19 +228,36 @@ export function engraveV11Certificate({
   };
   const signature = signV11CertificatePayload(payload);
   const certId = formatV11CertId(payload, signature);
-  const attest = signWithExternalEd25519('V11_CERT', { ...payload, signature, certId });
-  const cert = { ...payload, signature, certId, ...attest, status: 'CERTIFIED' };
+  let cert = null;
+  const previous = writeToDisk ? readJson(outPath) : null;
+  if (previous?.status === 'CERTIFIED' && previous.signature === signature && previous.certId === certId
+    && typeof previous.issuedAt === 'string' && Number.isFinite(Date.parse(previous.issuedAt))) {
+    const samePayload = { ...payload, issuedAt: previous.issuedAt };
+    const oldPayload = Object.fromEntries(Object.keys(samePayload).map((key) => [key, previous[key]]));
+    if (isDeepStrictEqual(samePayload, oldPayload)) {
+      const attest = signWithExternalEd25519('V11_CERT', { ...samePayload, signature, certId });
+      const sameSignedResult = previous.attestation === attest.attestation
+        && previous.ed25519Signature === attest.ed25519Signature;
+      const verifiedPreviousAttestation = previous.attestation === 'CI_ATTESTED'
+        && !attest.attested && verifyEd25519Attestation('V11_CERT', {
+          ...samePayload, signature, certId, ed25519Signature: previous.ed25519Signature,
+        }, { repoRoot: REPO_ROOT }).attested;
+      if (sameSignedResult || verifiedPreviousAttestation) cert = previous;
+    }
+  }
+  if (!cert) {
+    const attest = signWithExternalEd25519('V11_CERT', { ...payload, signature, certId });
+    cert = { ...payload, signature, certId, ...attest, status: 'CERTIFIED' };
+  }
 
   if (writeToDisk) {
-    const outPath = certOutPath || path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, JSON.stringify(cert, null, 2) + '\n');
+    if (cert !== previous) writeIfChanged(outPath, JSON.stringify(cert, null, 2) + '\n');
     if (!certOutPath && ir.sourceKind !== 'selftest' && ir.sourceKind !== 'playground') {
       regenerateCertificatesTs(REPO_ROOT);
     }
   }
 
-  return { issued: true, status: 'CERTIFIED', certId, certKey, attestation: attest.attestation, cert };
+  return { issued: true, status: 'CERTIFIED', certId, certKey, attestation: cert.attestation, cert };
 }
 
 /**
@@ -237,6 +267,9 @@ export function engraveV11Certificate({
 export function verifyV11CertificateAgainstScene(cert, liveSceneOrIr, opts = {}) {
   if (!cert || (cert.schema !== 'v1.1-cert/1.0' && cert.schema !== 'v1.1-cert/1.1')) {
     return { valid: false, status: 'UNVERIFIED', reason: 'NO_CERTIFICATE' };
+  }
+  if (String(cert.status || '').startsWith('REVOKED')) {
+    return { valid: false, status: 'REVOKED', reason: cert.revokedReason || 'PREVIOUSLY_REVOKED' };
   }
   const expectedSig = signV11CertificatePayload(cert);
   if (cert.signature !== expectedSig || cert.certId !== formatV11CertId(cert, expectedSig)) {
@@ -285,7 +318,7 @@ export function revokeUnitCertificate(unitIdOrCertKey, reason = 'GEOMETRY_DRIFT'
     cur.status = 'REVOKED';
     cur.revokedAt = new Date().toISOString();
     cur.revokedReason = reason;
-    fs.writeFileSync(certPath, JSON.stringify(cur, null, 2) + '\n');
+    writeIfChanged(certPath, JSON.stringify(cur, null, 2) + '\n');
   } catch {
     fs.rmSync(certPath, { force: true });
   }
@@ -308,7 +341,7 @@ export function regenerateCertificatesTs(repoRoot = REPO_ROOT) {
       try {
         const c = JSON.parse(fs.readFileSync(path.join(certDir, f), 'utf8'));
         if (c.status !== 'CERTIFIED') continue;
-        const chk = verifyV11CertificateAgainstScene(c, null, { checkKernel: true, repoRoot });
+        const chk = verifyV11CertificateAgainstScene(c, null, { checkKernel: false });
         if (chk.valid && c.examKernelSha256 === liveKernel) {
           active[c.unitId] = {
             certId: c.certId,
@@ -371,8 +404,7 @@ export const V11_EXAM_KERNEL_SHA256 = ${JSON.stringify(liveKernel)};
 
 export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(${JSON.stringify(active, null, 2)});
 `;
-  fs.mkdirSync(path.dirname(outTs), { recursive: true });
-  fs.writeFileSync(outTs, tsContent);
+  writeIfChanged(outTs, tsContent);
   return { count: Object.keys(active).length, outTs };
 }
 
@@ -555,12 +587,30 @@ export async function runV11CertificateSelftest() {
   });
 
   // 2. 100.0% PASS MUST engrave!
-  const r100 = engraveV11Certificate({
+  const passing = {
     ir: irClean, enginesPassed: 48, enginesTotal: 48, testsPassed: 1080, testsTotal: 1080,
     locksPassed: 28, locksTotal: 28, solversReady: 48, solversTotal: 48,
     fullRun: true, failCount: 0, warnCount: 0, errCount: 0, skipCount: 0,
     tlxReceipt: 'TLX11-RECEIPT:test0000:selftest_cert:1080/1080:2500:abcd1234ef', writeToDisk: false,
-  });
+  };
+  const r100 = engraveV11Certificate(passing);
+
+  const workspace = process.env.FLOW_AGENT_WS || '/tmp/flow_ws';
+  fs.mkdirSync(workspace, { recursive: true });
+  const testDir = fs.mkdtempSync(path.join(workspace, 'v11-idempotence-'));
+  let stable = false;
+  try {
+    const certOutPath = path.join(testDir, 'sample.v1_1.cert.json');
+    const firstCert = engraveV11Certificate({ ...passing, writeToDisk: true, certOutPath });
+    const written = fs.readFileSync(certOutPath, 'utf8');
+    const oldMtime = new Date(1000);
+    fs.utimesSync(certOutPath, oldMtime, oldMtime);
+    const secondCert = engraveV11Certificate({ ...passing, writeToDisk: true, certOutPath });
+    stable = firstCert.cert.issuedAt === secondCert.cert.issuedAt
+      && fs.readFileSync(certOutPath, 'utf8') === written && fs.statSync(certOutPath).mtimeMs === 1000;
+  } finally {
+    fs.rmSync(testDir, { recursive: true, force: true });
+  }
 
   // 3. Intact 3D scene MUST verify CERTIFIED!
   const vIntact = verifyV11CertificateAgainstScene(r100.cert, irClean);
@@ -611,6 +661,7 @@ export async function runV11CertificateSelftest() {
   const ok =
     !r99.issued &&
     r100.issued &&
+    stable &&
     vIntact.valid &&
     !vDrift.valid &&
     vDrift.status === 'REVOKED_GEOMETRY_DRIFT' &&

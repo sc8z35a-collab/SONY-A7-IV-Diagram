@@ -37,7 +37,7 @@ function walkDirSorted(dirAbs, rootAbs, out = []) {
 /**
  * Compute deterministic working-tree SHA-256 fingerprint across tracked + untracked non-ignored files.
  */
-export function computeTreeFingerprint(repoRoot) {
+export function computeTreeFingerprint(repoRoot, { includeBooks = true } = {}) {
   const hash = crypto.createHash('sha256');
   let files = [];
   try {
@@ -47,13 +47,14 @@ export function computeTreeFingerprint(repoRoot) {
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    files = out.split('\0').filter(Boolean).sort();
+    files = [...new Set(out.split('\0').filter(Boolean))].sort();
   } catch {
     files = walkDirSorted(repoRoot, repoRoot).sort();
   }
 
   for (const rel of files) {
     if (rel.startsWith('docs/') || rel.startsWith('dist/')) continue;
+    if (!includeBooks && (rel === 'AGENTS.md' || rel === 'README.md')) continue;
     const abs = path.join(repoRoot, rel);
     let st;
     try {
