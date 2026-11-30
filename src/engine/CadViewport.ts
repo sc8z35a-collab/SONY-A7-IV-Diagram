@@ -14,6 +14,7 @@ import {
 } from '../assemblies/types';
 import { GPU_PROFILE } from './GpuOptimizer';
 import { UnitV2Runtime } from '../core/unit_v2_runtime';
+import { downloadActiveSceneCad } from '../core/cad_browser_exporter';
 import { V11SealVerification, verifyRegisteredUnitV11Seal } from '../core/v11_seal_verifier';
 import { hasRegisteredUnit, listRegisteredUnits, loadRegisteredUnitMeta } from '../units/registry';
 import { getMaxMiraiSubView } from '../units/mirai_volumes';
@@ -810,12 +811,8 @@ export class CadViewport {
   public setQuality(quality: GraphicsQuality): void {
     if (this.quality === quality && !this.v2Runtime.hasBuildFailed()) return;
     this.quality = quality;
-    if (this.initialActivated) {
-      void this.v2Runtime
-        .setQuality(quality, this.camera, this.sectionAxis !== 'off')
-        .catch((err) => {
-          console.error(`[CadViewport] Failed to switch quality to '${quality}':`, err);
-        });
+    if (this.initialActivated && !this.isMetaOnlyActive()) {
+      this.activateCurrentMode();
     }
     this.callbacks.onQualityChanged?.(quality);
     this.markDirty(2);
@@ -999,9 +996,9 @@ export class CadViewport {
   }
 
   public async exportActiveScene(format: 'stl' | 'glb' = 'stl'): Promise<void> {
+    if (!this.v2Runtime.isReady() || this.v2Runtime.getActiveUnitId() !== this.mode) return;
     const root = this.v2Runtime.getActiveRootGroup();
     if (!root) return;
-    const { downloadActiveSceneCad } = await import('../core/cad_browser_exporter');
     const sv = this.mode === 'original' ? `_sv${this.originalSubView}` : '';
     downloadActiveSceneCad(root, `${this.mode}${sv}`, format);
   }

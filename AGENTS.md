@@ -82,7 +82,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 | `auto` | `<bootstrap\|research\|dev\|certify\|fabricate\|factory\|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]` | 850 | 6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached). |
 | `inspect` | `<unit\|partId\|file#Sym\|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]` | 400 | Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule). |
 | `heal` | `[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] \| selftest` | 400 | 0-tok SciPy LP + EX-DELTA Tier-A repair -> `<U>.pose.tsv`; `--bake --apply` for Stage-2. |
-| `verify` | `[--suite=build\|selftest\|all\|<check[,check]>] [--parallel] [--cached\|--no-cache]` | 300 | `build` runs catalog (includes atlas), then validate (includes tsc). `selftest` runs bg, dx, sp and flow. |
+| `verify` | `[--suite=build\|selftest\|all\|<check[,check]>] [--parallel] [--concurrency=N] [--cached\|--no-cache]` | 300 | `build` runs catalog (includes atlas), then validate (includes tsc). `selftest` runs bg, dx, sp and flow. |
 | `cache` | `status \| clear` | 150 | Inspect/clear `.git/flow_os/` content-hash test cache. |
 | `ship` | `--unit=<U> [--subview=N] [--policy=worker\|integrator] [--visual]` | 350 | Uncached full EXAM. Integrator publishes the verified web build with the issued certificate and updates health/books. |
 | `park` | `[--checkpoint] [--next="<text>"] [--artifacts=DIR]` | 150 | Stops `pp`, `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges spills. |

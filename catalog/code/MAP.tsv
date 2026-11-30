@@ -20,11 +20,11 @@ assemblies	src/assemblies/sensor	21	18587	665312	explanations.ts,macroParts.ts,m
 assemblies	src/assemblies/sensorFab	33	13299	497555	sensorFabExplanations.ts,sensorFabParts.ts,sensorFabPhysicsOverlay.ts,sensorFabVol1Explanations.ts
 assemblies	src/assemblies/shutter	15	10386	358058	shutterExplanations.ts,shutterMicroExplanations.ts,shutterMicroParts.ts,shutterParts.ts
 assemblies	src/assemblies/welcome	13	15091	883342	welcomeGeometry.ts,welcomeGlyphMetrologyParts.ts,welcomeGlyphPrecisionParts.ts,welcomeGlyphUltraDetailParts.ts
-core	src/core	18	15149	550155	cad_browser_exporter.ts,cad_primitives.ts,capture_bridge.ts,dispose.ts
+core	src/core	18	15068	547681	cad_browser_exporter.ts,cad_primitives.ts,capture_bridge.ts,dispose.ts
 data	src/data	23	3725	10536313	battery.json,bionz.json,bionz_v2.json,body.json
 data	src/data/mirai_library	10	10	846360	glossary.json,matrix.json,vol01.json,vol02.json
-engine	src/engine	6	6214	220419	CadHelpers.ts,CadViewport.ts,FastCadGeometry.ts,GpuOptimizer.ts
-playground	src/playground	6	6808	1609057	CadPlaygroundStudio.ts,CameraEngineeringGrader.ts,PartGeometryExtractor.ts,PlyaVerificationPipeline.ts
+engine	src/engine	6	6211	220337	CadHelpers.ts,CadViewport.ts,FastCadGeometry.ts,GpuOptimizer.ts
+playground	src/playground	6	6790	1609121	CadPlaygroundStudio.ts,CameraEngineeringGrader.ts,PartGeometryExtractor.ts,PlyaVerificationPipeline.ts
 playground	src/playground/exam_core	5	2738	159140	BrowserPhysicsSolvers.ts,ExactMeshBvh.ts,ExamPlaygroundWorker.ts,MaterialPhysicsDb.ts
 scripts	scripts	11	7016	280377	bg.mjs,build_mirai_content.mjs,capture_engine.mjs,dx.mjs
 scripts	scripts/bench	3	1627	67244	benchmark_hyper_before_after.mjs,verify_ultra_motion_and_hud.mjs,verify_v3_kine_fast_ultra_ux.mjs
@@ -34,7 +34,7 @@ scripts	scripts/exam	10	5114	279035	exam_prescription.mjs,exam_targets.mjs,ir_co
 scripts	scripts/exam/engines	12	4226	273598	cross_solver_lock.mjs,p01_geometry_contact.mjs,p02_fea_multibody.mjs,p03_dfm_dfa_fasteners.mjs
 scripts	scripts/exam/shared	1	429	22119	material_physics_db.mjs
 scripts	scripts/flow_adapters/sony_a7iv_cad	9	3957	151454	adapter.mjs,cad_exporter.mjs,defect_capsule.mjs,defect_clusterer.mjs
-scripts	scripts/flow_os	25	11550	511815	audit_ledger.mjs,builtin_pipelines.mjs,crypto_attestation.mjs,doc_compiler.mjs
+scripts	scripts/flow_os	25	11584	513802	audit_ledger.mjs,builtin_pipelines.mjs,crypto_attestation.mjs,doc_compiler.mjs
 scripts	scripts/lib	4	721	26392	catalog_worker.mjs,hyper_cache.mjs,publish_web.mjs,validate_worker.mjs
 scripts	scripts/sokutei_core	3	1835	67732	domains.mjs,stats.mjs,telemetry.mjs
 scripts	scripts/spatial_engine	5	3241	121322	audit_physics.mjs,exact_geometry.mjs,renderers.mjs,scene_extractor.mjs

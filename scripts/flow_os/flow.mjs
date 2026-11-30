@@ -75,7 +75,7 @@ import {
 } from './swarm_orchestrator.mjs';
 import { auditTwoBooks, auditTwoBooksFast, readBookSection } from './doc_compiler.mjs';
 import { syncTwoBooks } from './doc_sync.mjs';
-import { getToolSpec, TOOL_SPECS } from './tool_specs.mjs';
+import { FLOW_CLI_TABLE, getToolSpec, TOOL_SPECS } from './tool_specs.mjs';
 import { generateHumanReport } from './human_report.mjs';
 import { exportFlowTemplate, initFlowRepo } from './template_exporter.mjs';
 import { executeMacroDag, validateMacroSpec } from './macro_engine.mjs';
@@ -164,8 +164,12 @@ function parseCli(argv) {
   return { cmd, pos, flags, tail };
 }
 
-function printHelp() {
-  process.stdout.write(formatCliHelpLines().join('\n') + '\n');
+function printHelp(cmd) {
+  const spec = FLOW_CLI_TABLE.find((entry) => entry.cmd === cmd);
+  const lines = spec && cmd !== 'help'
+    ? [`USAGE|flow ${cmd} ${spec.flags}`, spec.notes]
+    : formatCliHelpLines();
+  process.stdout.write(lines.join('\n') + '\n');
 }
 
 function finalizeOutput({ ctx, agent, cmd, args, lines, exitCode, budgetKey, flags, legacyTokens, healStats, ndjson = false }) {
@@ -241,9 +245,9 @@ async function main() {
   const rawArgv = process.argv.slice(2);
   const { cmd, pos, flags, tail } = parseCli(rawArgv);
 
-  if (flags.help && pos.length === 0) {
-    printHelp();
-    process.exit(EXIT_OK);
+  if (flags.help && (cmd !== 'exec' || pos.length === 0)) {
+    printHelp(cmd);
+    return;
   }
   const missingValue = Object.keys(flags).find((name) => VALUE_FLAGS.has(name) && (flags[name] === true || flags[name] === ''));
   if (missingValue || (flags.budget !== undefined && (!/^\d+$/.test(flags.budget) || !Number.isSafeInteger(Number(flags.budget))))) {
@@ -347,34 +351,55 @@ async function main() {
     const relTarget = path.relative(ctx.repoRoot, conf.canonical).replace(/\\/g, '/');
     const isDataJson = /^src\/data\/.+\.json$/.test(relTarget);
 
+    const nextOpts = [
+      ...(flags.cwd ? [`--cwd=${ctx.repoRoot}`] : []),
+      ...(flags.budget !== undefined ? [`--budget=${maxTokens}`] : []),
+    ].map(quoteShellArg);
+    const headerFor = (last, truncated, hasMore = false) => {
+      const header = `FLOW1|cmd=slice|file=${path.basename(conf.canonical)}|span=${s}-${last}/${allLines.length}`
+        + (truncated > 0 ? `|trunc_lines=${truncated}` : '')
+      if (!hasMore) return header;
+      const next = ['node scripts/flow_os/flow.mjs slice', quoteShellArg(conf.canonical), `${last + 1}-${actualEnd}`, ...nextOpts].join(' ');
+      return `${header}|budget=${maxTokens}|next=${next}`;
+    };
     let truncatedLines = 0;
     const outLines = [];
     if (isDataJson && !isRaw) {
       outLines.push('HINT|Large JSON detected; prefer `node scripts/flow_os/flow.mjs inspect <partId>` to avoid JSON token bloat.');
     }
-    let tokAcc = 32;
+    let bodyTokens = outLines.length ? estimateTokens(outLines.join('\n') + '\n') : 0;
+    const lineCosts = [];
     let lastIncluded = s - 1;
-    let budgetStopped = false;
     for (let ln = s; ln <= actualEnd; ln++) {
       let rawLine = redactSecrets(allLines[ln - 1] ?? '');
-      if (rawLine.length > maxLineChars) {
-        truncatedLines++;
+      const wasTruncated = rawLine.length > maxLineChars;
+      if (wasTruncated) {
         rawLine = `${rawLine.slice(0, maxLineChars)}... [L${ln} truncated ${rawLine.length}ch->${maxLineChars}ch; pass --raw or use inspect <partId>]`;
       }
       const formatted = `${ln}: ${rawLine}`;
-      const lineTok = estimateTokens(formatted + '\n');
-      if (maxTokens > 0 && lastIncluded >= s && tokAcc + lineTok > maxTokens) {
-        budgetStopped = true;
-        break;
-      }
+      const nextTruncated = truncatedLines + Number(wasTruncated);
+      const lineTokens = maxTokens > 0 ? estimateTokens(formatted + '\n') : 0;
+      if (maxTokens > 0 && bodyTokens + lineTokens + estimateTokens(headerFor(ln, nextTruncated) + '\n') > maxTokens) break;
       outLines.push(formatted);
-      tokAcc += lineTok;
+      if (maxTokens > 0) lineCosts.push({ tokens: lineTokens, truncated: Number(wasTruncated) });
+      bodyTokens += lineTokens;
+      truncatedLines = nextTruncated;
       lastIncluded = ln;
     }
-    const hdrExtra = [
-      ...(truncatedLines > 0 ? [`trunc_lines=${truncatedLines}`] : []),
-      ...(budgetStopped ? [`budget=${maxTokens}`, `next=node scripts/flow_os/flow.mjs slice ${quoteShellArg(conf.canonical)} ${lastIncluded + 1}-${actualEnd}`] : []),
-    ];
+    while (maxTokens > 0 && lastIncluded >= s && lastIncluded < actualEnd
+      && bodyTokens + estimateTokens(headerFor(lastIncluded, truncatedLines, true) + '\n') > maxTokens) {
+      const dropped = lineCosts.pop();
+      outLines.pop();
+      bodyTokens -= dropped.tokens;
+      truncatedLines -= dropped.truncated;
+      lastIncluded--;
+    }
+    if (lastIncluded < s) {
+      process.stdout.write('FLOW1|cmd=slice|status=BUDGET_TOO_SMALL|hint=Increase --budget or use --raw for this range.\n');
+      process.exitCode = EXIT_ERROR;
+      return;
+    }
+    const output = `${headerFor(lastIncluded, truncatedLines, lastIncluded < actualEnd)}\n${outLines.join('\n')}\n`;
     if (
       ctx.stateDir &&
       fs.existsSync(ctx.stateDir) &&
@@ -382,22 +407,19 @@ async function main() {
       /^(?:spill_|dag_)/.test(path.basename(conf.canonical))
     ) {
       try {
+        const tokens = estimateTokens(output);
         recordTokenTelemetry(ctx.stateDir, {
           cmd: 'slice',
-          emittedTokens: tokAcc,
-          actualRawTokens: tokAcc,
-          legacyTokens: tokAcc,
+          emittedTokens: tokens,
+          actualRawTokens: tokens,
+          legacyTokens: tokens,
           isSpillSlice: true,
         });
       } catch {
         // never fail slice on telemetry
       }
     }
-    process.stdout.write(
-      `FLOW1|cmd=slice|file=${path.basename(conf.canonical)}|span=${s}-${Math.max(s, lastIncluded)}/${allLines.length}${hdrExtra.length ? `|${hdrExtra.join('|')}` : ''}\n` +
-        outLines.join('\n') +
-        '\n'
-    );
+    process.stdout.write(output);
     process.exitCode = EXIT_OK;
     return;
   }
@@ -480,6 +502,12 @@ async function main() {
   // -------------------------------------------------------------------------
   if (cmd === 'cache') {
     const sub = pos[0] || 'status';
+    if (sub !== 'status' && sub !== 'clear') {
+      return finalizeOutput({
+        ctx, agent, cmd, args: rawArgv, flags, exitCode: EXIT_ERROR,
+        lines: [formatFlowHeader({ cmd, status: 'ERR', msg: `Unknown cache command "${sub}". Use status or clear.` })],
+      });
+    }
     if (sub === 'clear') {
       clearTestCache(ctx.stateDir);
       return finalizeOutput({
@@ -508,6 +536,12 @@ async function main() {
         : suite === 'build' ? buildJobs : suite.split(',').map((s) => s.trim()).filter(Boolean);
     const allowCache = Boolean(flags.cached) && !flags['no-cache'] && process.env.FLOW_NO_CACHE !== '1';
     const conc = flags.concurrency ? Number(flags.concurrency) : (flags.parallel === 'false' ? 1 : null);
+    if (conc !== null && (!Number.isSafeInteger(conc) || conc < 1)) {
+      return finalizeOutput({
+        ctx, agent, cmd, args: rawArgv, flags, exitCode: EXIT_ERROR,
+        lines: [formatFlowHeader({ cmd, status: 'ERR', msg: '--concurrency must be a positive integer.' })],
+      });
+    }
     const res = await runParallelChecks(ctx, agent, jobs, { allowCache, concurrency: conc });
     const lines = [
       formatFlowHeader({
