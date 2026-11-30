@@ -29,6 +29,9 @@ export interface ViewportCallbacks {
 }
 
 const COMPOSITE_UNIT_IDS = new Set(['integrated', 'camera_body']);
+// Ignore floating-point noise from OrbitControls' spherical-coordinate round trip.
+const CAMERA_POSITION_EPSILON_SQ = 1e-10;
+const CAMERA_ROTATION_EPSILON_SQ = 1e-14;
 const _focusBox = new THREE.Box3();
 const _focusCenter = new THREE.Vector3();
 const _focusOffset = new THREE.Vector3();
@@ -104,9 +107,12 @@ export class CadViewport {
   private camStartTarget = new THREE.Vector3();
   private camEndTarget = new THREE.Vector3();
   private camAnimT = 0;
-  private wheelMotionFrames = 0;
+  private orbitGestureActive = false;
+  private orbitGestureMoved = false;
   private prevCamPos = new THREE.Vector3();
   private prevCamQuat = new THREE.Quaternion();
+  private prevCamFov = 0;
+  private prevCamZoom = 0;
   private prevCamInitialized = false;
   private emaRenderMs = 12;
   private fastStageCooldown = 0;
@@ -121,7 +127,6 @@ export class CadViewport {
   private boundPointerMove: ((e: PointerEvent) => void) | null = null;
   private boundPointerLeave: (() => void) | null = null;
   private boundPointerUp: ((e: PointerEvent) => void) | null = null;
-  private boundWheel: (() => void) | null = null;
   private boundTouchStart: (() => void) | null = null;
 
   // WebGL context-loss & visibility lifecycle
@@ -518,13 +523,10 @@ export class CadViewport {
       return;
     }
     this.camAnimActive = false;
-    this.wheelMotionFrames = 0;
     this.updateDynamicClipPlanes();
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
-    this.prevCamPos.copy(this.camera.position);
-    this.prevCamQuat.copy(this.camera.quaternion);
-    this.prevCamInitialized = true;
+    this.rememberCameraPose();
     this.v2Runtime.setUltraMotionProxyActive(false);
     this.v2Runtime.ensureShadersWarmed(this.camera);
     this.v2Runtime.syncExplode(this.currentExplode);
@@ -1347,12 +1349,11 @@ export class CadViewport {
       this.controls.target.copy(target);
       this.controls.update();
       this.updateDynamicClipPlanes();
-      this.prevCamPos.copy(this.camera.position);
-      this.prevCamQuat.copy(this.camera.quaternion);
-      this.prevCamInitialized = true;
-      this.wheelMotionFrames = 0;
+      this.rememberCameraPose();
       this.fastStageCooldown = 0;
-      this.v2Runtime.setMotionStage(this.quality === 'standard_lite' ? 'lite' : 'ultra');
+      if (!this.orbitGestureMoved) {
+        this.v2Runtime.setMotionStage(this.quality === 'standard_lite' ? 'lite' : 'ultra');
+      }
       this.markDirty();
     } else {
       this.animateCameraTo(pos, target);
@@ -1375,7 +1376,6 @@ export class CadViewport {
     rollDeg?: number
   ): void {
     this.camAnimActive = false;
-    this.wheelMotionFrames = 0;
     this.camera.position.copy(pos);
     this.controls.target.copy(target);
     if (typeof fov === 'number' && Number.isFinite(fov)) {
@@ -1401,9 +1401,7 @@ export class CadViewport {
     }
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld(true);
-    this.prevCamPos.copy(this.camera.position);
-    this.prevCamQuat.copy(this.camera.quaternion);
-    this.prevCamInitialized = true;
+    this.rememberCameraPose();
     this.v2Runtime.setUltraMotionProxyActive(false);
     this.markDirty();
   }
@@ -1956,6 +1954,14 @@ export class CadViewport {
     this.wakeLoop();
   }
 
+  private rememberCameraPose(): void {
+    this.prevCamPos.copy(this.camera.position);
+    this.prevCamQuat.copy(this.camera.quaternion);
+    this.prevCamFov = this.camera.fov;
+    this.prevCamZoom = this.camera.zoom;
+    this.prevCamInitialized = true;
+  }
+
   public requestRenderFrame(): void {
     this.markDirty(2);
   }
@@ -2206,11 +2212,14 @@ export class CadViewport {
     this.cachedDomRect = dom.getBoundingClientRect();
 
     this.controls.addEventListener('start', () => {
+      this.orbitGestureActive = true;
       this.v2Runtime.setCameraDragging(true);
       this.wakeLoop();
     });
 
     this.controls.addEventListener('end', () => {
+      this.orbitGestureActive = false;
+      this.orbitGestureMoved = false;
       this.v2Runtime.setCameraDragging(false);
       this.markDirty(2);
     });
@@ -2226,7 +2235,10 @@ export class CadViewport {
 
     this.boundPointerMove = (e: PointerEvent) => {
       if (this.customSceneRenderer) return;
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch') {
+        this.wakeLoop();
+        return;
+      }
       const rect = this.cachedDomRect ?? (this.cachedDomRect = dom.getBoundingClientRect());
       if (rect.width <= 0 || rect.height <= 0) return;
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -2273,17 +2285,6 @@ export class CadViewport {
     };
     dom.addEventListener('pointerup', this.boundPointerUp);
 
-    this.boundWheel = () => {
-      if (!this.customSceneRenderer) {
-        this.wheelMotionFrames = 2;
-        if (this.quality === 'ultra' && this.v2Runtime.getMotionStage() === 'ultra') {
-          this.v2Runtime.setMotionStage('lite');
-        }
-      }
-      this.markDirty(2);
-    };
-    dom.addEventListener('wheel', this.boundWheel, { passive: true });
-
     this.boundTouchStart = () => this.wakeLoop();
     dom.addEventListener('touchstart', this.boundTouchStart, { passive: true });
 
@@ -2313,6 +2314,9 @@ export class CadViewport {
   ): void {
     this.customSceneRenderer = fn;
     this.controls.enabled = fn === null;
+    this.orbitGestureActive = false;
+    this.orbitGestureMoved = false;
+    this.v2Runtime.setCameraDragging(false);
     this.hoverRaycastPending = false;
     this.container.classList.remove('is-hovering');
     if (fn !== null) {
@@ -2335,9 +2339,7 @@ export class CadViewport {
           this.v2Runtime.adjustExternalVramBaseline(dGeo, dTex);
         }
       }
-      this.prevCamPos.copy(this.camera.position);
-      this.prevCamQuat.copy(this.camera.quaternion);
-      this.prevCamInitialized = true;
+      this.rememberCameraPose();
       this.fastStageCooldown = 0;
       this.v2Runtime.setMotionStage(this.quality === 'standard_lite' ? 'lite' : 'ultra');
       if (!this.v2Runtime.isActive()) {
@@ -2368,6 +2370,9 @@ export class CadViewport {
   private handleVisibilityChange(): void {
     this.pageHidden = document.hidden;
     if (this.pageHidden) {
+      this.orbitGestureActive = false;
+      this.orbitGestureMoved = false;
+      this.v2Runtime.setCameraDragging(false);
       if (this.rafId !== 0) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -2436,9 +2441,21 @@ export class CadViewport {
   }
 
   private animate = (): void => {
-    this.rafId = 0;
-    if (this.disposed || this.contextLost || this.pageHidden) return;
+    let needsNextFrame = false;
+    try {
+      if (!this.disposed && !this.contextLost && !this.pageHidden && !this.captureControlled) {
+        needsNextFrame = this.drawAnimationFrame();
+      }
+    } finally {
+      // OrbitControls can emit change during the frame. Keep the current handle
+      // until the end so markDirty() cannot start a second animation loop.
+      this.rafId = needsNextFrame && !this.captureControlled
+        ? requestAnimationFrame(this.animate)
+        : 0;
+    }
+  };
 
+  private drawAnimationFrame(): boolean {
     const rawDelta = this.clock.getDelta();
     const delta = Math.min(rawDelta, 0.05);
 
@@ -2446,10 +2463,7 @@ export class CadViewport {
     if (this.customSceneRenderer) {
       const keepAlive = this.customSceneRenderer(this.renderer, delta) === true;
       if (this.dirtyFrames > 0) this.dirtyFrames--;
-      if (keepAlive || this.dirtyFrames > 0) {
-        this.rafId = requestAnimationFrame(this.animate);
-      }
-      return;
+      return keepAlive || this.dirtyFrames > 0;
     }
 
     if (this.hoverRaycastPending) {
@@ -2492,32 +2506,35 @@ export class CadViewport {
     let cameraMoved = false;
     let motionScore = 0;
     if (this.prevCamInitialized) {
-      const posDelta = this.camera.position.distanceTo(this.prevCamPos);
-      const camDist = Math.max(0.5, this.camera.position.distanceTo(this.controls.target));
-      const clampedDot = Math.min(1, Math.abs(this.camera.quaternion.dot(this.prevCamQuat)));
-      const angDelta = 2 * Math.acos(clampedDot);
-      cameraMoved = posDelta > 1e-3 || angDelta > 1e-4;
+      const positionDeltaSq = this.camera.position.distanceToSquared(this.prevCamPos);
+      const q = this.camera.quaternion;
+      const sign = q.dot(this.prevCamQuat) < 0 ? -1 : 1;
+      const qx = q.x - sign * this.prevCamQuat.x;
+      const qy = q.y - sign * this.prevCamQuat.y;
+      const qz = q.z - sign * this.prevCamQuat.z;
+      const qw = q.w - sign * this.prevCamQuat.w;
+      const rotationDeltaSq = qx * qx + qy * qy + qz * qz + qw * qw;
+      cameraMoved = positionDeltaSq > CAMERA_POSITION_EPSILON_SQ
+        || rotationDeltaSq > CAMERA_ROTATION_EPSILON_SQ
+        || this.camera.fov !== this.prevCamFov
+        || this.camera.zoom !== this.prevCamZoom;
       if (cameraMoved) {
+        const camDist = Math.max(0.5, this.camera.position.distanceTo(this.controls.target));
         const dtSafe = Math.max(0.008, delta);
-        const angSpeed = angDelta / dtSafe;
-        const linSpeed = posDelta / camDist / dtSafe;
+        const angSpeed = 4 * Math.asin(Math.min(1, Math.sqrt(rotationDeltaSq) / 2)) / dtSafe;
+        const linSpeed = Math.sqrt(positionDeltaSq) / camDist / dtSafe;
         motionScore = Math.max(angSpeed / 1.45, linSpeed / 1.15);
       }
-    } else {
-      this.prevCamInitialized = true;
     }
-    this.prevCamPos.copy(this.camera.position);
-    this.prevCamQuat.copy(this.camera.quaternion);
+    this.rememberCameraPose();
 
-    const wheelActive = this.wheelMotionFrames > 0;
-    if (wheelActive) this.wheelMotionFrames--;
-
-    // Trigger strictly on actual camera viewpoint motion (drag, wheel, pinch, camera anim),
-    // never on motionless clicks and never on Explode slider!
-    const cameraInMotion = this.camAnimActive || cameraMoved || wheelActive;
+    // Once a drag or pinch moves the camera, keep its lightweight tier between input events.
+    if (cameraMoved && this.orbitGestureActive) this.orbitGestureMoved = true;
+    const cameraAnimating = this.camAnimActive || cameraMoved;
+    const cameraInMotion = cameraAnimating || this.orbitGestureMoved;
 
     if (cameraInMotion) {
-      this.updateDynamicClipPlanes();
+      if (cameraMoved) this.updateDynamicClipPlanes();
       const violentMotion =
         motionScore >= 1.45 || (motionScore >= 0.72 && this.emaRenderMs > 28.0);
       const calmedToLite = motionScore < 0.75 && this.emaRenderMs < 30.0;
@@ -2535,7 +2552,7 @@ export class CadViewport {
       } else if (this.quality === 'ultra') {
         this.v2Runtime.setMotionStage('lite');
       }
-      active = true;
+      active ||= cameraAnimating || this.v2Runtime.getMotionStage() !== curStage;
     } else {
       this.fastStageCooldown = 0;
       const settledStage = this.quality === 'standard_lite' ? 'lite' : 'ultra';
@@ -2563,22 +2580,16 @@ export class CadViewport {
     }
 
     const needMoreRefine = !cameraInMotion && this.v2Runtime.needsStationaryRefinement();
-    const settledStageAfter = this.quality === 'standard_lite' ? 'lite' : 'ultra';
-    if (
+    const needsNextFrame =
       active ||
-      cameraInMotion ||
+      cameraAnimating ||
       needMoreRefine ||
-      this.v2Runtime.getMotionStage() !== settledStageAfter ||
       this.hoverRaycastPending ||
-      this.camAnimActive ||
       this.dirtyFrames > 0 ||
-      this.idleFrameStreak < 1
-    ) {
-      this.rafId = requestAnimationFrame(this.animate);
-    } else {
-      this.v2Runtime.markIdle();
-    }
-  };
+      this.idleFrameStreak < 1;
+    if (!needsNextFrame) this.v2Runtime.markIdle();
+    return needsNextFrame;
+  }
 
   public dispose(): void {
     this.disposed = true;
@@ -2591,7 +2602,6 @@ export class CadViewport {
     if (this.boundPointerMove) dom.removeEventListener('pointermove', this.boundPointerMove);
     if (this.boundPointerLeave) dom.removeEventListener('pointerleave', this.boundPointerLeave);
     if (this.boundPointerUp) dom.removeEventListener('pointerup', this.boundPointerUp);
-    if (this.boundWheel) dom.removeEventListener('wheel', this.boundWheel);
     if (this.boundTouchStart) dom.removeEventListener('touchstart', this.boundTouchStart);
     dom.removeEventListener('webglcontextlost', this.boundContextLost);
     dom.removeEventListener('webglcontextrestored', this.boundContextRestored);
