@@ -26,8 +26,10 @@ import { auditTwoBooksFast } from './doc_compiler.mjs';
 import { estimateTokens } from './wire_protocol.mjs';
 import { ENGINES, CROSS_SOLVER_LOCKS } from '../exam/test_registry.mjs';
 import { MATERIAL_PRESETS, resolveMaterialPhysics } from '../exam/shared/material_physics_db.mjs';
+import { resolveUnitExamConfig } from '../exam/ir_compiler.mjs';
+import { assertAllSolversReady } from '../exam/engines/solver_exec.mjs';
 import { findLatestPrescriptionRun } from '../exam/exam_prescription.mjs';
-import { STAGE2_COMPOSITES, STAGE2_FEEDERS } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
+import { STAGE2_COMPOSITES, STAGE2_FEEDERS, unitToDataRel } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const FLOW_CLI = 'node scripts/flow_os/flow.mjs';
 
@@ -37,7 +39,7 @@ const ERROR_KB = Object.freeze({
   EXIT2: { cause: 'EXAM FAIL, gate block, or @FLOW_AUTO doc drift', fix: `On doc drift run \`${FLOW_CLI} doc sync\`; on EXAM FAIL run \`${FLOW_CLI} diagnose --latest\`.` },
   EXIT3: { cause: 'EXAM WARN (blocks V1.1証明!) or orphan bg vault', fix: `On orphan vault run \`${FLOW_CLI} exec bg recover --mode=three-way\`; on EXAM WARN run \`${FLOW_CLI} diagnose --latest\`.` },
   EXIT4: { cause: 'Cross-solver conservation lock X01..X28 tripped (physics mismatch)', fix: `Run \`${FLOW_CLI} diagnose --latest --tier=B\` and fix upstream EX01/EX02 geometry or material density.` },
-  EXIT5: { cause: 'Missing external EXAM solvers (sv<48/48)', fix: `Run \`${FLOW_CLI} exec exam setup\` (3-5m cold, <5s warm).` },
+  EXIT5: { cause: 'EXAM solver or browser prerequisite unavailable.', fix: `Run ${FLOW_CLI} status to check solvers and Chrome. Provision missing solvers with ${FLOW_CLI} exec exam setup.` },
   EXIT6: { cause: 'SEC-01..SEC-13 block, permit breach, bypass flag, or quarantine', fix: `Clean disallowed edits, run \`${FLOW_CLI} security recover\`, then \`${FLOW_CLI} help permit --from-diff\`.` },
   AGENT_QUARANTINED: { cause: 'Agent tripped SEC-10 permit/scope breach', fix: `Clean unintended edits, then run \`${FLOW_CLI} security recover [--allow-dirty]\` and re-issue permit.` },
   WORKER_PROTECTED_PATH: { cause: 'Worker permit cannot edit 11 protected globs (core/engine/ui/main/registry/catalog/docs/exam/flow_os)', fix: `Run \`${FLOW_CLI} permit issue --role=integrator --elevate-integrator --reason="<6+ chars>"\`.` },
@@ -48,7 +50,7 @@ const ERROR_KB = Object.freeze({
   EX01: { cause: 'Solid mesh interference > 0.001mm', fix: `Run \`${FLOW_CLI} heal --unit=<U> --apply [--bake]\` (0-tok) or inspect via \`flow diagnose\`.` },
   EX02: { cause: 'Unseated/floating gap > 0.08mm (causes 200+ downstream cascades!)', fix: `Fix EX02 FIRST via \`${FLOW_CLI} heal --unit=<U> --apply [--bake]\`.` },
   EX34: { cause: 'Galvanic corrosion pair |dV| > 0.25V between touching metals', fix: 'Match anodic index (|dV|<=0.25V) or insert >=0.15mm polymer/ceramic spacer.' },
-  EX47: { cause: 'Hertzian contact yield exceeded (often polymer load face e.g. ptfe_washer 23MPa / pmma_lgp 65MPa)', fix: 'Replace touching polymer load face with metal boss (a6061_t6/sus304) or add clearance.' },
+  EX47: { cause: 'Hertz pressure, fatigue wear or dimensional check failed.', fix: 'Run flow diagnose --latest --engine=EX47. Read p0, the yield term, mass and stiffness before changing materials.' },
   EX48: { cause: 'Fastener-to-PCB AABB pierce OR disconnected igraph unibody island', fix: 'Shorten/offset fastener outside PCB AABB, or seat disconnected part within <=0.08mm.' },
 });
 
@@ -60,17 +62,6 @@ function getDirtyPaths(repoRoot) {
     .filter((l) => l.trim().length >= 3)
     .map((l) => l.slice(3).trim().split(' -> ').pop())
     .filter(Boolean);
-}
-
-function readSolverReadyCount() {
-  const p = '/tmp/tlx_env_manifest.json';
-  if (!fs.existsSync(p)) return 0;
-  try {
-    const j = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return Number(j.ok_count ?? j.readyCount ?? j.solversReady ?? (Array.isArray(j.solvers) ? j.solvers.filter((s) => s.ok).length : 0));
-  } catch {
-    return 0;
-  }
 }
 
 function readUnitHealthRows(repoRoot) {
@@ -112,7 +103,7 @@ function adviseNext(ctx, agent) {
   const permit = readPermit(ctx.stateDir, agent.agentId);
   const permitActive = Boolean(permit && !permit.corrupted && Date.parse(permit.expiresAt) > Date.now());
   const ttlMin = permitActive ? Math.max(0, Math.round((Date.parse(permit.expiresAt) - Date.now()) / 60000)) : 0;
-  const solvers = readSolverReadyCount();
+  const { ready: solvers } = assertAllSolversReady(ctx.repoRoot);
   const books = auditTwoBooksFast(ctx);
   const latestRx = findLatestPrescriptionRun();
   let rxSummary = null;
@@ -274,8 +265,9 @@ function adviseIntent(queryRaw) {
       'FLOW1|cmd=help:intent|match=EXAM_DIAGNOSE_AND_CERTIFY',
       `STEP1|Check ROI order: ${FLOW_CLI} help priority --top=5 (ensure solvers=48/48 via \`${FLOW_CLI} exec exam setup\`)`,
       `STEP2|Fix Tier-A EX01/EX02 first (0-tok): ${FLOW_CLI} heal --unit=<U> --apply [--bake]`,
-      `STEP3|Run EXAM & read auto-emitted TLX1_RX code prescriptions: ${FLOW_CLI} ship --unit=<U> --policy=integrator --full-exam`,
+      `STEP3|Iterate locally: ${FLOW_CLI} exec exam --unit=<U> --check`,
       `STEP4|Query detailed file:line + exact code fixes anytime: ${FLOW_CLI} diagnose --latest --unit=<U>`,
+      `STEP5|When checks pass: ${FLOW_CLI} ship --unit=<U> --policy=integrator`,
     ];
   }
   if (/quarantine|exit\s*6|permit|許可|sec-10/.test(q)) {
@@ -324,7 +316,7 @@ function advisePriority(ctx, top = 5) {
 
 function adviseMat(queryRaw) {
   const t0 = performance.now();
-  const q = String(queryRaw || '').trim();
+  const q = String(queryRaw || '').trim().replace(/^mats\./i, '');
   const allKeys = Object.keys(MATERIAL_PRESETS);
   if (!q || q.toLowerCase() === 'all' || q.toLowerCase() === 'list') {
     const compact = allKeys.map((k) => {
@@ -367,6 +359,7 @@ function adviseMat(queryRaw) {
   return [
     `FLOW1|cmd=help:mat|q=${q}|preset=${presetKey}|src=${source}|name=${mat.name}|ms=${ms}`,
     `PHYS|rho=${mat.rho}g/cm3|E=${eGpa}GPa|sy=${mat.sy}MPa|su=${mat.su}MPa|k=${mat.k}W/mK|cte=${mat.cte}ppm/K|eGalv=${eg}|tMax=${mat.tMaxC}C|mfg=${mat.mfgClass}`,
+    ...(q === 'mountSpringSteel' ? ['NOTE|mountSpringSteel is a legacy render key. EXAM uses CuBe C17200 (−0.35 V).'] : []),
   ];
 }
 
@@ -397,9 +390,18 @@ function adviseRules(rawTopic) {
       `FLOW1|cmd=help:rules|topic=power|src=ir_compiler.mjs|ms=${ms()}`,
       'POWER|general(HEAT_SOURCE)|bionz|isp|npu|soc=3.2W, sensor-die|cmos=1.4W, servo|motor|actuator=1.2W, pmic|charger|power=0.9W, oled|lcd|backlight=0.7W, led=0.5W, other=0.15W',
       'POWER|welcome(HEAT_SOURCE)|led-array=1.55W, pmic|pd-controller|charger=0.85W, cortex-m7|mcu=0.65W, pwm-driver|led-driver=0.25W, amp|dac=0.20W, other=0.12W',
-      'BUS_V|welcome=12.0V, original(sv1)=18.5V (examConfig overrides; mechanical_passive=0V/0W), drybox=24.0V, others=7.2V',
-      'MAT_LOOKUP|CATALOG_KEY_TO_PRESET[matKey] -> regex fallback on (matKey+partId+title) -> default a6061_t6',
+      'BUS_V|Defaults: welcome 12 V, original sv1 18.5 V, drybox 24 V, other active units 7.2 V.',
+      'CONFIG|In src/data/<unit>.json: "examConfig":{"domainProfile":"mechatronics","busVoltageV":18.5}',
+      'CONFIG|Per exhibit: "examConfigBySubView":{"2":{"busVoltageV":18.5,"maxTjC":125}}. Scoped fields override unit defaults.',
+      'NEXT|flow help rules config --unit=original --subview=2',
       'CFD_TRAP|Avoid accidental HEAT_SOURCE keywords on passive parts; seat TIM gap<=0.04mm; check tMaxC (60C batt, 85C PMMA, 125C IC/Mg)',
+    ];
+  }
+  if (q === 'geometry' || q === 'cad') {
+    return [
+      'RULE|makeRoundedPlateY uses an outward 0.25 mm bevel by default. Its bounds include the bevel. Pass bevelMm=0 as the last argument for a square edge flush with the nominal bounds.',
+      'RULE|EX05 reports the affected parts and triangle counts. Review bevels and joins where the named builders generate very narrow faces.',
+      'RULE|Use flow help mat <catalog key> to see the physical preset that EXAM resolves for a render material.',
     ];
   }
 
@@ -407,7 +409,7 @@ function adviseRules(rawTopic) {
     return [
       `FLOW1|cmd=help:rules|topic=galvanic_and_traps|src=EX34,EX47,EX48|ms=${ms()}`,
       'EX34|deltaE=|eGalvA-eGalvB|; insul=0 risk; >0.50V=FAIL; Mg-Cu=FAIL; >0.25V count<=20 (T460 WARN). Fix: polymer/elastomer/PTFE spacer.',
-      'EX47|Hertz minYieldMpa = min(sy>20MPa) across ALL CHASSIS|FASTENER parts! Never assign ptfe_washer/sac305_solder/ndfeb_n52/pa66_gf30 to CHASSIS/FASTENER.',
+      'EX47|The yield term uses min(220 MPa, eligible chassis/fastener yield values >20 MPa) × 1.6. Pressure also depends on mass and stiffness.',
       'EX48|screw_pierce fails if ANY FASTENER AABB overlaps ANY PCB AABB >0.1mm in X&Z while Y overlaps [pcb.minY-0.05, pcb.maxY+0.05]; igraph 1-comp<=0.12mm.',
       'EX06|CalculiX modal models largest XZ CHASSIS part: f1>=80Hz, f2>=120Hz; require >=1 ELASTOMER part (hasCompliant=true).',
       'EX21|Acoustic separation |fHelm - f1| / fHelm >= 0.12 (T423 WARN).',
@@ -421,18 +423,41 @@ function adviseRules(rawTopic) {
       'P02_03|SF>=1.5; modal f1>=80Hz f2>=120Hz (WARN); hasCompliant>=1 ELASTOMER; PCB bow<=0.05mm; drop<100G; Miner<0.25; Coffin-Manson>=3000cyc',
       'P04_05|16-step CCD=0; fastener/seal>=2 contacts(<=0.08mm); wall cnc>=0.50/cast>=0.80/glass>=0.30/sheet>=0.04mm; TIM<=0.08mm(target<=0.04mm); Q_in==Q_out<=5%',
       'P06_09|SPICE PDN/KiCad ERC=0/DRC=0; EX20 cone occl=0%; EX21 |fHelm-f1|/fHelm>=0.12(T423); EX34 dE>0.50V=0 & >0.25V<=20(T460); MTBF>=50kh',
-      'P10_12|pp1.1 5-view islands=1 cov>=2%; JSON==3D; docs/index.html(T510); ultra<1.3M tris(<=64MB); EX47 SF>=1.5 p0<=1200MPa; EX48 screw_pierce=0 igraph<=0.12mm',
+      'P10_12|pp1.1 5-view islands=1 cov>=2%; JSON==3D; EXAM candidate index.html(T510); ultra<1.3M tris(<=64MB); EX47 SF>=1.5 p0<=1200MPa; EX48 screw_pierce=0 igraph<=0.12mm',
     ];
   }
 
   return [
-    `FLOW1|cmd=help:rules|topic=index|topics=flags,power,galvanic,thresholds|ms=${ms()}`,
+    `FLOW1|cmd=help:rules|topic=index|topics=flags,power,config,geometry,galvanic,thresholds|ms=${ms()}`,
     'TOPIC|flags|10 PART_FLAGS classification regexes (GROUNDED..SMT) in ir_compiler.mjs',
     'TOPIC|power|inferPartPowerW wattages, nominal busVoltageV, material lookup fallback',
     'TOPIC|galvanic|EX34 galvanic ΔE° rules + top Tier-B traps (EX06/EX21/EX47/EX48)',
     'TOPIC|thresholds|Key EX01..EX48 FAIL & WARN certification thresholds (P01..P12)',
-    'NEXT|node scripts/flow_os/flow.mjs help rules <flags|power|galvanic|thresholds>',
+    'NEXT|flow help rules config --unit=<U> [--subview=N] to see the effective EXAM settings.',
   ];
+}
+
+function adviseExamConfig(ctx, flags) {
+  const unit = flags.unit;
+  if (typeof unit !== 'string' || !/^[a-z0-9_]+$/.test(unit)
+    || (flags.subview !== undefined && !/^\d+$/.test(String(flags.subview)))) {
+    return { ok: false, exitCode: 1, lines: ['USAGE|flow help rules config --unit=<U> [--subview=N]'] };
+  }
+  const relative = unitToDataRel(unit);
+  const subview = flags.subview === undefined ? null : Number(flags.subview);
+  try {
+    const json = JSON.parse(fs.readFileSync(path.join(ctx.repoRoot, relative), 'utf8'));
+    const resolved = resolveUnitExamConfig(unit, subview, json);
+    return {
+      ok: true, exitCode: EXIT_OK,
+      lines: [
+        `EXAM_CONFIG|unit=${unit}|subview=${subview ?? 'default'}|file=${relative}|profile=${resolved.domainProfile}|bus=${resolved.busVoltageV} V|ambient=${resolved.ambientC} °C|maxTj=${resolved.maxTjC} °C|nominalPower=${resolved.nominalPowerW == null ? 'inferred' : `${resolved.nominalPowerW} W`}`,
+        'OVERRIDES|examConfig sets unit defaults. examConfigBySubView["N"] overrides only the supplied fields.',
+      ],
+    };
+  } catch (err) {
+    return { ok: false, exitCode: 1, lines: [`EXAM_CONFIG|unit=${unit}|file=${relative}|error=${err.message}`] };
+  }
 }
 
 export function formatCliHelpLines() {
@@ -442,7 +467,7 @@ export function formatCliHelpLines() {
     'CMD|diagnose [<runId>|--latest] [--unit=U] [--subview=N] [--tier=A|B|all] [--engine=EX..] [--top=10] [--offset=N] [--compact]',
     'CMD|forge <inspect|create|selftest> --phase=<original|mirai_2028|sensor_fab|standalone|existing> [--slug=S --title=T]',
     'CMD|export --unit=<U> [--subview=N] [--format=stl|glb|step] [--quality=ultra] --out=<path>',
-    'CMD|status [--unit=U] [--subview=N] [--refresh-health] [--raw] | wake [slug] [--unit=U] [--role=P]',
+    'CMD|status [--unit=U] [--subview=N] [--refresh-health [--all]] [--raw] | wake [slug] [--unit=U] [--role=P]',
     'CMD|permit <issue|status|verify|revoke|install-hooks> [--unit=U] [--role=integrator --elevate-integrator --reason=R]',
     'CMD|auto <bootstrap|research|dev|certify|fabricate|factory|list> [--unit=U] [--subview=N] [--dry-run]',
     'CMD|inspect <unit|part|file#Sym|q> [--defect] [--unit=U] [--prose] | heal [--unit=U] [--subview=N] [--apply] [--bake]',
@@ -468,6 +493,7 @@ export function runFlowHelp(ctx, agent, { topic = 'next', arg = '', flags = {} }
     return { ok: true, exitCode: EXIT_OK, lines: adviseMat(arg) };
   }
   if (t === 'rules' || t === 'rule' || t === 'ir' || t === 'flags') {
+    if (String(arg).trim().toLowerCase() === 'config') return adviseExamConfig(ctx, flags);
     return { ok: true, exitCode: EXIT_OK, lines: adviseRules(t === 'flags' && !arg ? 'flags' : arg) };
   }
   if (t === 'permit' || t === 'perm' || t === 'scope') {

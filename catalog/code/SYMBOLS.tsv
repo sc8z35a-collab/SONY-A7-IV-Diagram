@@ -303,13 +303,13 @@ src/assemblies/original/originalShared.ts	finalizeOriginalPart	func	45	72	export
 src/assemblies/original/originalShared.ts	makeOrigInstanced	func	74	97	export function makeOrigInstanced( geo: THREE.BufferGeometry, mat: THREE.Material, transforms: readonly Insta…
 src/assemblies/original/originalShared.ts	makeBoxMesh	func	99	109	export function makeBoxMesh( w: number, h: number, d: number, mat: THREE.Material, uvTile = 24 ): THREE.Mesh
 src/assemblies/original/originalShared.ts	makePlanarTopBox	func	111	132	export function makePlanarTopBox( w: number, h: number, d: number, mat: THREE.Material ): THREE.Mesh
-src/assemblies/original/originalShared.ts	makeRoundedPlateY	func	134	153	export function makeRoundedPlateY( w: number, h: number, d: number, radius: number, mat: THREE.Material, plan…
-src/assemblies/original/originalShared.ts	makeCylMesh	func	155	164	export function makeCylMesh( rTop: number, rBot: number, h: number, mat: THREE.Material, baseSegs = 20 ): THR…
-src/assemblies/original/originalShared.ts	makeSphereMesh	func	166	170	export function makeSphereMesh(r: number, mat: THREE.Material, baseSegs = 14): THREE.Mesh
-src/assemblies/original/originalShared.ts	makeMuzzleFaceplateMesh	func	177	213	export function makeMuzzleFaceplateMesh( w: number, h: number, thickness: number, mat: THREE.Material, center…
-src/assemblies/original/originalShared.ts	makeLShapeMagGeometry	func	219	250	export function makeLShapeMagGeometry(height: number, inset = 0): THREE.BufferGeometry
-src/assemblies/original/originalShared.ts	buildMg996rServoSubGroup	func	256	286	export function buildMg996rServoSubGroup( mats: V2MaterialLibrary, withPotTap = true ): THREE.Group
-src/assemblies/original/originalShared.ts	ORIGINAL_HERO_SPECS	const	291	512	ORIGINAL_HERO_SPECS: Readonly<Record<string, HeroMaterialSpec>> =
+src/assemblies/original/originalShared.ts	makeRoundedPlateY	func	135	155	export function makeRoundedPlateY( w: number, h: number, d: number, radius: number, mat: THREE.Material, plan…
+src/assemblies/original/originalShared.ts	makeCylMesh	func	157	166	export function makeCylMesh( rTop: number, rBot: number, h: number, mat: THREE.Material, baseSegs = 20 ): THR…
+src/assemblies/original/originalShared.ts	makeSphereMesh	func	168	172	export function makeSphereMesh(r: number, mat: THREE.Material, baseSegs = 14): THREE.Mesh
+src/assemblies/original/originalShared.ts	makeMuzzleFaceplateMesh	func	179	215	export function makeMuzzleFaceplateMesh( w: number, h: number, thickness: number, mat: THREE.Material, center…
+src/assemblies/original/originalShared.ts	makeLShapeMagGeometry	func	221	252	export function makeLShapeMagGeometry(height: number, inset = 0): THREE.BufferGeometry
+src/assemblies/original/originalShared.ts	buildMg996rServoSubGroup	func	258	288	export function buildMg996rServoSubGroup( mats: V2MaterialLibrary, withPotTap = true ): THREE.Group
+src/assemblies/original/originalShared.ts	ORIGINAL_HERO_SPECS	const	293	514	ORIGINAL_HERO_SPECS: Readonly<Record<string, HeroMaterialSpec>> =
 src/assemblies/original/riimosE1ChassisPowerMagParts.ts	buildRiimosE1ChassisPowerMagParts	func	28	523	export function buildRiimosE1ChassisPowerMagParts( mats: V2MaterialLibrary, clippingPlanes: THREE.Plane[] ): …
 src/assemblies/original/riimosE1DynamicRig.ts	RiimosE1DynamicRig	interface	16	19	export interface RiimosE1DynamicRig
 src/assemblies/original/riimosE1DynamicRig.ts	createRiimosE1DynamicRig	func	23	198	export function createRiimosE1DynamicRig( launcherOptics: RiimosLauncherOpticsRigRefs, legRigs: readonly Riim…
@@ -1494,6 +1494,6 @@ src/units/sensor_fab_volumes.ts	SENSOR_FAB_VOLUMES	const	16	89	SENSOR_FAB_VOLUME
 src/units/sensor_fab_volumes.ts	getMaxSensorFabVolume	func	91	93	export function getMaxSensorFabVolume(): number
 src/units/shutter.ts	createShutterUnit	func	17	63	export function createShutterUnit(): OptimizedUnit
 src/units/v1_1_certificates.gen.ts	V11CertificateRecord	interface	4	26	export interface V11CertificateRecord
-src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "0005133a1890ab4b506095f8e830cad3075571ca5384a3648ff3a7500f6a7651"
-src/units/v1_1_certificates.gen.ts	V11_CERTIFICATES	const	30	59	V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(
+src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "7b167ac4b491fec24242b928bee1bd38a2a9e00c48fa1e46ca370685260bad51"
+src/units/v1_1_certificates.gen.ts	V11_CERTIFICATES	const	30	30	V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(
 src/units/welcome.ts	createWelcomeUnit	func	25	47	export function createWelcomeUnit(): OptimizedUnit

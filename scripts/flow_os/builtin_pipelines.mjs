@@ -5,7 +5,7 @@
  *   1. bootstrap  (16 steps) — Full VM/repo bootstrap: 48 solvers + bg + catalog + atlas + all selftests + SEC-13
  *   2. research   (14 steps) — Massively parallel read-only dossier (AST, CAD, SP, Thermal, Cert, Git, Swarm)
  *   3. dev        (18 steps) — Guarded dev loop: wake/snap -> catalog/atlas/tsc/validate -> heal -> build -> visual -> sec -> park
- *   4. certify    (24 steps) — Full「V1.1証明」certification campaign (48 solvers + heal + build + EXAM V1.1 1,080 tests + receipt)
+ *   4. certify               — Full EXAM through FLOW ship with a fresh certificate and publication
  *   5. fabricate  (22 steps) — New unit/feature end-to-end fabrication (scaffold Layer G/M/L -> validate -> heal -> build -> pp -> EXAM)
  *   6. factory    (30 steps) — Multi-unit parallel swarm factory orchestrator (LPT sharding + batch audit + build + SEC-13)
  */
@@ -120,7 +120,7 @@ export function buildBuiltinPipelines(vars = {}) {
     certify: {
       schema: MACRO_SCHEMA,
       name: 'auto-certify',
-      description: '24-step full EXAM V1.1 cert campaign (48sv + heal + build + 48e/1080t + V1.1証明)',
+      description: 'Full EXAM via ship: heal, verify 48 engines/1,080 tests, publish the certificate and check finish gates',
       mutates: true,
       concurrency: 4,
       defaults: { unit, subview, policy, visual: 'false', heal: 'true' },
@@ -134,21 +134,14 @@ export function buildBuiltinPipelines(vars = {}) {
         { id: 'sp_thermal', primitive: 'sp.thermal', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--ai'], deps: ['snap_pre'], onFail: 'continue' },
         { id: 'cert_pre', primitive: 'flow.cert', args: ['status', '--raw'], deps: ['snap_pre'], onFail: 'continue' },
         { id: 'heal_apply', primitive: 'flow.heal', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--apply', '--raw'], deps: ['inspect_u', 'sp_inspect', 'sp_thermal'], when: '${vars.heal}', onFail: 'continue' },
-        { id: 'catalog', primitive: 'npm.catalog', args: [], deps: ['heal_apply'] },
-        { id: 'atlas', primitive: 'dx.atlas', args: [], deps: ['catalog'] },
-        { id: 'tsc', primitive: 'npm.tsc', args: [], deps: ['atlas'] },
-        { id: 'validate', primitive: 'npm.validate', args: ['--ai'], deps: ['atlas'] },
-        { id: 'build', primitive: 'npm.build', args: [], deps: ['tsc', 'validate'] },
-        { id: 'exam_v11', primitive: 'exam.run', args: ['--unit=${vars.unit}', '--subview=${vars.subview}'], deps: ['build', 'exam_verify'], timeoutMs: 900_000 },
+        { id: 'exam_v11', primitive: 'flow.ship', args: ['--unit=${vars.unit}', '--subview=${vars.subview}', '--policy=${vars.policy}', '--visual=${vars.visual}'], deps: ['heal_apply', 'exam_verify'], timeoutMs: 1_200_000 },
         { id: 'cert_verify', primitive: 'flow.cert', args: ['verify', '--unit=${vars.unit}', '--subview=${vars.subview}', '--raw'], deps: ['exam_v11'], onFail: 'continue' },
         { id: 'cert_status', primitive: 'flow.cert', args: ['status', '--raw'], deps: ['cert_verify'] },
-        { id: 'pp_vis', primitive: 'pp.capture', args: ['--warm', '--mode=cad', '--unit=${vars.unit}', '--quality=high', '--ortho-pack', '--contact-sheet=3', '--out=/tmp/flow_ws/pp_cert'], deps: ['exam_v11'], when: '${vars.visual}' },
-        { id: 'pp_stop', primitive: 'pp.stop', args: [], deps: ['pp_vis'], when: '${vars.visual}', onFail: 'continue' },
         { id: 'doc_audit', primitive: 'flow.doc', args: ['audit', '--strict', '--raw'], deps: ['cert_status'] },
         { id: 'sec_selftest', primitive: 'flow.security', args: ['selftest', '--raw'], deps: ['cert_status'] },
-        { id: 'sec_full', primitive: 'flow.security', args: ['audit', '--full', '--raw'], deps: ['doc_audit', 'sec_selftest', 'pp_stop'] },
+        { id: 'sec_full', primitive: 'flow.security', args: ['audit', '--full', '--raw'], deps: ['doc_audit', 'sec_selftest'] },
         { id: 'snap_post', primitive: 'bg.snap', args: [], deps: ['sec_full'] },
-        { id: 'finish_gate', primitive: 'flow.finish', args: ['--policy=${vars.policy}', '--unit=${vars.unit}', '--subview=${vars.subview}', '--raw'], deps: ['snap_post'] },
+        { id: 'finish_gate', primitive: 'flow.finish', args: ['--policy=${vars.policy}', '--unit=${vars.unit}', '--subview=${vars.subview}', '--require-exam', '--raw'], deps: ['snap_post'] },
       ],
     },
 
@@ -173,10 +166,10 @@ export function buildBuiltinPipelines(vars = {}) {
         { id: 'atlas', primitive: 'dx.atlas', args: [], deps: ['catalog'] },
         { id: 'tsc', primitive: 'npm.tsc', args: [], deps: ['atlas'] },
         { id: 'validate', primitive: 'npm.validate', args: ['--ai'], deps: ['atlas'] },
-        { id: 'build', primitive: 'npm.build', args: [], deps: ['tsc', 'validate'] },
+        { id: 'build', primitive: 'npm.build', args: [], deps: ['exam_opt'] },
         { id: 'pp_ortho', primitive: 'pp.capture', args: ['--warm', '--mode=cad', '--unit=${vars.unit}', '--quality=high', '--ortho-pack', '--out=/tmp/flow_ws/pp_fab'], deps: ['build'], when: '${vars.visual}' },
         { id: 'pp_stop', primitive: 'pp.stop', args: [], deps: ['pp_ortho'], when: '${vars.visual}', onFail: 'continue' },
-        { id: 'exam_opt', primitive: 'exam.run', args: ['--unit=${vars.unit}'], deps: ['build'], when: '${vars.exam}', timeoutMs: 900_000 },
+        { id: 'exam_opt', primitive: 'exam.run', args: ['--unit=${vars.unit}'], deps: ['tsc', 'validate'], when: '${vars.exam}', timeoutMs: 900_000 },
         { id: 'cert_status', primitive: 'flow.cert', args: ['status', '--raw'], deps: ['exam_opt', 'pp_stop'], onFail: 'continue' },
         { id: 'doc_audit', primitive: 'flow.doc', args: ['audit', '--strict', '--raw'], deps: ['cert_status'] },
         { id: 'sec_audit', primitive: 'flow.security', args: ['audit', '--raw'], deps: ['doc_audit'] },

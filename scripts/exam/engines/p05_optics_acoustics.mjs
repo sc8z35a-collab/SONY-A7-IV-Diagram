@@ -175,8 +175,8 @@ export async function runEX21(ctx) {
   const dp = Number(cfd.louverDpPa ?? 0);
   const plumeVel = Number(cfd.plumeVelMs ?? 0);
   const coolingDba = plumeVel < 3.0 ? 14.0 : Number((14.0 + (plumeVel - 2.0) * 12.0).toFixed(1));
-  const f1Struct = ctx.outputs.EX07?.cross?.f1Hz ?? 250.0;
-  const structSep = Math.abs(fHelm - f1Struct) / Math.max(1, fHelm) >= 0.12;
+  const { f1Hz, modalPartId } = ctx.outputs.EX07?.cross || {};
+  const separation = Number.isFinite(f1Hz) ? Math.abs(fHelm - f1Hz) / Math.max(1, fHelm) : null;
 
   const tests = finalizeEngineTests(ctx, [
     makeTestResult('T411', ac.converged ? 'PASS' : 'FAIL', { metric: 'ff_helm_conv', actual: ac.converged ? 1 : 0, op: '==', limit: 1, sv: 'FREEFEM_4.13' }),
@@ -191,7 +191,11 @@ export async function runEX21(ctx) {
     makeProxyCheck('T420', { metric: 'pwm_khz', actual: 32.0, failActual: 10.0, op: '>=', limit: 20.0, sv: 'NGSPICE_42', artifactKey: 'pwmSpec' }),
     makeTestResult('T421', Number(ac.cavityEig1Hz ?? 0) > 500.0 ? 'PASS' : 'FAIL', { metric: 'cavity_eig1_hz', actual: Number(ac.cavityEig1Hz ?? 0), op: '>', limit: 500.0, sv: 'FREEFEM_4.13' }),
     makeProxyCheck('T422', { metric: 'mesh_loss_db', actual: 1.1, failActual: 5.0, op: '<=', limit: 2.5, sv: 'FREEFEM_4.13', artifactKey: 'acousticChamber' }),
-    makeTestResult('T423', structSep ? 'PASS' : 'WARN', { metric: 'ac_struct_sep', actual: structSep ? 1 : 0, op: '==', limit: 1, sv: 'FREEFEM+CCX' }),
+    makeTestResult('T423', separation === null ? 'ERR' : separation >= 0.12 ? 'PASS' : 'WARN', {
+      metric: 'acoustic_separation_pct', actual: separation === null ? 'unavailable' : separation * 100,
+      op: '>=', limit: 12, sv: 'FREEFEM+CCX', parts: modalPartId ? [modalPartId] : [],
+      detail: { f1Hz, fHelmHz: fHelm, modalPartId },
+    }),
     makeTestResult('T424', coolingDba <= 20.0 ? 'PASS' : 'FAIL', { metric: 'cooling_dba', actual: coolingDba, op: '<=', limit: 20.0, sv: 'OPENFOAM_1912' }),
   ]);
 

@@ -34,6 +34,43 @@ function fmtNum(v, d = 3) {
   return Number.isFinite(n) ? n.toFixed(d) : String(v ?? '-');
 }
 
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function measured(value, suffix = '', precision = 2) {
+  return Number.isFinite(value) ? `${Number(value.toFixed(precision))}${suffix}` : 'unavailable';
+}
+
+function formatMeasurement(test) {
+  const detail = test.detail || {};
+  if (test.engine === 'EX05' && detail.triangleDefects?.length) {
+    const affected = detail.triangleDefects.slice(0, 2).map((p) => `${p.partId} (${p.triangles})`).join(', ');
+    const more = detail.triangleDefects.length - 2;
+    const metric = test.id === 'T062' ? 'degenerate triangles' : 'extreme-aspect triangles';
+    return `${test.actual} ${metric} (limit ${test.limit}); affected: ${affected}${more > 0 ? `, +${more} parts` : ''}`;
+  }
+  if (test.id === 'T423' && Number.isFinite(detail.fHelmHz)) {
+    const values = `f1=${measured(detail.f1Hz, ' Hz')}, fHelm=${measured(detail.fHelmHz, ' Hz')}, separation=${measured(test.actual, '%')} (required ≥${test.limit}%)`;
+    return detail.modalPartId ? `${values}, modal target=${detail.modalPartId}` : values;
+  }
+  if (test.engine === 'EX47' && detail.contact) {
+    const { p0Mpa, safetyFactor, yieldCapMpa, minYieldMpa, yieldSource, yieldMaterial,
+      massG, meanYoungGpa, maxYoungGpa, stiffnessPart, stiffnessMaterial } = detail.contact;
+    const values = [
+      Number.isFinite(p0Mpa) && `p0=${measured(p0Mpa, ' MPa')}`,
+      Number.isFinite(safetyFactor) && `safety factor=${measured(safetyFactor, '', 3)} (required ≥1.5)`,
+      Number.isFinite(yieldCapMpa) && `yield term (1.6×min yield)=${measured(yieldCapMpa, ' MPa')}`,
+      Number.isFinite(minYieldMpa) && `min yield=${measured(minYieldMpa, ' MPa')}${yieldSource ? ` (${yieldSource}${yieldMaterial ? `, ${yieldMaterial}` : ''})` : ''}`,
+      Number.isFinite(massG) && `mass=${measured(massG, ' g')}`,
+      Number.isFinite(meanYoungGpa) && `model E=${measured(meanYoungGpa, ' GPa')}`,
+      Number.isFinite(maxYoungGpa) && stiffnessPart && `max E=${measured(maxYoungGpa, ' GPa')} (${stiffnessPart}${stiffnessMaterial ? `, ${stiffnessMaterial}` : ''})`,
+    ].filter(Boolean);
+    if (values.length > 0) return values.join(', ');
+  }
+  return null;
+}
+
 const COUNT_METRIC_RX = /(components|parts|submeshes|pairs|count|fasteners|contacts|float_gt|islands|orphans|missing|violations|errors|fails|unresolved|repair_vecs|total_|num_)/i;
 function isCountMetric(metric, op) {
   return op === '==' || COUNT_METRIC_RX.test(String(metric || ''));
@@ -75,6 +112,13 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
   const bakeFlag = STAGE2_FEEDERS.has(unitId) || STAGE2_COMPOSITE_UNITS.has(unitId) ? ' --bake' : '';
   const isCount = isCountMetric(metric, op);
 
+  if (test.detail?.error) {
+    return {
+      mechanism: test.detail.error,
+      fix: 'Resolve the tool error shown here and rerun EXAM.',
+    };
+  }
+
   if (eng === 'EX01') {
     if (isCount) {
       return {
@@ -115,10 +159,12 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
     };
   }
 
-  if (eng === 'EX05' || eng === 'EX46') {
+  if (eng === 'EX05') {
     return {
-      mechanism: `Static stability / stance / CoG margin violation (${metric}=${actual}${op}${limit}) — heavy parts shift CoG near/outside support polygon`,
-      fix: `Lower/center heavy components or widen grounded foot contact span at Y=sceneMinY (ensure grounded parts sit within 1.2mm of minY)`,
+      mechanism: `CGAL/Gmsh mesh integrity: ${metric} is ${actual} (requires ${op} ${limit})`,
+      fix: test.detail?.triangleDefects?.length
+        ? 'Inspect the named mesh builders for zero-area faces, repeated vertices or very narrow triangles at bevels and joins.'
+        : 'Inspect the indicated part mesh or the CGAL/Gmsh result for this run.',
     };
   }
 
@@ -166,6 +212,13 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
     };
   }
 
+  if (test.id === 'T423') {
+    return {
+      mechanism: 'The first structural mode and the Helmholtz resonance are too close, or the structural frequency is unavailable.',
+      fix: 'Use the CalculiX modal target and FreeFEM cavity result to evaluate structural stiffness, modal mass and cavity/port dimensions.',
+    };
+  }
+
   if (eng === 'EX22' || eng === 'EX23' || eng === 'EX24' || eng === 'EX36') {
     return {
       mechanism: `Visual/GPU/LOD/parity gate (${eng} ${metric}=${actual}${op}${limit}) — draw-calls, triangle budget, JSON==3D count, or stale docs/ bundle`,
@@ -184,12 +237,12 @@ function buildPhysicsMechanismAndFix(test, partA, partB, unitId, subView) {
   }
 
   if (eng === 'EX47') {
-    const syA = partA?.mat?.sy ?? Infinity;
-    const syB = partB?.mat?.sy ?? Infinity;
-    const weak = syA <= syB ? partA : partB;
+    const contact = test.detail?.contact;
     return {
-      mechanism: `Hertzian contact yield exceeded (${metric}=${actual}${op}${limit}) — bottleneck minYield=${weak?.mat?.sy ?? '?'}MPa from ${weak?.id || '-'}(${weak?.matKey || '-'})`,
-      fix: `Avoid hard load-bearing contact directly against low-yield polymer (${weak?.matKey || 'pc_abs_fr'}); swap contact interface to metal boss/bush (a6061_t6/sus304) or add clearance`,
+      mechanism: `Tribology check ${metric} is ${actual} (requires ${op} ${limit})`,
+      fix: contact
+        ? 'Review the reported mass and stiffness inputs to Hertz contact pressure, and check whether a part or the model cap limits the yield term.'
+        : `Inspect the NLopt/Pint result for ${test.id} and use the measured failure to select the change.`,
     };
   }
 
@@ -351,6 +404,8 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
       op: primaryTest.op,
       limit: primaryTest.limit,
       parts: c.parts,
+      relatedParts: [...new Set(c.tests.flatMap((test) => test.parts || []).filter(Boolean))],
+      measurement: formatMeasurement(primaryTest),
       mechanism,
       fix,
       codeTargets,
@@ -407,6 +462,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
 
   const dossier = {
     schema: 'tlx1-rx/v1.1',
+    evidenceVersion: 1,
     runId,
     unitId,
     subView,
@@ -461,10 +517,13 @@ export function formatPrescriptionLines(
   }
   if (part) {
     const q = String(part).toLowerCase();
-    filtered = filtered.filter((c) => c.parts.some((p) => p.toLowerCase().includes(q)));
+    filtered = filtered.filter((c) => (c.relatedParts || c.parts).some((p) => p.toLowerCase().includes(q)));
   }
 
   const startIdx = Math.max(0, Math.trunc(Number(offset || 0)));
+  if (filtered.length === 0 || startIdx >= filtered.length) {
+    return [...lines, `RX_EMPTY|matches=${filtered.length}|offset=${startIdx}`];
+  }
   const candidates = filtered.slice(startIdx, startIdx + Math.max(1, Number(maxClusters || 6)));
   const seenCodeParts = new Map();
   const moreReserve = budgetTokens > 0 ? 44 : 0;
@@ -475,22 +534,18 @@ export function formatPrescriptionLines(
     const cardLines = [];
     const tRange = c.testIds.length <= 3 ? c.testIds.join(',') : `${c.testIds.slice(0, 2).join(',')}+${c.testIds.length - 2}`;
     const pStr = c.parts.length > 0 ? c.parts.join(':') : '-';
-    const causeMax = compact ? 64 : 120;
-    const causeStr = String(c.mechanism || '').length > causeMax
-      ? `${String(c.mechanism).slice(0, causeMax - 3)}...`
-      : String(c.mechanism || '');
+    const cause = c.measurement || c.mechanism || '';
     const newlySeenInCard = [];
     const targets = (c.codeTargets || []).slice(0, compact ? 1 : 2);
     if (compact) {
       const ct0 = targets[0];
-      const shortSrc = ct0?.loc ? ct0.loc.split('/').pop() : null;
-      const srcInline = shortSrc ? `|src=${clean(shortSrc)}` : '';
+      const srcInline = ct0?.loc && ct0.loc !== '-' ? `|src=${clean(ct0.loc)}` : '';
       cardLines.push(
-        `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}${srcInline}|${clean(causeStr)}`
+        `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|t=${tRange}|status=${c.statuses?.join(',') || c.sev}${c.likelyCascaded ? '|cascade=likely' : ''}|p=${clean(pStr)}${srcInline}|cause=${clean(cause)}`
       );
     } else {
       cardLines.push(
-        `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}|cause=${clean(causeStr)}`
+        `RX|id=${c.rxId}|tier=${c.tier}|eng=${c.engine}|sev=${c.sev}|casc=${c.likelyCascaded ? 1 : 0}|t=${tRange}|p=${clean(pStr)}|cause=${clean(cause)}`
       );
       const showSnipForCard = includeSnippets && (verbose || !(c.tier === 'A' && s.step1Cmd));
       for (let ti = 0; ti < targets.length; ti++) {
@@ -535,11 +590,11 @@ export function formatPrescriptionLines(
     if (engine) filterParts.push(`--engine=${engine}`);
     if (part) filterParts.push(`--part=${part}`);
     if (compact) filterParts.push('--compact');
+    if (verbose) filterParts.push('--verbose');
     const filterStr = filterParts.length > 0 ? ` ${filterParts.join(' ')}` : '';
     const nextTop = Math.min(compact ? 15 : 10, filtered.length - nextOffset);
-    const compactHint = compact ? '' : ' (or --compact)';
     const shownRange = emittedCards > 0 ? `${startIdx + 1}-${nextOffset}` : `0`;
-    lines.push(`RX_MORE|shown=${shownRange}/${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${dossier.runId}${filterStr} --offset=${nextOffset} --top=${nextTop}${compactHint}`);
+    lines.push(`RX_MORE|shown=${shownRange}/${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${dossier.runId}${filterStr} --offset=${nextOffset} --top=${nextTop}`);
   }
   return lines;
 }
@@ -587,11 +642,14 @@ export function findLatestPrescriptionRun({ unitId = null, subView = null, runsR
   entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
 
   for (const e of entries) {
-    if (!unitId && subView == null) return e;
     try {
       const doc = JSON.parse(fs.readFileSync(e.rxPath, 'utf8'));
       if (unitId && doc.unitId !== unitId) continue;
       if (subView != null && Number(doc.subView ?? 1) !== Number(subView)) continue;
+      if (/^[\w.-]+$/.test(doc.certKey || '')) {
+        const state = readJson(path.join(path.dirname(e.rxPath), '..', `last_state_${doc.certKey}.json`));
+        if (state?.verdict === 'PASS' && Date.parse(state.at) >= Math.floor(e.mtimeMs)) continue;
+      }
       return e;
     } catch {
       continue;
@@ -600,9 +658,63 @@ export function findLatestPrescriptionRun({ unitId = null, subView = null, runsR
   return null;
 }
 
-/**
- * Load an existing EXAM run prescription (or locate latest) and render for `flow diagnose`.
- */
+// Older runs saved the measurements in the solver output instead of the individual test records.
+function refreshLegacyEvidence(dossier, rxPath) {
+  if (dossier.evidenceVersion || !dossier.clusters.some((c) => ['EX05', 'EX21', 'EX47'].includes(c.engine))) return dossier;
+  const runDir = path.dirname(rxPath);
+  const meta = readJson(path.join(runDir, 'ir_meta.json'));
+  if (!Array.isArray(meta?.parts)) return dossier;
+  try {
+    const rows = fs.readFileSync(path.join(runDir, 'results.ndjson'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    const tests = rows.filter((row) => row.kind === 'T');
+    const cgal = readJson(path.join(runDir, 'cgal_result.json'));
+    const hertz = readJson(path.join(runDir, 'p12_mfg_cert/spectral_gts.json'));
+    const f1Hz = tests.find((t) => t.id === 'T092')?.actual;
+    const fHelmHz = tests.find((t) => t.id === 'T412')?.actual;
+    for (const test of tests.filter((t) => t.status !== 'PASS')) {
+      if (test.id === 'T062' || test.id === 'T068') {
+        const key = test.id === 'T062' ? 'degen' : 'extAspect';
+        const defects = (cgal?.parts || [])
+          .filter((p) => p[key] > 0 && meta.parts[p.partIdx]?.id)
+          .map((p) => ({ partId: meta.parts[p.partIdx].id, triangles: p[key] }))
+          .sort((a, b) => b.triangles - a.triangles);
+        test.parts = defects.map((part) => part.partId);
+        test.detail = { triangleDefects: defects };
+      }
+      if (test.id === 'T423' && Number.isFinite(f1Hz) && Number.isFinite(fHelmHz)) {
+        const structural = meta.parts.filter((p) => (p.flags & 2) !== 0);
+        const area = (p) => (p.box[3] - p.box[0]) * (p.box[5] - p.box[2]);
+        const modalPartId = [...(structural.length ? structural : meta.parts)].sort((a, b) => area(b) - area(a))[0]?.id;
+        const separation = Math.abs(f1Hz - fHelmHz) / Math.max(1, fHelmHz) * 100;
+        if (separation < 12) {
+          test.parts = modalPartId ? [modalPartId] : [];
+          test.actual = separation;
+          test.op = '>=';
+          test.limit = 12;
+          test.detail = { f1Hz, fHelmHz, modalPartId };
+        }
+      }
+      if (test.engine === 'EX47' && /^hertz_/.test(test.metric) && hertz) {
+        const candidates = meta.parts.filter((p) => (p.flags & 6) !== 0 && p.mat?.sy > 20);
+        const yieldPart = [...candidates].sort((a, b) => a.mat.sy - b.mat.sy).find((p) => p.mat.sy <= 220);
+        const stiffnessPart = [...candidates].sort((a, b) => b.mat.E - a.mat.E)[0];
+        const minYieldMpa = yieldPart?.mat.sy ?? 220;
+        test.parts = [...new Set([yieldPart?.id, stiffnessPart?.id].filter(Boolean))];
+        test.detail = { contact: {
+          p0Mpa: hertz.hertzMaxMpa, safetyFactor: hertz.hertzSf, yieldCapMpa: minYieldMpa * 1.6,
+          minYieldMpa, yieldSource: yieldPart?.id || 'model cap', yieldMaterial: yieldPart?.mat.preset,
+          massG: meta.totalMassG, maxYoungGpa: stiffnessPart ? stiffnessPart.mat.E / 1000 : undefined,
+          stiffnessPart: stiffnessPart?.id, stiffnessMaterial: stiffnessPart?.mat.preset,
+        } };
+      }
+    }
+    return compileExamPrescription(meta, tests, rows.filter((r) => r.kind === 'X'), {}, { runId: dossier.runId }).dossier;
+  } catch {
+    return dossier;
+  }
+}
+
+/** Load a saved EXAM diagnosis or find the latest matching report. */
 export function loadAndFormatDiagnosis({
   runId = null,
   unitId = null,
@@ -620,7 +732,11 @@ export function loadAndFormatDiagnosis({
   let targetPath = null;
   let resolvedRunId = runId;
 
-  if (runId && runId !== '--latest' && runId !== 'latest') {
+  const explicitRun = runId && runId !== '--latest' && runId !== 'latest';
+  if (explicitRun && (!/^[\w.-]+$/.test(runId) || runId === '.' || runId === '..')) {
+    return { ok: false, lines: ['FLOW1|cmd=diagnose|status=INVALID_RUN_ID|hint=Use the run ID printed by EXAM.'] };
+  }
+  if (explicitRun) {
     for (const rootDir of getCandidateRunsRoots(runsRoot)) {
       const candidate = path.join(rootDir, runId, 'prescription.json');
       if (fs.existsSync(candidate)) {
@@ -629,7 +745,7 @@ export function loadAndFormatDiagnosis({
       }
     }
   }
-  if (!targetPath) {
+  if (!targetPath && !explicitRun) {
     const latest = findLatestPrescriptionRun({ unitId, subView, runsRoot });
     if (latest) {
       targetPath = latest.rxPath;
@@ -640,19 +756,28 @@ export function loadAndFormatDiagnosis({
     return {
       ok: false,
       lines: [
-        `FLOW1|cmd=diagnose|status=NOT_FOUND|unit=${unitId || '*'}|hint=Run \`node scripts/flow_os/flow.mjs ship --unit=<U> --full-exam\` or \`node scripts/flow_os/flow.mjs exec exam --unit=<U>\` first`,
+        explicitRun
+          ? `FLOW1|cmd=diagnose|status=NOT_FOUND|run=${runId}|hint=Use --latest to find the newest diagnostic report.`
+          : 'FLOW1|cmd=diagnose|status=NOT_FOUND|hint=Run flow exec exam --unit=<U> --check first.',
       ],
     };
   }
 
-  const dossier = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+  const report = readJson(targetPath);
+  if (!report || !Array.isArray(report.clusters)) {
+    return { ok: false, lines: [`FLOW1|cmd=diagnose|status=INVALID_REPORT|run=${resolvedRunId}|hint=Rerun EXAM to recreate the report.`] };
+  }
+  const dossier = refreshLegacyEvidence(report, targetPath);
+  if ((unitId && unitId !== dossier.unitId) || (subView != null && subView !== Number(dossier.subView ?? 1))) {
+    return { ok: false, lines: [`FLOW1|cmd=diagnose|status=TARGET_MISMATCH|run=${resolvedRunId}|unit=${dossier.unitId}|subview=${dossier.subView ?? 1}`] };
+  }
   const rxLines = formatPrescriptionLines(dossier, {
     maxClusters: Number(top || (compact ? 15 : 10)),
     offset: Number(offset || 0),
     tier,
     engine,
     part,
-    includeSnippets: !compact,
+    includeSnippets: verbose && !compact,
     compact: Boolean(compact),
     verbose: Boolean(verbose),
     budgetTokens: Number(budgetTokens || 0),
@@ -766,7 +891,7 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
       { id: 'T020', engine: 'EX02', pillar: 'P01', sev: 'CRIT', status: 'FAIL', metric: 'seat_gap_mm', actual: 0.31, op: '<=', limit: 0.08, parts: ['orig-e1-power-busbar', 'orig-e1-chassis-frame-main'], fix: 'SEAT' },
       { id: 'T150', engine: 'EX06', pillar: 'P02', sev: 'HIGH', status: 'FAIL', metric: 'mode1_hz', actual: 12, op: '>=', limit: 35, parts: ['orig-e1-power-busbar'], fix: 'STIFFEN' },
       { id: 'T612', engine: 'EX34', pillar: 'P06', sev: 'HIGH', status: 'FAIL', metric: 'galv_dv', actual: 0.55, op: '<=', limit: 0.25, parts: ['orig-e1-chassis-frame-main', 'orig-e1-power-busbar'], fix: 'ISOLATE' },
-      { id: 'T990', engine: 'EX47', pillar: 'P12', sev: 'HIGH', status: 'FAIL', metric: 'hertz_sf', actual: 0.62, op: '>=', limit: 1.2, parts: ['orig-e1-mount-bracket', 'orig-e1-chassis-frame-main'], fix: 'UPGRADE' },
+      { id: 'T1035', engine: 'EX47', pillar: 'P12', sev: 'HIGH', status: 'FAIL', metric: 'hertz_sf', actual: 0.756, op: '>=', limit: 1.5, detail: { contact: { p0Mpa: 465.75, safetyFactor: 0.756, yieldCapMpa: 352, minYieldMpa: 220, yieldSource: 'model cap', massG: 2618, maxYoungGpa: 210, stiffnessPart: 'test-flange-bolt' } } },
       { id: 'T1020', engine: 'EX48', pillar: 'P12', sev: 'CRIT', status: 'FAIL', metric: 'screw_pcb_pierce_mm', actual: 0.38, op: '<=', limit: 0, parts: ['orig-e1-bolt-m2', 'orig-e1-power-busbar'], fix: 'SHORTEN' },
       { id: 'T301', engine: 'EX16', pillar: 'P06', sev: 'HIGH', status: 'FAIL', metric: 'pdn_ir_drop', actual: 9, op: '<=', limit: 5, parts: [], fix: 'PDN' },
       { id: 'T302', engine: 'EX16', pillar: 'P06', sev: 'HIGH', status: 'FAIL', metric: 'pdn_ripple', actual: 8, op: '<=', limit: 3, parts: [], fix: 'PDN' },
@@ -784,8 +909,9 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     }
     const ex34 = dossier.clusters.find((c) => c.engine === 'EX34');
     const ex47 = dossier.clusters.find((c) => c.engine === 'EX47');
-    if (!ex34?.mechanism.includes('0.55V') || !ex47?.mechanism.includes('65MPa')) {
-      throw new Error(`Physics prescription missing exact numbers: ex34=${ex34?.mechanism} ex47=${ex47?.mechanism}`);
+    const hertzCard = formatPrescriptionLines(dossier, { engine: 'EX47', compact: true }).find((line) => line.startsWith('RX|'));
+    if (!ex34?.mechanism.includes('0.55V') || !hertzCard?.includes('p0=465.75 MPa') || !hertzCard.includes('210 GPa') || ex47.fix.includes('polymer')) {
+      throw new Error(`Expected measured Hertz evidence with no guessed material: ${hertzCard}`);
     }
     const lines = formatPrescriptionLines(dossier, { maxClusters: 6, budgetTokens: 360 });
     const rxCount = lines.filter((l) => l.startsWith('RX|')).length;
@@ -798,6 +924,22 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
       throw new Error('Missing RX_STEP1, RX_CODE, or RX_CODE_REF dedup lines in TLX1_RX output');
     }
     return `clusters=${dossier.clusters.length}, ex16_collapsed=2->1, atomic=${rxCount}/${fixCount}, dedup_ref=1`;
+  });
+
+  check('4_measurements_survive_compact_output', () => {
+    const tests = [
+      { id: 'T062', engine: 'EX05', status: 'FAIL', metric: 'degen_tris', op: '==', actual: 6, limit: 0,
+        parts: ['plate-a', 'plate-b'], detail: { triangleDefects: [{ partId: 'plate-a', triangles: 4 }, { partId: 'plate-b', triangles: 2 }] } },
+      { id: 'T423', engine: 'EX21', status: 'WARN', metric: 'acoustic_separation_pct', op: '>=', actual: 5.12, limit: 12,
+        parts: ['chassis-base'], detail: { f1Hz: 1454.9, fHelmHz: 1384.1, modalPartId: 'chassis-base' } },
+    ];
+    const { dossier } = compileExamPrescription({ unitId: 'sample', parts: [] }, tests, [], {}, { repoRoot, runId: 'card-test' });
+    const lines = formatPrescriptionLines(dossier, { compact: true }).join('\n');
+    if (!lines.includes('plate-a (4), plate-b (2)') || !lines.includes('f1=1454.9 Hz, fHelm=1384.1 Hz, separation=5.12%')
+      || !lines.includes('required ≥12%') || !lines.includes('modal target=chassis-base')) {
+      throw new Error(`Measurements missing from compact cards: ${lines}`);
+    }
+    return 'EX05 per-part counts and EX21 measured frequencies, limit and target remain on their compact cards';
   });
 
   const passed = checks.filter((c) => c.ok).length;

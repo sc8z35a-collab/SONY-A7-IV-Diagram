@@ -33,6 +33,7 @@ import {
 const NPM_SCRIPT_NOTES = Object.freeze({
   dev: 'Start Vite HMR dev server',
   build: 'Production Vite build (`dist/` -> `docs/` GitHub Pages bundle)',
+  'build:check': 'Check TypeScript and build a temporary production bundle for the final gate',
   preview: 'Preview built `dist/` bundle locally',
   catalog: 'Rebuild L0/L1/L2 catalogs, AST Code Atlas & Playground index (`-- --sync-registry` also syncs `registry.ts` & `diagram_types.gen.ts`)',
   validate: 'Universal V2/V3 CI guardrail (syntax, JSON==3D, 0 raw mats, 0 GC, 4-tier budgets, catalog freshness)',
@@ -263,6 +264,8 @@ export async function collectLiveDocMetrics(repoRoot) {
   let unitHealth = null;
   const healthAbs = path.join(repoRoot, 'catalog/UNIT_HEALTH.tsv');
   if (fs.existsSync(healthAbs)) {
+    const certRegistryPath = path.join(repoRoot, 'src/units/v1_1_certificates.gen.ts');
+    const certRegistry = fs.existsSync(certRegistryPath) ? fs.readFileSync(certRegistryPath, 'utf8') : '';
     const lines = fs.readFileSync(healthAbs, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
     const cols = (lines[0] || '').split('\t');
     const examRows = [];
@@ -275,7 +278,7 @@ export async function collectLiveDocMetrics(repoRoot) {
       if (fs.existsSync(certAbs)) {
         try {
           const cj = JSON.parse(fs.readFileSync(certAbs, 'utf8'));
-          if (cj.status === 'CERTIFIED') liveCert = 'CERTIFIED';
+          if (cj.status === 'CERTIFIED' && certRegistry.includes(JSON.stringify(cj.certId))) liveCert = 'CERTIFIED';
           else if (String(cj.status || '').startsWith('REVOKED')) liveCert = 'REVOKED';
         } catch {
           liveCert = 'REVOKED';

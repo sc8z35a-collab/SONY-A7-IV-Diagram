@@ -131,17 +131,19 @@ export function makePlanarTopBox(
   return new THREE.Mesh(geo, mat);
 }
 
+/** The default outward bevel extends beyond the nominal dimensions. Use bevelMm=0 for exact bounds. */
 export function makeRoundedPlateY(
   w: number,
   h: number,
   d: number,
   radius: number,
   mat: THREE.Material,
-  planarTop = false
+  planarTop = false,
+  bevelMm = 0.25
 ): THREE.Mesh {
   const shape = createRoundedRectShape(w, d, Math.min(radius, Math.min(w, d) * 0.42));
   const segs = scaleCurveSegmentsForQuality(10);
-  const geo = extrudeHiRes(shape, h, 0.25, 0.25, 1, segs);
+  const geo = extrudeHiRes(shape, h, bevelMm, bevelMm, 1, segs);
   geo.rotateX(-Math.PI / 2);
   geo.center();
   if (planarTop) {

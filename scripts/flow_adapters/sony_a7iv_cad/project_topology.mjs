@@ -18,6 +18,14 @@ export const COMPOSITE_DEPS = Object.freeze({
   integrated: Object.freeze(['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd']),
 });
 
+export function expandCompositeScope(units) {
+  const scope = new Set(units);
+  for (const [composite, feeds] of Object.entries(COMPOSITE_DEPS)) {
+    if (feeds.some((unit) => scope.has(unit))) scope.add(composite);
+  }
+  return scope;
+}
+
 export const UNIT_ASM_DIRS = Object.freeze({
   mishoe: Object.freeze(['mishoe']),
   sensor_fab: Object.freeze(['sensorFab']),

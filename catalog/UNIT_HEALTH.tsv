@@ -19,8 +19,8 @@ micro	indiv	YES	75	0	UNVERIFIED	243	0	0	0	42	-	5cfcfc72f94b
 micro_v2	indiv	YES	55	0	UNVERIFIED	52	11	0	0	4	-	741ba612c0b4
 sensor_fab	indiv	NO	235	0	EXCL	-	-	-	-	-	-	1b046d44f7fa
 mirai_2028	indiv	NO	140	0	EXCL	-	-	-	-	-	-	9585ef04968c
-original	indiv	YES	128	0	UNVERIFIED	0	104	0	0	0	-	b65af9937487
-original_sv2	indiv	YES	20	0	CERTIFIED	0	0	0	0	0	-	b65af9937487
+original	indiv	YES	128	0	UNVERIFIED	0	104	0	0	0	-	93eb1dcb65cb
+original_sv2	indiv	YES	20	0	KERNEL_CHANGED	0	0	0	0	0	-	93eb1dcb65cb
 integrated	comp	YES	305	0	UNVERIFIED	1029	0	0	8	2119	lens,mount,body,evf,shutter,sensor,mainboard,lcd	b9e9b89f06b7
 camera_body	comp	YES	231	0	UNVERIFIED	719	0	0	7	835	mount,body,evf,shutter,sensor,mainboard,lcd	5cd8f458c3ce
 # schema=flow-unit-health/v1.2	exam_units=22	clean=1	clash0=3	dirty_geom=21

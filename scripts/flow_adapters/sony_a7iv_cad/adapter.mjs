@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import {
   EXIT_BLOCKED,
   EXIT_OK,
@@ -17,21 +18,16 @@ import { safeSpawnSync } from '../../flow_os/security_fortress.mjs';
 import { formatFlowHeader, formatRecord } from '../../flow_os/wire_protocol.mjs';
 import { readPermit } from '../../flow_os/permit_manager.mjs';
 import { syncTwoBooks } from '../../flow_os/doc_sync.mjs';
+import { assertAllSolversReady, NATIVE_SOLVERS } from '../../exam/engines/solver_exec.mjs';
 import {
   EXCLUDED_EXAM_UNITS,
+  discoverSubViewsFast,
   formatCompactHealthLines,
   readUnitHealthCatalog,
   refreshUnitHealthCatalog,
 } from './unit_health.mjs';
 
-const NATIVE_HARNESS_BINS = [
-  'bullet_ode_multibody',
-  'cgal_geom_kernel',
-  'dart_kinematics_dynamics',
-  'fcl_ccd_router',
-  'occt_step_analyzer',
-  'spectral_gts_nlopt',
-];
+const NATIVE_HARNESS_BINS = Object.values(NATIVE_SOLVERS);
 
 function probeChromeFast() {
   const candidates = [
@@ -42,22 +38,14 @@ function probeChromeFast() {
     '/usr/bin/chromium-browser',
   ].filter(Boolean);
   for (const c of candidates) {
-    if (fs.existsSync(c)) return 'OK';
+    if (fs.existsSync(c) && spawnSync(c, ['--version'], { stdio: 'ignore', timeout: 1000 }).status === 0) return 'OK';
   }
   return 'MISSING';
 }
 
-function probeSolversFast() {
-  const manPath = '/tmp/tlx_env_manifest.json';
-  if (!fs.existsSync(manPath)) return { text: '0/48', ready: 0, total: 48, missing: true };
-  try {
-    const m = JSON.parse(fs.readFileSync(manPath, 'utf8'));
-    const ready = Number(m.ok_count ?? m.ready ?? 0);
-    const total = Number(m.total_count ?? m.total ?? 48);
-    return { text: `${ready}/${total}`, ready, total, missing: ready < total || total < 48 };
-  } catch {
-    return { text: '0/48', ready: 0, total: 48, missing: true };
-  }
+function probeSolversFast(repoRoot) {
+  const { ok, ready, total } = assertAllSolversReady(repoRoot);
+  return { text: `${ready}/${total}`, ready, total, missing: !ok };
 }
 
 function probePrebuildCacheFast(repoRoot) {
@@ -135,32 +123,41 @@ export function createAdapter(ctx) {
     /**
      * `flow status`: <300ms toolchain + certification scorecard + dependency DAG + 21-unit health map
      */
-    async onStatus({ unit = null, subView = null, refreshHealth = false } = {}) {
+    async onStatus({ unit = null, subView = null, refreshHealth = false, all = false, raw = false } = {}) {
       let refreshMeta = null;
       if (refreshHealth) {
-        const ref = await refreshUnitHealthCatalog(ctx, { unit, subView });
+        const ref = await refreshUnitHealthCatalog(ctx, { unit, subView, all });
         if (!ref.ok) {
           return {
             ok: false,
             exitCode: EXIT_BLOCKED,
             chrome: probeChromeFast(),
-            solvers: probeSolversFast().text,
+            solvers: probeSolversFast(root).text,
             prebuildCache: probePrebuildCacheFast(root),
             lines: [`HEALTH_ERR|msg=${ref.error}`],
           };
         }
-        refreshMeta = { refreshed: ref.refreshed, refreshMs: ref.elapsedMs };
+        refreshMeta = ref;
       }
 
       const chrome = probeChromeFast();
-      const sv = probeSolversFast();
+      const sv = probeSolversFast(root);
       const prebuildCache = probePrebuildCacheFast(root);
       const summary = readUnitHealthCatalog(ctx);
       const lines = [];
       if (refreshMeta) {
-        lines.push(`REFRESH|units=${refreshMeta.refreshed}|ms=${refreshMeta.refreshMs}|file=catalog/UNIT_HEALTH.tsv`);
+        lines.push(`REFRESH|scope=${refreshMeta.mode}|rows=${refreshMeta.refreshed}|ms=${refreshMeta.elapsedMs}|file=catalog/UNIT_HEALTH.tsv`);
+        if (refreshMeta.mode === 'changed') {
+          lines.push(refreshMeta.targets.length
+            ? `REFRESHED|${refreshMeta.targets.join(', ')}`
+            : 'REFRESHED|No unit sources differ from the saved health rows. Use --unit=U or --all to remeasure.');
+        }
       }
-      lines.push(...formatCompactHealthLines(summary, { unit, subView }));
+      const healthLines = formatCompactHealthLines(summary, { unit, subView });
+      lines.push(...(raw || unit ? healthLines : healthLines.filter((line) => !/^(UNITS|U)\|/.test(line))));
+      if (unit && healthLines[0]?.includes('|status=NOT_FOUND')) {
+        return { ok: false, exitCode: EXIT_BLOCKED, chrome, solvers: sv.text, prebuildCache, lines };
+      }
       return {
         ok: true,
         exitCode: EXIT_OK,
@@ -194,7 +191,7 @@ export function createAdapter(ctx) {
       }
 
       // Fast 0-download solver readiness check from /tmp/tlx_env_manifest.json
-      const svProbe = probeSolversFast();
+      const svProbe = probeSolversFast(root);
       const solvers = svProbe.missing && svProbe.ready === 0 ? '0/48(run:flow exec exam setup)' : svProbe.text;
       const solversMissing = svProbe.missing;
 
@@ -380,12 +377,31 @@ export function createAdapter(ctx) {
     },
 
     /**
-     * `flow ship`: catalog + atlas + tsc + validate + build + FULL unskipped EXAM V1.1 + optional pp1.1 + bg snap
-     * ALWAYS runs uncached (`FLOW_NO_CACHE=1`) and NEVER skips build or EXAM.
+     * Prepare catalogs, run the complete uncached EXAM, then publish the certified bundle.
      */
-    async onShip({ unit, subView = null, policy, fullExam, visual, artifacts, agent }) {
+    async onShip({ unit, subView = null, policy, visual, artifacts, agent }) {
       const steps = [];
-      const localTsc = path.join(root, 'node_modules/.bin/tsc');
+      const target = listUnits().find((entry) => entry.unitId === unit);
+      if (!target?.examActive || (subView != null && !discoverSubViewsFast(root, unit).some((entry) => entry.subView === subView))) {
+        return {
+          exitCode: EXIT_BLOCKED, domainReceipt: 'NONE',
+          lines: [formatFlowHeader({ cmd: 'ship', status: 'INVALID_EXAM_TARGET', unit, subview: subView, hint: 'See flow exec exam list.' })],
+        };
+      }
+      const sv = probeSolversFast(root);
+      if (sv.missing) {
+        return {
+          exitCode: EXIT_SOLVER_MISSING,
+          domainReceipt: 'NONE',
+          lines: [formatFlowHeader({ cmd: 'ship', status: 'SOLVER_MISSING', unit, solvers: sv.text, fix: 'flow exec exam setup' })],
+        };
+      }
+      if (probeChromeFast() !== 'OK') {
+        return {
+          exitCode: EXIT_SOLVER_MISSING, domainReceipt: 'NONE',
+          lines: [formatFlowHeader({ cmd: 'ship', status: 'CHROME_MISSING', unit, fix: 'Install Chrome/Chromium or set CHROME_PATH to a working binary.' })],
+        };
+      }
       const runStep = (name, bin, args, timeoutMs = 600_000) => {
         const t0 = performance.now();
         const r = safeSpawnSync(bin, args, {
@@ -394,91 +410,78 @@ export function createAdapter(ctx) {
           timeoutMs,
         });
         const ms = Math.round(performance.now() - t0);
-        steps.push({ name, ok: r.status === 0, exit: r.status, ms, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() });
+        steps.push({ name, ok: r.status === 0, exit: r.status ?? 1, ms, out: (r.stdout || '').trim(), err: (r.stderr || r.error?.message || '').trim() });
         return r;
       };
 
       if (policy === 'integrator') {
-        if (runStep('catalog', 'node', ['scripts/generate_catalogs.mjs']).status !== 0) return failShip(unit, steps);
-        runStep('atlas', 'node', ['scripts/dx.mjs', 'atlas', '--ai']);
+        if (runStep('catalog', 'node', ['scripts/generate_catalogs.mjs', '--ai']).status !== 0) return failShip(unit, steps);
       }
-      if (runStep('tsc', fs.existsSync(localTsc) ? localTsc : 'npx', fs.existsSync(localTsc) ? ['--noEmit'] : ['tsc', '--noEmit']).status !== 0) {
+      const examArgs = ['scripts/exam.mjs', `--unit=${unit}`, '--no-cache'];
+      if (subView != null) examArgs.push(`--subview=${subView}`);
+      if (policy === 'integrator') examArgs.push('--publish');
+      else if (visual) examArgs.push('--keep-web');
+      const ex = runStep('exam_full', 'node', examArgs, 900_000);
+      const examLines = (ex.stdout || '').split('\n');
+      const tlxHeader = examLines.find((line) => /^TLX11?\|/.test(line)) || '';
+      const certLine = examLines.find((line) => line.startsWith('V11_SEAL|')) || '';
+      const webLine = examLines.find((line) => line.startsWith('WEB_PUBLISH|')) || '';
+      const domainReceipt = tlxHeader.match(/rcpt=(TLX11?-RECEIPT:[^\s|]+)/)?.[1];
+      if (ex.status !== 0) {
+        const forwarded = examLines.filter((line) => /^(?:TLX11?\||V11_SEAL\||X(?:_SUM)?\||RX(?:_[A-Z0-9]+)*\||[FWRS]\|)/.test(line));
+        if (forwarded.length === 0) return failShip(unit, steps);
+        return {
+          exitCode: ex.status ?? 1,
+          domainReceipt: 'NONE',
+          lines: [
+            formatFlowHeader({ cmd: 'ship', status: 'EXAM_FAILED', unit, subview: subView, exit: ex.status ?? 1 }),
+            ...forwarded,
+          ],
+        };
+      }
+      if (!domainReceipt || !certLine.includes('|status=CERTIFIED|') || (policy === 'integrator' && !webLine)) {
+        steps.push({ name: 'exam_evidence', exit: 1, err: 'Missing a complete EXAM receipt, certificate or web publication record.' });
         return failShip(unit, steps);
-      }
-      const valArgs = policy === 'worker' ? ['scripts/validate_parts.mjs', `--unit=${unit}`, '--ai'] : ['scripts/validate_parts.mjs', '--ai'];
-      if (runStep('validate', 'node', valArgs).status !== 0) return failShip(unit, steps);
-      if (policy === 'integrator') {
-        if (runStep('vite_build', 'npm', ['run', 'build']).status !== 0) return failShip(unit, steps);
-      }
-
-      let domainReceipt = 'NONE';
-      let tlxHeader = '';
-      let v11CertLine = '';
-      if (fullExam) {
-        const examArgs = ['scripts/exam.mjs', `--unit=${unit}`];
-        if (subView != null) examArgs.push(`--subview=${subView}`);
-        const ex = runStep('exam_full', 'node', examArgs, 900_000);
-        const outLines = (ex.stdout || '').split('\n');
-        tlxHeader = outLines.find((l) => l.startsWith('TLX11|') || l.startsWith('TLX1|')) || '';
-        v11CertLine = outLines.find((l) => l.startsWith('V11_CERT|') || l.startsWith('V11_SEAL|')) || '';
-        const mRcpt = tlxHeader.match(/rcpt=(TLX11?-RECEIPT:[^\s|]+)/);
-        if (mRcpt) domainReceipt = mRcpt[1];
-        if (ex.status !== 0) {
-          // T18: Forward full TLX1_RX prescription + cross-solver lock + summary lines
-          const hasRx = outLines.some((l) => l.startsWith('RX_SUM|'));
-          const forwarded = outLines.filter((l) =>
-            l.startsWith('X_SUM|') ||
-            l.startsWith('X|') ||
-            l.startsWith('RX_SUM|') ||
-            l.startsWith('RX_STEP1|') ||
-            l.startsWith('RX|') ||
-            l.startsWith('RX_CODE|') ||
-            l.startsWith('RX_CODE_REF|') ||
-            l.startsWith('RX_SNIP|') ||
-            l.startsWith('RX_FIX|') ||
-            l.startsWith('RX_MORE|') ||
-            l.startsWith('S|')
-          );
-          if (!hasRx) {
-            const fallbackFails = outLines.filter((l) => l.startsWith('F|') || l.startsWith('W|')).slice(0, 8);
-            forwarded.unshift(...fallbackFails);
-          }
-          return {
-            exitCode: ex.status,
-            domainReceipt: 'NONE',
-            lines: [
-              formatFlowHeader({ cmd: 'ship', status: `EXAM_EXIT_${ex.status}`, unit, ...(subView != null ? { sv: subView } : {}), policy }),
-              ...(tlxHeader ? [tlxHeader] : []),
-              ...(v11CertLine ? [v11CertLine] : []),
-              ...forwarded,
-            ],
-          };
-        }
       }
 
       if (visual) {
         const ppOut = path.join(agent.agentWs, `pp_ship_${unit}${subView != null ? `_sv${subView}` : ''}`);
         const ppArgs = ['scripts/pp.mjs', '--warm', '--mode=cad', `--unit=${unit}`, '--quality=high', '--ortho-pack', '--contact-sheet=3', `--out=${ppOut}`];
+        const workerRun = examLines.find((line) => line.startsWith('WEB_CANDIDATE|'))?.match(/^WEB_CANDIDATE\|run=([a-zA-Z0-9_-]+)$/)?.[1];
+        const candidate = workerRun && path.join(agent.envOverlay.FLOW_TLX_RUNS_DIR, workerRun, 'web_candidate');
+        if (policy === 'worker' && (!candidate || !fs.existsSync(path.join(candidate, 'index.html')))) {
+          steps.push({ name: 'pp_visual', exit: 1, err: 'The web candidate from this EXAM run is missing.' });
+          return failShip(unit, steps);
+        }
+        const ppDirArgs = candidate ? [`--dir=${candidate}`] : [];
+        ppArgs.push(...ppDirArgs);
         if (subView != null) {
           if (unit === 'original') ppArgs.push(`--original-subview=${subView}`);
           else if (unit === 'mirai_2028') ppArgs.push(`--mirai-subview=${subView}`);
         }
-        runStep('pp_visual', 'node', ppArgs, 180_000);
-        runStep('pp_stop', 'node', ['scripts/pp.mjs', '--daemon=stop'], 30_000);
+        const pp = runStep('pp_visual', 'node', ppArgs, 180_000);
+        const stop = runNode('scripts/pp.mjs', ['--daemon=stop', ...ppDirArgs], agent, 30_000);
+        if (candidate) fs.rmSync(candidate, { recursive: true, force: true });
+        if (pp.status !== 0) return failShip(unit, steps);
+        if (stop.status !== 0) {
+          steps.push({ name: 'pp_stop', exit: stop.status ?? 1, err: stop.stderr || stop.error?.message });
+          return failShip(unit, steps);
+        }
       }
 
       // Refresh single-unit health row + SSOT docs under integrator policy before snapshot
       if (policy === 'integrator' && fs.existsSync(path.join(root, 'catalog/UNIT_HEALTH.tsv'))) {
         const tH = performance.now();
-        const ref = await refreshUnitHealthCatalog(ctx, { unit, subView });
+        const ref = await refreshUnitHealthCatalog(ctx, { unit, subView, noCache: true });
         if (ref.ok) await syncTwoBooks(ctx);
-        steps.push({ name: 'health_sync', ok: ref.ok, exit: ref.ok ? 0 : 1, ms: Math.round(performance.now() - tH), out: '', err: '' });
+        steps.push({ name: 'health_sync', ok: ref.ok, exit: ref.ok ? 0 : 1, ms: Math.round(performance.now() - tH), out: '', err: ref.error });
+        if (!ref.ok) return failShip(unit, steps);
       }
 
       // Off-VM snapshot via bg snap
       const snapArgs = ['scripts/bg.mjs', 'snap', `--completed=flow ship ${unit}${subView != null ? ` sv${subView}` : ''}`, '--next=ready_for_finish', '--ai'];
       if (artifacts) snapArgs.push(`--artifacts=${artifacts}`);
-      runStep('bg_snap', 'node', snapArgs, 60_000);
+      if (runStep('bg_snap', 'node', snapArgs, 60_000).status !== 0) return failShip(unit, steps);
 
       const lines = [
         formatFlowHeader({
@@ -491,7 +494,7 @@ export function createAdapter(ctx) {
           steps: steps.map((s) => `${s.name}:${s.ms}ms`).join(','),
         }),
       ];
-      if (tlxHeader) lines.push(tlxHeader);
+      lines.push(tlxHeader, certLine, ...(webLine ? [webLine] : []));
       return { exitCode: EXIT_OK, domainReceipt, lines, meta: { tlxHeader, subView } };
     },
 

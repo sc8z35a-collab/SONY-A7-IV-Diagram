@@ -62,9 +62,16 @@ function spawnStepAsync(bin, args, { cwd, env, timeoutMs = 300_000 }) {
 export async function runParallelChecks(ctx, agent, jobNames, { allowCache = false, concurrency = null } = {}) {
   const t0 = performance.now();
   const maxConc = Math.max(1, Math.min(8, Number(concurrency || os.availableParallelism?.() || os.cpus().length || 2)));
-  const queue = jobNames.filter((n) => CHECK_SPECS[n]);
+  const unknown = jobNames.filter((name) => !Object.hasOwn(CHECK_SPECS, name));
+  if (!jobNames.length || unknown.length) {
+    return {
+      ok: false, exitCode: EXIT_BLOCKED, cacheHits: 0, elapsedMs: 0,
+      results: [{ name: 'suite', ok: false, exit: 2, ms: 0, summary: `Unknown check: ${unknown.join(', ') || '(empty)'}` }],
+    };
+  }
+  const queue = [...new Set(jobNames)];
   const results = [];
-  const env = scrubEnv(agent?.envOverlay || {});
+  const env = scrubEnv({ ...process.env, ...(agent?.envOverlay || {}), ...(!allowCache ? { FLOW_NO_CACHE: '1' } : {}) });
   const agentWs = agent?.agentWs || '/tmp/flow_ws/default';
 
   const runOne = async (name) => {
@@ -95,11 +102,20 @@ export async function runParallelChecks(ctx, agent, jobNames, { allowCache = fal
     return { name, ok, cached: false, exit: r.status, ms, summary, spillLog };
   };
 
+  // Catalog writes generated TypeScript/data used by the type and runtime checks.
+  if (queue.includes('catalog')) {
+    queue.splice(queue.indexOf('catalog'), 1);
+    results.push(await runOne('catalog'));
+    if (!results[0].ok) {
+      return { ok: false, exitCode: EXIT_BLOCKED, results, cacheHits: 0, elapsedMs: Math.round(performance.now() - t0) };
+    }
+  }
+  const resultOffset = results.length;
   let cursor = 0;
   const workers = Array.from({ length: Math.min(maxConc, queue.length) }, async () => {
     while (cursor < queue.length) {
       const idx = cursor++;
-      results[idx] = await runOne(queue[idx]);
+      results[resultOffset + idx] = await runOne(queue[idx]);
     }
   });
   await Promise.all(workers);

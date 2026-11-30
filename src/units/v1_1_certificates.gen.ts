@@ -25,35 +25,6 @@ export interface V11CertificateRecord {
   readonly signature: string;
 }
 
-export const V11_EXAM_KERNEL_SHA256 = "0005133a1890ab4b506095f8e830cad3075571ca5384a3648ff3a7500f6a7651";
+export const V11_EXAM_KERNEL_SHA256 = "7b167ac4b491fec24242b928bee1bd38a2a9e00c48fa1e46ca370685260bad51";
 
-export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze({
-  "original_sv2": {
-    "certId": "V11-CERT:original_sv2:9015775c70d1:0005133a:1080/1080:b467b60b638dad39",
-    "unitId": "original_sv2",
-    "baseUnitId": "original",
-    "subView": 2,
-    "partCount": 20,
-    "issuedAt": "2026-11-29T16:26:52.568Z",
-    "primarySha256": "9015775c70d1f02127367b9cafdc31919df121d67e2dcf3b2a6c21e06d195269",
-    "allTiersSha256": "655616023c0338879fc9e276d29106b4e2230cfe3294bab1721ea9d3beef054f",
-    "perTierSha256": {
-      "standard_lite": "d8202c6c45e2c3ede9b0237db43c1d07dd0a3aacd625f815c43459a16675a73c",
-      "standard": "175e5f71139ea2c1f24b860c2f665af6f603cfba32c1f35db36de79dbcb16f2a",
-      "high": "c52870db2876b6a14ddaac64605dc96182bfcda39116b50ca03af3358eec0c24",
-      "ultra": "9015775c70d1f02127367b9cafdc31919df121d67e2dcf3b2a6c21e06d195269"
-    },
-    "examKernelSha256": "0005133a1890ab4b506095f8e830cad3075571ca5384a3648ff3a7500f6a7651",
-    "solverManifestSha256": "f837da8212ab9afb475687c1020d53722d8998ae6c81b7ea213dc37eb88156af",
-    "enginesPassed": 48,
-    "enginesTotal": 48,
-    "testsPassed": 1080,
-    "testsTotal": 1080,
-    "locksPassed": 28,
-    "locksTotal": 28,
-    "solversReady": 48,
-    "solversTotal": 48,
-    "tlxReceipt": "TLX11-RECEIPT:4825a490:original_sv2:1080/1080:111593:3be0f9915f",
-    "signature": "b467b60b638dad39bbb0302fe72ad46defab0a729ac737ca1fc7d030f82e420d"
-  }
-});
+export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze({});

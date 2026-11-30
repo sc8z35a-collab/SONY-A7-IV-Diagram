@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -124,15 +125,36 @@ export function loadEnvManifest() {
 }
 
 export const REQUIRED_SOLVER_COUNT = 48;
+export const NATIVE_SOLVERS = Object.freeze({
+  native_cgal: 'cgal_geom_kernel',
+  native_fcl: 'fcl_ccd_router',
+  native_bullet_ode: 'bullet_ode_multibody',
+  native_occt: 'occt_step_analyzer',
+  native_dart: 'dart_kinematics_dynamics',
+  native_spectral_gts: 'spectral_gts_nlopt',
+});
 
-export function assertAllSolversReady() {
+export function assertAllSolversReady(repoRoot = REPO_ROOT) {
   const m = loadEnvManifest();
-  if (!m || !m.all_ready || (m.total_count || 0) < REQUIRED_SOLVER_COUNT || (m.ok_count || 0) < REQUIRED_SOLVER_COUNT) {
-    const missing = m?.solvers
-      ? Object.entries(m.solvers).filter(([, v]) => !v.ok).map(([k]) => k)
-      : ['manifest_missing'];
-    if (m && (m.total_count || 0) < REQUIRED_SOLVER_COUNT) missing.push(`need_${REQUIRED_SOLVER_COUNT}_solvers`);
-    return { ok: false, ready: m?.ok_count || 0, total: Math.max(REQUIRED_SOLVER_COUNT, m?.total_count || REQUIRED_SOLVER_COUNT), missing };
+  const solvers = Object.entries(m?.solvers || {});
+  const missing = new Set(solvers.filter(([, probe]) => !probe?.ok).map(([id]) => id));
+  const nativeDir = path.join(repoRoot, 'scripts/exam/native');
+  for (const [id, name] of Object.entries(NATIVE_SOLVERS)) {
+    if (!m?.solvers?.[id]?.ok) continue;
+    try {
+      fs.accessSync(path.join(nativeDir, 'bin', name), fs.constants.X_OK);
+      const inputs = crypto.createHash('sha256')
+        .update(fs.readFileSync(path.join(nativeDir, 'src', `${name}.cpp`)))
+        .update(fs.readFileSync(path.join(nativeDir, 'src/tlxm_reader.hpp'))).digest('hex');
+      if (fs.readFileSync(path.join(nativeDir, 'bin', `.${name}.inputs.sha256`), 'utf8').trim() !== inputs) missing.add(id);
+    } catch {
+      missing.add(id);
+    }
   }
-  return { ok: true, ready: m.ok_count, total: m.total_count, missing: [] };
+  const ready = solvers.length - missing.size;
+  const total = Math.max(REQUIRED_SOLVER_COUNT, solvers.length);
+  const ok = Boolean(m?.all_ready) && solvers.length >= REQUIRED_SOLVER_COUNT && ready === total;
+  if (!m) missing.add('manifest_missing');
+  else if (solvers.length < REQUIRED_SOLVER_COUNT) missing.add(`need_${REQUIRED_SOLVER_COUNT}_solvers`);
+  return { ok, ready, total, missing: [...missing] };
 }

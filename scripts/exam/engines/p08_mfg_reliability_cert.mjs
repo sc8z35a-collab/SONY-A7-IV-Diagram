@@ -67,6 +67,7 @@ function buildTests(ctx, engineId, specs) {
       fix: s.ok ? 'NONE' : (s.fix || `FIX_${engineId}_${def.cat}`),
       parts: s.parts || [],
       src: s.src || '-',
+      detail: s.detail,
     });
   });
   return finalizeEngineTests(ctx, entries);
@@ -266,11 +267,30 @@ export async function runEX47(ctx) {
   const tr = py.tribologyEx47 || {};
   const hSf = Number(spectral.hertzSf ?? 0);
   const wearUm = Number(spectral.wearDepthUm10k ?? 99);
+  const yieldPart = ctx.ir.parts[spectral.hertzYieldPartIdx];
+  const stiffnessPart = ctx.ir.parts[spectral.hertzYoungPartIdx];
+  const contact = {
+    p0Mpa: spectral.hertzMaxMpa,
+    safetyFactor: spectral.hertzMaxMpa === undefined ? undefined : hSf,
+    yieldCapMpa: spectral.hertzYieldCapMpa,
+    minYieldMpa: spectral.hertzMinYieldMpa,
+    yieldSource: yieldPart?.id || (spectral.hertzYieldPartIdx === -1 ? 'model cap' : undefined),
+    yieldMaterial: yieldPart?.mat?.preset,
+    massG: spectral.hertzMassG,
+    meanYoungGpa: spectral.hertzMeanYoungGpa,
+    maxYoungGpa: spectral.hertzMaxYoungGpa,
+    stiffnessPart: stiffnessPart?.id,
+    stiffnessMaterial: stiffnessPart?.mat?.preset,
+  };
+  const contactEvidence = {
+    parts: [...new Set([yieldPart?.id, stiffnessPart?.id].filter(Boolean))],
+    detail: { contact },
+  };
 
   const specs = [
-    { ok: hSf >= 1.5, metric: 'hertz_sf', actual: hSf, op: '>=', limit: 1.5, sv: 'NLOPT_2.7' },
-    { ok: (spectral.hertzMaxMpa ?? 9999) <= 1200.0, metric: 'hertz_p0_MPa', actual: spectral.hertzMaxMpa, op: '<=', limit: 1200.0, sv: 'NLOPT_2.7' },
-    { ok: (spectral.subsurfaceShearMpa ?? 9999) <= 450.0, metric: 'hertz_tau_MPa', actual: spectral.subsurfaceShearMpa, op: '<=', limit: 450.0, sv: 'NLOPT_2.7' },
+    { ok: hSf >= 1.5, metric: 'hertz_sf', actual: hSf, op: '>=', limit: 1.5, sv: 'NLOPT_2.7', ...contactEvidence },
+    { ok: (spectral.hertzMaxMpa ?? 9999) <= 1200.0, metric: 'hertz_p0_MPa', actual: spectral.hertzMaxMpa, op: '<=', limit: 1200.0, sv: 'NLOPT_2.7', ...contactEvidence },
+    { ok: (spectral.subsurfaceShearMpa ?? 9999) <= 450.0, metric: 'hertz_tau_MPa', actual: spectral.subsurfaceShearMpa, op: '<=', limit: 450.0, sv: 'NLOPT_2.7', ...contactEvidence },
     { ok: wearUm <= 2.5, metric: 'wear_10k_um', actual: wearUm, op: '<=', limit: 2.5, sv: 'NLOPT_2.7' },
     { ok: (spectral.nloptResidual ?? 1) <= 1e-3, metric: 'nlopt_res', actual: spectral.nloptResidual, op: '<=', limit: 0.001, sv: 'NLOPT_2.7' },
     { ok: Boolean(tr.pintOk), metric: 'pint_dim_ok', actual: tr.pintOk ? 1 : 0, op: '==', limit: 1, sv: 'PINT_0.19' },

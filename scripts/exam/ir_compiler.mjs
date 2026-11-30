@@ -45,6 +45,38 @@ export const PART_FLAGS = Object.freeze({
 
 export const PASSIVE_DOMAIN_PROFILES = new Set(['mechanical_passive', 'optics_passive']);
 
+function validateExamConfig(config, field) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    throw new Error(`${field} must be a JSON object.`);
+  }
+  for (const [key, value] of Object.entries(config)) {
+    if (/^(skip|disable|bypass|ignore|allowSkip|noExam|noChecks)/i.test(key)) {
+      throw new Error(`SEC-08_EXAM_CONFIG_BYPASS: forbidden examConfig key '${key}'`);
+    }
+    if (key === 'domainProfile' && (typeof value !== 'string' || !value.trim())) {
+      throw new Error(`${field}.${key} must name an EXAM profile.`);
+    }
+    if (['busVoltageV', 'ambientC', 'maxTjC', 'nominalPowerW'].includes(key)
+      && ((typeof value !== 'number' && !(typeof value === 'string' && value.trim())) || !Number.isFinite(Number(value))
+        || (['busVoltageV', 'nominalPowerW'].includes(key) && Number(value) < 0))) {
+      throw new Error(`${field}.${key} must be a valid ${['busVoltageV', 'nominalPowerW'].includes(key) ? 'nonnegative ' : ''}number.`);
+    }
+  }
+}
+
+export function validateExamConfigDocument(document) {
+  if (document?.examConfig !== undefined) validateExamConfig(document.examConfig, 'examConfig');
+  if (document?.examConfigBySubView === undefined) return;
+  const byView = document.examConfigBySubView;
+  if (!byView || typeof byView !== 'object' || Array.isArray(byView)) {
+    throw new Error('examConfigBySubView must be an object keyed by subView number.');
+  }
+  for (const [view, config] of Object.entries(byView)) {
+    if (!/^(?:0|[1-9]\d*)$/.test(view)) throw new Error(`Invalid examConfigBySubView key "${view}". Use the numeric subView as a string (e.g. "2").`);
+    validateExamConfig(config, `examConfigBySubView["${view}"]`);
+  }
+}
+
 export function resolveUnitExamConfig(unitId, subView, rawJson = {}, opts = {}) {
   const activeSv = subView ?? 1;
   const baseDefault =
@@ -53,19 +85,11 @@ export function resolveUnitExamConfig(unitId, subView, rawJson = {}, opts = {}) 
     : unitId === 'drybox' ? { domainProfile: 'mechatronics', busVoltageV: 24.0, ambientC: 25.0, maxTjC: 85.0 }
     : { domainProfile: 'camera_electronics', busVoltageV: 7.2, ambientC: 25.0, maxTjC: 85.0 };
 
-  const jsonCfg = (rawJson?.examConfig && typeof rawJson.examConfig === 'object') ? rawJson.examConfig : {};
-  const svCfg = (rawJson?.examConfigBySubView && typeof rawJson.examConfigBySubView === 'object')
-    ? (rawJson.examConfigBySubView[String(activeSv)] || {})
-    : {};
-  const optCfg = (opts?.examConfig && typeof opts.examConfig === 'object') ? opts.examConfig : {};
-
-  for (const cfg of [jsonCfg, svCfg, optCfg]) {
-    for (const k of Object.keys(cfg)) {
-      if (/^(skip|disable|bypass|ignore|allowSkip|noExam|noChecks)/i.test(k)) {
-        throw new Error(`SEC-08_EXAM_CONFIG_BYPASS: forbidden examConfig key '${k}'`);
-      }
-    }
-  }
+  validateExamConfigDocument(rawJson);
+  const jsonCfg = rawJson?.examConfig || {};
+  const svCfg = rawJson?.examConfigBySubView?.[String(activeSv)] || {};
+  const optCfg = opts?.examConfig || {};
+  validateExamConfig(optCfg, 'examConfig options');
 
   const explicit = { ...jsonCfg, ...svCfg, ...optCfg };
   const domainProfile = String(explicit.domainProfile || baseDefault.domainProfile);
@@ -370,6 +394,7 @@ export async function compileUnitIr(unitId, opts = {}) {
   const hash = crypto.createHash('sha256');
   const svSeed = subView !== null ? `|sv=${subView}` : '';
   hash.update(`TLX1-IR|${unitId}${svSeed}|${primaryTier}|${parts.length}|${scene.meshes.length}|`);
+  hash.update(JSON.stringify(examCfg) + '\n');
   for (const p of parts) {
     hash.update(`${p.id}:${p.box.map((v) => v.toFixed(3)).join(',')}:${p.massG.toFixed(3)}|`);
   }
