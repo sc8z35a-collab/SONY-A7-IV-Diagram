@@ -19,13 +19,13 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import {
   computeFilesSha256,
   ensureUnifiedV2RuntimeBundlePath,
   loadCachedTsModule,
   readCacheJson,
+  runtimeWorkerCount,
   writeCacheJson,
 } from './lib/hyper_cache.mjs';
 import { buildCodeAtlas } from './dx/atlas_builder.mjs';
@@ -414,7 +414,7 @@ async function extractSpatialAndMaterialInfo(entries) {
   if (toBuild.length > 0) {
     const bundlePath = ensureUnifiedV2RuntimeBundlePath();
     toBuild.sort((a, b) => b.registryDeclaredCount - a.registryDeclaredCount);
-    const workerCount = Math.min(Math.max(1, os.cpus().length), toBuild.length);
+    const workerCount = runtimeWorkerCount(toBuild.length);
     const buckets = Array.from({ length: workerCount }, () => ({ modes: [], load: 0 }));
     for (const e of toBuild) {
       buckets.sort((a, b) => a.load - b.load);

@@ -271,7 +271,8 @@ export function runGate(ctx, opts = {}) {
     if (r.fingerprint !== fingerprint) {
       staleReceipts.push(k);
     } else if (!r.passed) {
-      failedReceipts.push(k);
+      const killed = r.exitCode === 137 ? ', process killed, check VM memory limits' : '';
+      failedReceipts.push(`${r.command || k} (exit ${r.exitCode}${killed})`);
     } else {
       validReceipts.push(k);
       if (r.command) validCommands.add(r.command);

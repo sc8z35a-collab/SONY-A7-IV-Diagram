@@ -7,6 +7,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -25,6 +26,13 @@ const ROOT = process.cwd();
 const CACHE_ROOT = path.join(ROOT, 'node_modules', '.cache', 'hyper-v2');
 const BUNDLE_DIR = path.join(CACHE_ROOT, 'bundles');
 const KV_DIR = path.join(CACHE_ROOT, 'kv');
+
+// A worker loads the full CAD runtime and can retain several large tier scenes during a build.
+export function runtimeWorkerCount(unitCount) {
+  const cpuCount = os.availableParallelism?.() || os.cpus().length || 1;
+  const memoryCount = Math.max(1, Math.floor(os.freemem() / (1536 * 1024 * 1024)) - 1);
+  return Math.min(unitCount, cpuCount, memoryCount, 4);
+}
 
 function ensureDirs() {
   fs.mkdirSync(BUNDLE_DIR, { recursive: true });

@@ -15,7 +15,6 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import { execSync, spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
@@ -23,6 +22,7 @@ import {
   computeFilesSha256,
   ensureUnifiedV2RuntimeBundlePath,
   readCacheJson,
+  runtimeWorkerCount,
   writeCacheJson,
 } from './lib/hyper_cache.mjs';
 import { expandCompositeScope } from './flow_adapters/sony_a7iv_cad/project_topology.mjs';
@@ -482,6 +482,7 @@ const allUnitMatrices = {};
 let registryList = [];
 let cachedUnitsReused = 0;
 let runtimeUnitsVerified = 0;
+let workerCount = 0;
 
 try {
   const regMap = parseRegistryFileMap();
@@ -596,7 +597,7 @@ try {
     const bundlePath = ensureUnifiedV2RuntimeBundlePath();
     // LPT scheduling: heaviest units first across worker_threads!
     unitsToRun.sort((a, b) => b.declaredPartCount - a.declaredPartCount);
-    const workerCount = Math.min(Math.max(1, os.cpus().length), unitsToRun.length);
+    workerCount = runtimeWorkerCount(unitsToRun.length);
     const buckets = Array.from({ length: workerCount }, () => ({ ids: [], load: 0 }));
     for (const u of unitsToRun) {
       buckets.sort((a, b) => a.load - b.load);
@@ -631,7 +632,7 @@ try {
     const modeNote =
       cachedUnitsReused > 0
         ? ` (${runtimeUnitsVerified} built fresh, ${cachedUnitsReused} SHA-256 verified cached)`
-        : ` (${runtimeUnitsVerified} built fresh across ${Math.min(os.cpus().length, Math.max(1, unitsToVerify.length))} workers)`;
+        : ` (${runtimeUnitsVerified} built fresh across ${workerCount} workers)`;
     pass(
       '4-6 Tier Scaling & Budget Gates',
       `All ${unitsToVerify.length} unit(s) passed draw-call budgets, LITE <= STD <= HIGH <= ULTRA scaling, DPR caps (1.0/1.0/1.5/2.0), and 0 post-dispose cache refs${modeNote}`
