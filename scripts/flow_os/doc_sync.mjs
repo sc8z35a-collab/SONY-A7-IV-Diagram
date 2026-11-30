@@ -33,6 +33,7 @@ import {
 const NPM_SCRIPT_NOTES = Object.freeze({
   dev: 'Start Vite HMR dev server',
   build: 'Production Vite build (`dist/` -> `docs/` GitHub Pages bundle)',
+  'build:check': 'Check TypeScript and build a temporary production bundle for the final gate',
   preview: 'Preview built `dist/` bundle locally',
   catalog: 'Rebuild L0/L1/L2 catalogs, AST Code Atlas & Playground index (`-- --sync-registry` also syncs `registry.ts` & `diagram_types.gen.ts`)',
   validate: 'Universal V2/V3 CI guardrail (syntax, JSON==3D, 0 raw mats, 0 GC, 4-tier budgets, catalog freshness)',

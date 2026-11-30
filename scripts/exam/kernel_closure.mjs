@@ -16,6 +16,7 @@ const KERNEL_CLOSURE_ROOTS = Object.freeze([
   'scripts/exam_setup.sh',
   'scripts/exam',
   'scripts/lib/validate_worker.mjs',
+  'scripts/lib/publish_web.mjs',
   'scripts/validate_parts.mjs',
   'scripts/pp.mjs',
   'vite.config.ts',

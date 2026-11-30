@@ -124,6 +124,7 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
 | npm run validate | `node scripts/validate_parts.mjs` | Universal V2/V3 CI guardrail (syntax, JSON==3D, 0 raw mats, 0 GC, 4-tier budgets, catalog freshness) |
 | npm run verify:wlk220 | `node scripts/verify_wlk220_industrial.mjs` | Verify Welcome / WLK-220 optical showcase invariants |
 | npm run build | `tsc --noEmit && vite build --logLevel warn && node scripts/lib/publish_web.mjs` | Production Vite build (`dist/` -> `docs/` GitHub Pages bundle) |
+| npm run build:check | `tsc --noEmit && node scripts/lib/publish_web.mjs --check` | Check TypeScript and build a temporary production bundle for the final gate |
 | npm run preview | `vite preview --host 0.0.0.0 --port 5173` | Preview built `dist/` bundle locally |
 | npm run cap:sync | `npm run build && npx cap sync android` | Sync web bundle into Capacitor Android project (`android/`) |
 | npm run android:apk | `npm run cap:sync && cd android && ./gradlew assembleDebug` | Build Capacitor Android APK |
@@ -221,7 +222,7 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
 1. For the second Original exhibit, run `flow exec exam --unit=original --subview=2 --check`. EXAM builds a temporary web bundle from current sources for its browser tests. The check writes run artifacts only.
 2. For actionable failures, run `flow diagnose --latest --unit=original --subview=2 --engine=EX05,EX21,EX47 --compact`. Use the printed run ID and paging command to stay on the same report. `--verbose --raw` exposes source snippets and the longer report.
 3. Run `flow ship --unit=original --subview=2 --policy=integrator` for the uncached release run. EXAM must pass before publication to `docs/`. The build is reused when the certificate registry is identical and rebuilt when the certificate payload changes. A matching certificate keeps its original issuance time.
-4. Commit the result with `git commit -q`, then run `flow finish --policy=integrator --unit=original --subview=2 --require-exam`. A manual-only edit to the two FLOW books keeps the EXAM receipt usable and still goes through the strict documentation, security and final tree gates.
+4. Commit the result with `git commit -q`, then run `flow finish --policy=integrator --unit=original --subview=2 --require-exam`. The gate generates temporary catalogs and a temporary web bundle so every verification receipt matches the original tree. A manual-only edit to the two FLOW books keeps the EXAM receipt usable and still goes through the strict documentation, security and final tree gates.
 
 Use `flow status --refresh-health --unit=original --subview=2` to remeasure just one exhibit. With no unit, changed source rows are refreshed. Shared CAD changes need an explicit scope or `--all`. A cold whole-project refresh can take several minutes.
 

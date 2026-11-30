@@ -25,6 +25,6 @@ export interface V11CertificateRecord {
   readonly signature: string;
 }
 
-export const V11_EXAM_KERNEL_SHA256 = "eb1829435f9bb43147d767f05f521c7ee405e109f66848d4eefded7825c31170";
+export const V11_EXAM_KERNEL_SHA256 = "fb53f25548c6ec2f0cb73af31a7cb3f134cde1f635368787f561b962501a1120";
 
 export const V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze({});

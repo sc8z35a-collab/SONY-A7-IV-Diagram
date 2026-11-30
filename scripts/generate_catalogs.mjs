@@ -41,8 +41,10 @@ const FORCE_FULL = process.env.FLOW_NO_CACHE === '1' || process.argv.includes('-
 const UNIT_ARG = process.argv.find((a) => a === '--unit' || a.startsWith('--unit='));
 const OUT_DIR_ARG = process.argv.find((a) => a.startsWith('--out-dir='))?.slice(10) || null;
 const AI_MODE = process.argv.includes('--ai');
+const CHECK_ONLY = process.argv.includes('--check');
+const CHECK_ROOT = CHECK_ONLY && !process.argv.includes('--help') ? makeCheckDirectory() : null;
 
-const OUT_ROOT = OUT_DIR_ARG ? path.resolve(OUT_DIR_ARG) : ROOT;
+const OUT_ROOT = CHECK_ROOT || (OUT_DIR_ARG ? path.resolve(OUT_DIR_ARG) : ROOT);
 const CATALOG_DIR = path.join(OUT_ROOT, 'catalog');
 const NAMES_DIR = path.join(CATALOG_DIR, 'names');
 const SPATIAL_DIR = path.join(CATALOG_DIR, 'spatial');
@@ -50,6 +52,12 @@ const PG_OUT_DIR = path.join(OUT_ROOT, 'src', 'playground');
 
 const SPATIAL_CACHE_KEY = 'catalog_spatial_v2';
 const PG_TPL_CACHE_KEY = 'catalog_pg_templates_v2';
+
+function makeCheckDirectory() {
+  const workspace = process.env.FLOW_AGENT_WS || '/tmp/flow_ws';
+  fs.mkdirSync(workspace, { recursive: true });
+  return fs.mkdtempSync(path.join(workspace, 'catalog-check-'));
+}
 
 // Pre-compiled RegExps for hot text formatting
 const RE_TSV_WS = /[\t\r\n]+/g;
@@ -481,10 +489,11 @@ function classifyPlaygroundRole(unitId, part) {
 
 async function main() {
   if (process.argv.includes('--help')) {
-    console.log('Usage: npm run catalog -- [--unit=U[,V]] [--sync-registry] [--no-cache] [--ai]');
+    console.log('Usage: npm run catalog -- [--unit=U[,V]] [--sync-registry | --check] [--no-cache] [--ai]');
     console.log('A unit scope updates that mode and dependent camera composites. Run without --unit for the full catalog.');
     return;
   }
+  if (CHECK_ONLY && (SYNC_DIAGRAM_TYPES || OUT_DIR_ARG)) throw new Error('--check builds temporary artifacts. Use it without sync or out-dir options.');
   const t0 = Date.now();
   const entries = parseRegistryEntries();
   const requested = UNIT_ARG?.split('=')[1]?.split(',').map((unit) => unit.trim()) || [];
@@ -695,6 +704,7 @@ async function main() {
     pgTplCount = prevTplCache.count || 0;
   } else {
     if (!fs.existsSync(pgTplRepoPath)) {
+      if (CHECK_ONLY) throw new Error('Missing Play Ground templates. Run npm run catalog first.');
       fs.writeFileSync(pgTplRepoPath, '{"v":1,"parts":{}}', 'utf8');
     }
     const extMod = await loadCachedTsModule('src/playground/PartGeometryExtractor.ts');
@@ -786,7 +796,7 @@ async function main() {
   }
 
   await Promise.all(writePromises);
-  const atlasStats = buildCodeAtlas({ root: OUT_ROOT });
+  const atlasStats = buildCodeAtlas({ root: ROOT, outDir: path.join(CATALOG_DIR, 'code') });
 
   const indexBytes = Buffer.byteLength(indexContent, 'utf8');
   const allNamesBytes = Buffer.byteLength(allNamesContent, 'utf8');
@@ -819,5 +829,7 @@ async function main() {
 
 main().catch((err) => {
   console.error('[CATALOG ERROR]', err instanceof Error ? err.stack || err.message : err);
-  process.exit(1);
+  process.exitCode = 1;
+}).finally(() => {
+  if (CHECK_ROOT) fs.rmSync(CHECK_ROOT, { recursive: true, force: true });
 });

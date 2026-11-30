@@ -137,10 +137,10 @@
     "integrator": {
       "protectedPaths": [],
       "checks": [
-        "npm run catalog",
+        "npm run catalog -- --check --ai",
         "npx tsc --noEmit",
-        "node scripts/validate_parts.mjs",
-        "npm run build"
+        "node scripts/validate_parts.mjs --ai",
+        "npm run build:check"
       ]
     }
   }

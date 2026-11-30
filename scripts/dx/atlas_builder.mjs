@@ -599,7 +599,7 @@ function extractCssIndex(rootAbs) {
 export function buildCodeAtlas(opts = {}) {
   const t0 = performance.now();
   const rootAbs = path.resolve(opts.root || process.cwd());
-  const codeDir = path.join(rootAbs, 'catalog', 'code');
+  const codeDir = opts.outDir ? path.resolve(opts.outDir) : path.join(rootAbs, 'catalog', 'code');
   fs.mkdirSync(codeDir, { recursive: true });
 
   const srcTsFiles = walkFiles(path.join(rootAbs, 'src'), rootAbs, (rel) => rel.endsWith('.ts'));

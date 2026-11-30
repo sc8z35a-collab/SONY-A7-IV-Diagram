@@ -265,7 +265,9 @@ export function runGate(ctx, opts = {}) {
   const validReceipts = [];
 
   const validCommands = new Set();
+  const requiredCommands = new Set(policyChecks);
   for (const [k, r] of Object.entries(receipts)) {
+    if (opts.runChecks && opts.requireChecks && requiredCommands.size && !requiredCommands.has(r.command)) continue;
     if (r.fingerprint !== fingerprint) {
       staleReceipts.push(k);
     } else if (!r.passed) {

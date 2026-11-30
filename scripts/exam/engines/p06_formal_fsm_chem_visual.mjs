@@ -303,8 +303,8 @@ async function ensureExamWebBuild(ctx) {
   const checks = ctx.repositoryChecks ??= {};
   checks.webBuild ??= (async () => {
     const directory = checks.webDir || examWebDirectory(ctx.ir.runDir);
-    const vite = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js');
-    const build = await runExternal(process.execPath, [vite, 'build', '--outDir', directory, '--emptyOutDir', '--logLevel', 'warn'], { timeoutSec: 180 });
+    const { webBuildArgs } = await import('../../lib/publish_web.mjs');
+    const build = await runExternal(process.execPath, webBuildArgs(directory), { timeoutSec: 180 });
     if (!build.ok || !fs.existsSync(path.join(directory, 'index.html'))) {
       throw new Error(`EXAM browser build failed: ${(build.stderr || build.stdout).trim().slice(0, 500)}`);
     }

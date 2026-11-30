@@ -131,7 +131,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 <!-- @FLOW_AUTO:FLOWRC_POLICY_SNAPSHOT -->
 - **2-Book Caps** (`.flowrc.json`): `AGENTS.md <= 20,000 B / 16,000 tok` | `README.md <= 39,000 tok` | Total `<= 55,000 tok` (`EXTRA_MANUALS=0`, 0 drift `EXIT 2`).
 - **`worker.protectedPaths`** (11): `src/units/registry.ts`, `src/assemblies/types.ts`, `src/assemblies/diagram_types.gen.ts`, `src/core/**`, `src/engine/**`, `src/ui/**`, `src/main.ts`, `catalog/**`, `docs/**`, `scripts/exam/**`, `scripts/flow_os/**`.
-- **Gate Checks**: `worker`=[`npx tsc --noEmit`] | `integrator`=[`npm run catalog`, `npx tsc --noEmit`, `node scripts/validate_parts.mjs`, `npm run build`].
+- **Gate Checks**: `worker`=[`npx tsc --noEmit`] | `integrator`=[`npm run catalog -- --check --ai`, `npx tsc --noEmit`, `node scripts/validate_parts.mjs --ai`, `npm run build:check`].
 - **`SEC-08` Heal Caps**: `shift<=3mm`, `chassis<=0.6mm`, `vol<=5%`, `forbidDelete=true` | **Leases**: `ttl=1800s`, `ws=/tmp/flow_ws`, `forbidRoot`: `*.png`, `*.webp`, `*.jpg`, `*.jpeg`, `*.tmp`, `captures/**`, `tmp_*`, `debug_*`, `=`.
 <!-- /@FLOW_AUTO:FLOWRC_POLICY_SNAPSHOT -->
 

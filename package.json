@@ -31,6 +31,7 @@
     "validate": "node scripts/validate_parts.mjs",
     "verify:wlk220": "node scripts/verify_wlk220_industrial.mjs",
     "build": "tsc --noEmit && vite build --logLevel warn && node scripts/lib/publish_web.mjs",
+    "build:check": "tsc --noEmit && node scripts/lib/publish_web.mjs --check",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "cap:sync": "npm run build && npx cap sync android",
     "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug"
