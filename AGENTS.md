@@ -82,12 +82,12 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 | `auto` | `<bootstrap\|research\|dev\|certify\|fabricate\|factory\|list> [--unit=U] [--subview=N] [--no-cache] [--dry-run]` | 850 | 6 built-in 14-30 step parallel DAGs (`bootstrap`/`certify` always uncached). |
 | `inspect` | `<unit\|partId\|file#Sym\|query> [--defect] [--unit=U] [--subview=N] [--prose] [--budget=N]` | 400 | Minimal-token unit/part/symbol/defect reader (`--defect` <=250 tok Tier-B capsule). |
 | `heal` | `[--unit=U] [--subview=N] [--apply] [--bake] [--max-iter=25] \| selftest` | 400 | 0-tok SciPy LP + EX-DELTA Tier-A repair -> `<U>.pose.tsv`; `--bake --apply` for Stage-2. |
-| `verify` | `[--suite=build\|selftest\|all\|<check[,check]>] [--parallel] [--cached\|--no-cache]` | 300 | `build` runs catalog (includes atlas), then validate (includes tsc). `selftest` runs bg, dx, sp and flow. |
+| `verify` | `[--suite=build\|selftest\|all\|<check[,check]>] [--parallel] [--concurrency=N] [--cached\|--no-cache]` | 300 | `build` runs catalog (includes atlas), then validate (includes tsc). `selftest` runs bg, dx, sp and flow. |
 | `cache` | `status \| clear` | 150 | Inspect/clear `.git/flow_os/` content-hash test cache. |
 | `ship` | `--unit=<U> [--subview=N] [--policy=worker\|integrator] [--visual]` | 350 | Uncached full EXAM. Integrator publishes the verified web build with the issued certificate and updates health/books. |
 | `park` | `[--checkpoint] [--next="<text>"] [--artifacts=DIR]` | 150 | Stops `pp`, `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges spills. |
 | `finish` | `[--policy=worker\|integrator] [--unit=U] [--subview=N] [--require-exam] [--pr] [--merge]` | 200 | **UNCACHED**: permit->13L sec->`doc audit --strict`->`bg gate`/`land --pr`->**`FLOW-RECEIPT`**. |
-| `cert` | `status \| verify [--unit=U] [--subview=N] \| selftest \| regen` | 300 | Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen. |
+| `cert` | `<status\|verify> [--unit=U [--subview=N]] \| selftest \| regen` | 300 | Manage `V1.1証明` certs. Original exhibits have separate entries. |
 | `swarm` | `plan [--units=active\|all\|u1,u2] [--workers=N] \| status \| selftest` | 300 | LPT multi-agent unit sharding, leases/quarantine status, isolation selftest. |
 | `macro` | `register (--spec=F\|--name=ai-X --steps=JSON) \| run\|inspect\|remove <n> \| list\|verify\|suggest` | 400 | `SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`). |
 | `security` | `audit [--full] [--policy=P] \| selftest \| sandbox-selftest \| recover [--allow-dirty] \| attest-status` | 350 | 13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC. |

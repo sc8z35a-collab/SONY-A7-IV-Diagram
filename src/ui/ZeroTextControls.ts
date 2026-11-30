@@ -217,6 +217,7 @@ export class ZeroTextControls {
 
   // Top Bar Elements
   private assemblyTriggerBtn: HTMLButtonElement;
+  private paletteSearchInput: HTMLInputElement;
   private assemblyIconHost: HTMLElement;
   private assemblyLabelEl: HTMLElement;
   private assemblyCountEl: HTMLElement;
@@ -296,7 +297,7 @@ export class ZeroTextControls {
     );
     this.assemblyTriggerBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.setPaletteOpen(!this.paletteOpen);
+      this.setPaletteOpen(!this.paletteOpen, e.detail === 0);
     });
 
     // Categorized Assembly Palette Popover (mounted at root as fixed overlay so landscape overflow-x never clips it! BUG-01)
@@ -309,11 +310,12 @@ export class ZeroTextControls {
     searchWrap.className = 'assembly-palette-search-wrap';
     searchWrap.style.cssText = 'padding: 6px 8px 8px; border-bottom: 1px solid rgba(148,163,184,0.18); margin-bottom: 6px;';
     const searchInput = document.createElement('input');
+    this.paletteSearchInput = searchInput;
     searchInput.type = 'search';
     searchInput.className = 'assembly-palette-search';
     searchInput.placeholder = '3Dモデル / プロジェクト検索...';
     searchInput.setAttribute('aria-label', '3Dアセンブリ・プロジェクト検索');
-    searchInput.style.cssText = 'width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.06); color: inherit; font-size: 12px; outline: none;';
+    searchInput.style.cssText = 'width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.06); color: inherit; font-size: 12px;';
     searchWrap.appendChild(searchInput);
     this.paletteEl.appendChild(searchWrap);
 
@@ -830,16 +832,17 @@ export class ZeroTextControls {
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 800;
     const margin = 8;
-    const top = Math.min(vh - 120, Math.max(margin, Math.round(r.bottom + 8)));
+    const top = Math.max(margin, Math.min(vh - 120 - margin, Math.round(r.bottom + margin)));
     const maxW = Math.min(520, vw - margin * 2);
     const left = Math.max(margin, Math.min(vw - maxW - margin, Math.round(r.left)));
-    const maxH = Math.max(160, vh - top - margin);
+    const maxH = Math.max(0, vh - top - margin);
     this.paletteEl.style.top = `${top}px`;
     this.paletteEl.style.left = `${left}px`;
     this.paletteEl.style.maxHeight = `${maxH}px`;
   }
 
-  private setPaletteOpen(open: boolean): void {
+  private setPaletteOpen(open: boolean, focusSearch = false): void {
+    const restoreFocus = !open && this.paletteEl.contains(document.activeElement);
     this.paletteOpen = open;
     if (open) {
       this.positionPalette();
@@ -848,6 +851,8 @@ export class ZeroTextControls {
     this.paletteEl.setAttribute('aria-hidden', open ? 'false' : 'true');
     this.assemblyTriggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     this.assemblyTriggerBtn.classList.toggle('is-open', open);
+    if (open && focusSearch) this.paletteSearchInput.focus({ preventScroll: true });
+    if (restoreFocus) this.assemblyTriggerBtn.focus({ preventScroll: true });
   }
 
   private rebuildFabStages(vol: SensorFabVolume): void {

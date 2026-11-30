@@ -226,6 +226,10 @@ Inspect any phase (`<150ms`, RO) via `flow forge inspect --phase=<P> [--unit=U]`
 
 Use `flow status --refresh-health --unit=original --subview=2` to remeasure just one exhibit. With no unit, changed source rows are refreshed. Shared CAD changes need an explicit scope or `--all`. A cold whole-project refresh can take several minutes.
 
+Use `flow cert status --unit=original --subview=2` to read one certificate entry. Health and certificate rows are per exhibit for Original. For other units, ask for the unit's row.
+
+Use `flow exec exam query <runId> --status=FAIL,WARN --json` for NDJSON on stdout and match counts on stderr. Queries default to 20 matching records. Use `--limit=0` to retrieve every match. When a diagnosis page's budget is too small for a complete card, use `--budget=0` to read that page.
+
 `npm run build` shows build warnings and the publication result. Use `npx vite build --logLevel info` for the complete chunk list and `git pull -q` for a quieter sync.
 
 ---

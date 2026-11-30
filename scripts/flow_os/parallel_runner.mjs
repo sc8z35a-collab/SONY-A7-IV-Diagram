@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { EXIT_BLOCKED, EXIT_OK } from './kernel_config.mjs';
-import { lookupCachedPass, recordCachedPass } from './test_cache.mjs';
+import { computeSubsystemContentHash, lookupCachedPass, recordCachedPass } from './test_cache.mjs';
 import { scrubEnv } from './solver_sandbox.mjs';
 import { redactSecrets } from './security_fortress.mjs';
 
@@ -86,9 +86,12 @@ export async function runParallelChecks(ctx, agent, jobNames, { allowCache = fal
     const ok = r.status === 0;
     const summary = extractDiagnosticLine(r.stdout, r.stderr, r.status, ok);
     let spillLog = null;
-    if (ok) {
-      recordCachedPass(ctx.stateDir, ctx.repoRoot, name, { summary, ms, sha: hit.sha });
-    } else {
+    if (ok && hit.sha) {
+      // Generated outputs belong to the cache key, so fingerprint them again after a write.
+      const sha = spec.mutates ? computeSubsystemContentHash(ctx.repoRoot, name).sha : hit.sha;
+      recordCachedPass(ctx.stateDir, ctx.repoRoot, name, { summary, ms, sha });
+    }
+    if (!ok) {
       try {
         fs.mkdirSync(agentWs, { recursive: true, mode: 0o700 });
         spillLog = path.join(agentWs, `spill_verify_${name}_${Date.now()}.log`);

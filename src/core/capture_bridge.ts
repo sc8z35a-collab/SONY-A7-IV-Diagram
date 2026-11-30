@@ -256,6 +256,7 @@ export class ArtifactCaptureBridge {
   private readonly host: CaptureHostAdapter;
   private annotateOverlay: SVGSVGElement | null = null;
   private lastPreparedRenderCount = 0;
+  private studioBackgroundChanged = false;
 
   constructor(host: CaptureHostAdapter) {
     this.host = host;
@@ -273,15 +274,42 @@ export class ArtifactCaptureBridge {
     return ready;
   }
 
-  private async waitSchematicHydrated(timeoutMs = 8000): Promise<boolean> {
+  private selectCapturePart(partId: string): void {
+    this.host.selectPart(partId, false);
+    if (this.host.getSelectedPartId() !== partId) {
+      throw new Error(`Cannot select part "${partId}" in unit "${this.host.getMode()}".`);
+    }
+  }
+
+  private selectDrawerPart(partId: string | null | undefined, previousPartId: string | null): string {
+    if (partId) {
+      this.selectCapturePart(partId);
+      return partId;
+    }
+    if (previousPartId) {
+      this.host.selectPart(previousPartId, false);
+      if (this.host.getSelectedPartId() === previousPartId) return previousPartId;
+    }
+    const firstPartId = this.host.getFirstPartId();
+    if (!firstPartId) {
+      throw new Error(`Unit "${this.host.getMode()}" has no parts available for drawer capture.`);
+    }
+    this.selectCapturePart(firstPartId);
+    return firstPartId;
+  }
+
+  private async waitDrawerHydrated(partId: string, withSchematic: boolean, timeoutMs = 8000): Promise<void> {
     const start = performance.now();
+    const drawer = this.host.appRoot.querySelector<HTMLElement>('.explanation-drawer');
     while (performance.now() - start < timeoutMs) {
-      const content = this.host.appRoot.querySelector('.schematic-stage .exp-diagram-content');
-      if (content && content.querySelector('svg')) return true;
+      if (
+        drawer?.dataset.renderedPartId === partId &&
+        (!withSchematic || drawer.querySelector('.schematic-stage .exp-diagram-content svg'))
+      ) return;
       await new Promise((r) => setTimeout(r, 8));
     }
-    console.warn(`[ArtifactCaptureBridge] waitSchematicHydrated timed out after ${timeoutMs}ms`);
-    return false;
+    const content = withSchematic ? 'schematic' : 'explanation';
+    throw new Error(`Timed out loading the ${content} for part "${partId}".`);
   }
 
   private clearAnnotations(): void {
@@ -373,10 +401,14 @@ export class ArtifactCaptureBridge {
   ): Promise<string | null> {
     const canvas = this.host.appRoot.querySelector('#viewport canvas') as HTMLCanvasElement | null;
     if (!canvas) return null;
-    if (this.lastPreparedRenderCount === 0) {
+    const gl = canvas.getContext('webgl2');
+    if (!gl || gl.isContextLost()) return null;
+    const preserved = gl.getContextAttributes()?.preserveDrawingBuffer;
+    if (this.lastPreparedRenderCount === 0 || !preserved) {
       if (this.host.renderCaptureFrameNow) {
         this.host.renderCaptureFrameNow();
       } else {
+        if (!preserved) return null;
         this.host.requestRenderFrame();
         await waitFrames(1);
       }
@@ -394,30 +426,19 @@ export class ArtifactCaptureBridge {
     if (!el) return null;
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return null;
+    const { innerWidth, innerHeight } = window;
+    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth || rect.top >= innerHeight) return null;
     const pad = 4;
     const x = Math.max(0, Math.floor(rect.left - pad));
     const y = Math.max(0, Math.floor(rect.top - pad));
-    const right = Math.min(window.innerWidth, Math.ceil(rect.right + pad));
-    const bottom = Math.min(window.innerHeight, Math.ceil(rect.bottom + pad));
-    return {
-      x,
-      y,
-      width: Math.max(1, right - x),
-      height: Math.max(1, bottom - y),
-    };
+    const right = Math.min(innerWidth, Math.ceil(rect.right + pad));
+    const bottom = Math.min(innerHeight, Math.ceil(rect.bottom + pad));
+    if (right <= x || bottom <= y) return null;
+    return { x, y, width: right - x, height: bottom - y };
   }
 
   public reset(): void {
-    const root = this.host.appRoot;
-    delete root.dataset.captureMode;
-    delete root.dataset.captureCad;
-    delete root.dataset.captureUi;
-    delete root.dataset.captureDrawer;
-    delete root.dataset.captureDiagram;
-    delete root.dataset.capturePerf;
-    this.clearAnnotations();
-    this.host.setLightboxOpen(false, false);
-    this.host.setDrawerViewTab('all');
+    this.resetCaptureDomOnly();
     this.host.setCaptureControlled?.(false);
     this.host.requestRenderFrame();
   }
@@ -430,6 +451,12 @@ export class ArtifactCaptureBridge {
     delete root.dataset.captureDrawer;
     delete root.dataset.captureDiagram;
     delete root.dataset.capturePerf;
+    delete root.dataset.captureBackground;
+    if (this.studioBackgroundChanged) {
+      this.host.setStudioBackground?.(0xffffff);
+      this.studioBackgroundChanged = false;
+    }
+    this.lastPreparedRenderCount = 0;
     this.clearAnnotations();
     this.host.setLightboxOpen(false, false);
     this.host.setDrawerViewTab('all');
@@ -441,7 +468,6 @@ export class ArtifactCaptureBridge {
   ): Promise<CapturePrepareResult> {
     const t0 = performance.now();
     const root = this.host.appRoot;
-    this.lastPreparedRenderCount = 0;
 
     const isHeadlessPp =
       typeof window !== 'undefined' && window.location.search.includes('pp=1');
@@ -464,21 +490,18 @@ export class ArtifactCaptureBridge {
     } else {
       this.host.closePlayground();
     }
-    if (options.miraiStudioTab && this.host.openMiraiStudio) {
-      await this.host.openMiraiStudio(options.miraiStudioTab);
-    } else if (this.host.closeMiraiStudio) {
-      this.host.closeMiraiStudio();
-    }
-    if (options.originalStudioTab && this.host.openOriginalStudio) {
-      await this.host.openOriginalStudio(options.originalStudioTab);
-    } else if (this.host.closeOriginalStudio) {
-      this.host.closeOriginalStudio();
-    }
+    if (!options.miraiStudioTab) this.host.closeMiraiStudio?.();
+    if (!options.originalStudioTab) this.host.closeOriginalStudio?.();
     if (!options.opticsStudio && this.host.closeOpticsStudio) {
       this.host.closeOpticsStudio();
     }
 
-    const targetUnit: ScaleMode = options.unit ?? this.host.getMode();
+    const currentUnit = this.host.getMode();
+    const targetUnit: ScaleMode =
+      options.opticsStudio && this.host.openOpticsStudio && !options.playground
+        ? 'lens'
+        : options.unit ?? currentUnit;
+    const previousPartId = targetUnit === currentUnit ? this.host.getSelectedPartId() : null;
     const targetQuality: GraphicsQuality = options.quality ?? this.host.getQuality();
     const targetExplode = typeof options.explode === 'number' ? options.explode : 0;
     const targetRenderMode: RenderMode = options.renderMode ?? 'solid';
@@ -502,11 +525,6 @@ export class ArtifactCaptureBridge {
         await this.host.hydrateMetaOnly(targetUnit, targetQuality, targetSubView);
         metaOnly = this.host.isMetaOnlyActive ? this.host.isMetaOnlyActive() : true;
         this.host.syncUiForUnit?.(targetUnit, targetQuality, targetExplode);
-        if (typeof options.explode === 'number') {
-          this.host.setExplode(options.explode, true);
-        } else {
-          this.host.setExplode(0, true);
-        }
       } else if (this.host.activateAtomic) {
         await this.host.activateAtomic(targetUnit, targetQuality, {
           explode: targetExplode,
@@ -519,15 +537,20 @@ export class ArtifactCaptureBridge {
           skipMotionProxy: true,
           deferShaderWarmup: false,
         });
-        this.host.syncUiForUnit?.(targetUnit, targetQuality, targetExplode);
+        if (this.host.getMode() !== targetUnit || !this.host.isUnitReady()) {
+          throw new Error(`Could not load the 3D model for unit "${targetUnit}".`);
+        }
+        this.host.syncUiForUnit?.(targetUnit, this.host.getQuality(), targetExplode);
       } else {
         if (options.quality && options.quality !== this.host.getQuality()) {
           this.host.setQuality(options.quality);
         }
-        if (options.unit && options.unit !== this.host.getMode()) {
-          this.host.setMode(options.unit, true);
+        if (targetUnit !== this.host.getMode()) {
+          this.host.setMode(targetUnit, true);
         }
-        await this.waitUnitReady();
+        if (!(await this.waitUnitReady()) || this.host.getMode() !== targetUnit) {
+          throw new Error(`Could not load the 3D model for unit "${targetUnit}".`);
+        }
       }
 
       // Sync sub-views & editions
@@ -566,14 +589,12 @@ export class ArtifactCaptureBridge {
           this.host.setSection?.('off', 0.5);
         }
 
-        if (this.host.setStudioBackground) {
-          this.host.setStudioBackground(parseBgColorHex(options.bgColor));
+        const background = parseBgColorHex(options.bgColor);
+        if (this.host.setStudioBackground && background !== 0xffffff) {
+          this.host.setStudioBackground(background);
+          this.studioBackgroundChanged = true;
         }
-        if (options.bgColor === 'transparent' || options.bgColor === null) {
-          root.style.background = 'transparent';
-        } else {
-          root.style.background = '';
-        }
+        if (background === null) root.dataset.captureBackground = 'transparent';
 
         if (options.onlyParts && options.onlyParts.length > 0 && this.host.setVisibleOnlyParts) {
           this.host.setVisibleOnlyParts(options.onlyParts);
@@ -663,6 +684,9 @@ export class ArtifactCaptureBridge {
       }
     }
 
+    if (options.miraiStudioTab) await this.host.openMiraiStudio?.(options.miraiStudioTab);
+    if (options.originalStudioTab) await this.host.openOriginalStudio?.(options.originalStudioTab);
+
     if (typeof options.showPerfHud === 'boolean') {
       this.host.setPerfHudVisible(options.showPerfHud);
     }
@@ -675,15 +699,21 @@ export class ArtifactCaptureBridge {
       root.dataset.captureCad = '0';
       root.dataset.captureUi = '1';
       root.dataset.captureDrawer = options.showDrawer && !options.noDrawer ? '1' : '0';
-      if (options.partId) this.host.selectPart(options.partId, false);
-      else if (!options.showDrawer || options.noDrawer) this.host.selectPart(null, false);
+      if (options.partId) {
+        this.selectCapturePart(options.partId);
+        if (options.showDrawer && !options.noDrawer) {
+          await this.waitDrawerHydrated(options.partId, true);
+        }
+      } else if (!options.showDrawer || options.noDrawer) {
+        this.host.selectPart(null, false);
+      }
     } else if (mode === 'cad') {
       root.dataset.captureCad = '1';
       root.dataset.captureUi = '0';
       root.dataset.captureDrawer = '0';
       root.dataset.capturePerf = '0';
       if (options.partId) {
-        this.host.selectPart(options.partId, false);
+        this.selectCapturePart(options.partId);
       } else {
         this.host.selectPart(null, false);
       }
@@ -692,11 +722,9 @@ export class ArtifactCaptureBridge {
       root.dataset.captureUi = '0';
       root.dataset.captureDrawer = '1';
       root.dataset.captureDiagram = '1';
-      const targetPart =
-        options.partId ?? this.host.getSelectedPartId() ?? this.host.getFirstPartId();
-      if (targetPart) this.host.selectPart(targetPart, false);
+      const targetPart = this.selectDrawerPart(options.partId, previousPartId);
       this.host.setDrawerViewTab('diagram');
-      await this.waitSchematicHydrated();
+      await this.waitDrawerHydrated(targetPart, true);
       const dBody = this.host.appRoot.querySelector(
         '.explanation-drawer .drawer-body'
       ) as HTMLElement | null;
@@ -713,10 +741,10 @@ export class ArtifactCaptureBridge {
       root.dataset.captureCad = '0';
       root.dataset.captureUi = '0';
       root.dataset.captureDrawer = '1';
-      const targetPart =
-        options.partId ?? this.host.getSelectedPartId() ?? this.host.getFirstPartId();
-      if (targetPart) this.host.selectPart(targetPart, false);
-      this.host.setDrawerViewTab(options.drawerTab ?? 'explanation');
+      const targetPart = this.selectDrawerPart(options.partId, previousPartId);
+      const tab = options.drawerTab ?? 'explanation';
+      this.host.setDrawerViewTab(tab);
+      await this.waitDrawerHydrated(targetPart, tab !== 'explanation');
       const dBody = this.host.appRoot.querySelector(
         '.explanation-drawer .drawer-body'
       ) as HTMLElement | null;
@@ -728,9 +756,11 @@ export class ArtifactCaptureBridge {
       root.dataset.captureUi = '1';
       root.dataset.captureDrawer = options.noDrawer ? '0' : '1';
       if (options.partId) {
-        this.host.selectPart(options.partId, false);
+        this.selectCapturePart(options.partId);
         if (options.drawerTab) this.host.setDrawerViewTab(options.drawerTab);
-        if (!options.noDrawer) await this.waitSchematicHydrated();
+        if (!options.noDrawer) {
+          await this.waitDrawerHydrated(options.partId, options.drawerTab !== 'explanation' || Boolean(options.showLightbox));
+        }
       } else if (options.partId === null || options.noDrawer) {
         this.host.selectPart(null, false);
       }
@@ -743,9 +773,11 @@ export class ArtifactCaptureBridge {
       root.dataset.captureDrawer = options.showDrawer === false || options.noDrawer ? '0' : '1';
       root.dataset.capturePerf = options.showPerfHud === false ? '0' : '1';
       if (options.partId) {
-        this.host.selectPart(options.partId, false);
+        this.selectCapturePart(options.partId);
         if (options.drawerTab) this.host.setDrawerViewTab(options.drawerTab);
-        if (options.showDrawer !== false && !options.noDrawer) await this.waitSchematicHydrated();
+        if (options.showDrawer !== false && !options.noDrawer) {
+          await this.waitDrawerHydrated(options.partId, options.drawerTab !== 'explanation' || Boolean(options.showLightbox));
+        }
       } else if (options.partId === null) {
         this.host.selectPart(null, false);
       }
@@ -775,11 +807,12 @@ export class ArtifactCaptureBridge {
       await waitFrames(1);
     }
 
+    const clip = this.measureClip(clipSelector);
     this.lastPreparedRenderCount = renderCount;
 
     return {
       mode,
-      clip: this.measureClip(clipSelector),
+      clip,
       activeUnit: this.host.getMode(),
       activeQuality: this.host.getQuality(),
       selectedPartId: this.host.getSelectedPartId(),
@@ -791,6 +824,9 @@ export class ArtifactCaptureBridge {
       gpuStats: this.host.getGpuStatsSummary ? this.host.getGpuStatsSummary() : null,
       readyMs: Math.round(performance.now() - t0),
     };
+    } catch (error) {
+      this.resetCaptureDomOnly();
+      throw error;
     } finally {
       if (!isHeadlessPp) {
         this.host.setCaptureControlled?.(false);

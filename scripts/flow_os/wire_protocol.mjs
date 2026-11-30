@@ -52,6 +52,11 @@ export function cleanWireField(val) {
     .trim();
 }
 
+export function quoteShellArg(value) {
+  const arg = String(value);
+  return /^[\w./=,:-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'";
+}
+
 export function formatFlowHeader(fields) {
   const pairs = Object.entries(fields)
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -71,7 +76,7 @@ export function stripAnsi(text) {
   return String(text ?? '').replace(ANSI_RX, '');
 }
 
-const PRIORITY_TIER1_RX = /^(?:FLOW1\||TLX11?\||V11_SEAL\||V11_CERT\||X_SUM\||RX_SUM\||RX_STEP1\||RX_MORE\||FORGE_SLOT\||FORGE_NEXT\||CHAIN\||S\||STEP\|[^\n]*\bst=(?:FAIL|WARN|ERR|SEC_BLOCK)\b|PASS_SUM\||SEC_FAIL\||DOC_FAIL\||TOOL\||USAGE\||TIER_B_MORE\||NEXT\|)/;
+const PRIORITY_TIER1_RX = /^(?:FLOW1\||TLX11?\||V11_SEAL\||V11_CERT\||X_SUM\||RX_SUM\||RX_STEP1\||RX_MORE\||RX_BUDGET\||FORGE_SLOT\||FORGE_NEXT\||CHAIN\||S\||STEP\|[^\n]*\bst=(?:FAIL|WARN|ERR|SEC_BLOCK)\b|PASS_SUM\||SEC_FAIL\||DOC_FAIL\||TOOL\||USAGE\||TIER_B_MORE\||NEXT\|)/;
 const PRIORITY_TIER2_RX = /^(?:RX\||RX_CODE(?:_REF)?\||RX_SNIP\||RX_FIX\||FLOW_DEFECT\||GEOM\||GAP\||CONFLICT\||AST\||X\|)/;
 const SPILL_GRACE_TOKENS = 45;
 
@@ -242,7 +247,7 @@ export function enforceFlowBudget(text, {
     const omittedCount = Math.max(0, lines.length - orderedIdx.length);
     const readStart = firstOmitted > 0 ? firstOmitted : Math.min(lines.length, orderedIdx.length + 1);
     const readEnd = Math.min(lines.length, Math.max(readStart, Math.min(lastOmitted > 0 ? lastOmitted : lines.length, readStart + 79)));
-    const footer = `SPILL|omitted_lines=${omittedCount}|full_tok=${fullTokens}|budget=${validBudget}|read=node scripts/flow_os/flow.mjs slice ${spillPath} ${readStart}-${readEnd}`;
+    const footer = `SPILL|omitted_lines=${omittedCount}|full_tok=${fullTokens}|budget=${validBudget}|read=node scripts/flow_os/flow.mjs slice ${quoteShellArg(spillPath)} ${readStart}-${readEnd}`;
     return [...kept, footer].join('\n');
   };
 

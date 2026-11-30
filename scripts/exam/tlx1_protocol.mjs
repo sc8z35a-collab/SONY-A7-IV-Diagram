@@ -327,6 +327,8 @@ export function emitTlx1Report({
         compact: !verbose,
         includeSnippets: verbose,
         budgetTokens: verbose ? 0 : 470,
+        pagingArgs: process.env.FLOW_AGENT_WS && path.dirname(path.resolve(process.env.FLOW_AGENT_WS)) !== '/tmp/flow_ws'
+          ? [`--ws=${path.resolve(process.env.FLOW_AGENT_WS)}`] : [],
       });
     } catch {
       rxLines.push(`RX_ERR|run=${runId}|hint=Use flow exec exam query ${runId} --status=FAIL`);

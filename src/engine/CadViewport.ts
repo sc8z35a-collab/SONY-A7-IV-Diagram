@@ -14,6 +14,7 @@ import {
 } from '../assemblies/types';
 import { GPU_PROFILE } from './GpuOptimizer';
 import { UnitV2Runtime } from '../core/unit_v2_runtime';
+import { downloadActiveSceneCad } from '../core/cad_browser_exporter';
 import { V11SealVerification, verifyRegisteredUnitV11Seal } from '../core/v11_seal_verifier';
 import { hasRegisteredUnit, listRegisteredUnits, loadRegisteredUnitMeta } from '../units/registry';
 import { getMaxMiraiSubView } from '../units/mirai_volumes';
@@ -28,6 +29,9 @@ export interface ViewportCallbacks {
 }
 
 const COMPOSITE_UNIT_IDS = new Set(['integrated', 'camera_body']);
+// Ignore floating-point noise from OrbitControls' spherical-coordinate round trip.
+const CAMERA_POSITION_EPSILON_SQ = 1e-10;
+const CAMERA_ROTATION_EPSILON_SQ = 1e-14;
 const _focusBox = new THREE.Box3();
 const _focusCenter = new THREE.Vector3();
 const _focusOffset = new THREE.Vector3();
@@ -92,6 +96,7 @@ export class CadViewport {
 
   private initialActivated = false;
   private captureControlled = false;
+  private viewActivation = 0;
   private metaOnlyMode: ScaleMode | null = null;
   private metaOnlyParts: CadPart[] = [];
   private metaOnlyPartById = new Map<string, CadPart>();
@@ -103,9 +108,12 @@ export class CadViewport {
   private camStartTarget = new THREE.Vector3();
   private camEndTarget = new THREE.Vector3();
   private camAnimT = 0;
-  private wheelMotionFrames = 0;
+  private orbitGestureActive = false;
+  private orbitGestureMoved = false;
   private prevCamPos = new THREE.Vector3();
   private prevCamQuat = new THREE.Quaternion();
+  private prevCamFov = 0;
+  private prevCamZoom = 0;
   private prevCamInitialized = false;
   private emaRenderMs = 12;
   private fastStageCooldown = 0;
@@ -120,7 +128,6 @@ export class CadViewport {
   private boundPointerMove: ((e: PointerEvent) => void) | null = null;
   private boundPointerLeave: (() => void) | null = null;
   private boundPointerUp: ((e: PointerEvent) => void) | null = null;
-  private boundWheel: (() => void) | null = null;
   private boundTouchStart: (() => void) | null = null;
 
   // WebGL context-loss & visibility lifecycle
@@ -255,11 +262,16 @@ export class CadViewport {
     return this.sectionAxis !== 'off' || this.customClipPlaneActive;
   }
 
-  private activateCurrentMode(): void {
-    this.initialActivated = true;
-    this.metaOnlyMode = null;
+  private resetMetadataView(mode: ScaleMode | null): number {
+    this.metaOnlyMode = mode;
     this.metaOnlyParts = [];
     this.metaOnlyPartById.clear();
+    return ++this.viewActivation;
+  }
+
+  private activateCurrentMode(): void {
+    this.initialActivated = true;
+    this.resetMetadataView(null);
     const mode = this.mode;
     void this.v2Runtime
       .activate(mode, this.quality, this.camera, {
@@ -333,9 +345,7 @@ export class CadViewport {
     this.mode = nextMode;
     this.quality = quality;
     this.initialActivated = true;
-    this.metaOnlyMode = null;
-    this.metaOnlyParts = [];
-    this.metaOnlyPartById.clear();
+    const activation = this.resetMetadataView(null);
 
     if (typeof opts?.explode === 'number') {
       this.targetExplode = THREE.MathUtils.clamp(opts.explode, 0, 1);
@@ -381,6 +391,7 @@ export class CadViewport {
       deferShaderWarmup: Boolean(opts?.deferShaderWarmup),
       skipRenderCallback: true,
     });
+    if (activation !== this.viewActivation) return;
     this.callbacks.onSelectPart(null);
     this.callbacks.onHoverPart(null);
     this.callbacks.onVisibilityChanged();
@@ -417,11 +428,10 @@ export class CadViewport {
     this.hiddenPartIds.clear();
     this.pendingSelectAfterHydrate = null;
 
-    // If WebGL already holds this exact unit ready, reuse its parts directly!
-    if (this.v2Runtime.isReady() && this.v2Runtime.getActiveUnitId() === nextMode) {
-      this.metaOnlyMode = null;
-      this.metaOnlyParts = [];
-      this.metaOnlyPartById.clear();
+    const canReuseParts = this.v2Runtime.isReady() && this.v2Runtime.getActiveUnitId() === nextMode;
+    const activation = this.resetMetadataView(canReuseParts ? null : nextMode);
+    if (canReuseParts) {
+      this.refreshVisibility();
       this.callbacks.onSelectPart(null);
       this.callbacks.onHoverPart(null);
       this.callbacks.onVisibilityChanged();
@@ -429,9 +439,7 @@ export class CadViewport {
     }
 
     const meta = await loadRegisteredUnitMeta(nextMode);
-    this.metaOnlyMode = nextMode;
-    this.metaOnlyParts = [];
-    this.metaOnlyPartById.clear();
+    if (activation !== this.viewActivation) return;
     if (meta) {
       const activeSubView = this.getActiveSubViewForMode(nextMode);
       const isComposite = nextMode === 'integrated' || nextMode === 'camera_body';
@@ -517,13 +525,10 @@ export class CadViewport {
       return;
     }
     this.camAnimActive = false;
-    this.wheelMotionFrames = 0;
     this.updateDynamicClipPlanes();
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
-    this.prevCamPos.copy(this.camera.position);
-    this.prevCamQuat.copy(this.camera.quaternion);
-    this.prevCamInitialized = true;
+    this.rememberCameraPose();
     this.v2Runtime.setUltraMotionProxyActive(false);
     this.v2Runtime.ensureShadersWarmed(this.camera);
     this.v2Runtime.syncExplode(this.currentExplode);
@@ -622,22 +627,7 @@ export class CadViewport {
   public setLensSection(section: LensSection, immediateCamera = false): void {
     const changed = this.lensSection !== section;
     this.lensSection = section;
-    if (this.mode !== 'lens') return;
-    if (!changed && !immediateCamera) {
-      this.setCameraPreset('iso', false);
-      return;
-    }
-    this.selectedPartId = null;
-    this.hoveredPartId = null;
-    this.isolatedPartId = null;
-    this.hiddenPartIds.clear();
-    this.v2Runtime.setSubView(section);
-    this.v2Runtime.syncVisualState(null, null, this.hiddenPartIds, null, this.renderMode);
-    this.updateClippingPlane();
-    this.setCameraPreset('iso', immediateCamera);
-    this.callbacks.onSelectPart(null);
-    this.callbacks.onHoverPart(null);
-    this.callbacks.onVisibilityChanged();
+    if (this.mode === 'lens') this.applySubView(section, changed, immediateCamera);
   }
 
   public getSensorFabVolume(): SensorFabVolume {
@@ -647,22 +637,7 @@ export class CadViewport {
   public setSensorFabVolume(vol: SensorFabVolume, immediateCamera = false): void {
     const changed = this.sensorFabVolume !== vol;
     this.sensorFabVolume = vol;
-    if (this.mode !== 'sensor_fab') return;
-    if (!changed && !immediateCamera) {
-      this.setCameraPreset('iso', false);
-      return;
-    }
-    this.selectedPartId = null;
-    this.hoveredPartId = null;
-    this.isolatedPartId = null;
-    this.hiddenPartIds.clear();
-    this.v2Runtime.setSubView(vol);
-    this.v2Runtime.syncVisualState(null, null, this.hiddenPartIds, null, this.renderMode);
-    this.updateClippingPlane();
-    this.setCameraPreset('iso', immediateCamera);
-    this.callbacks.onSelectPart(null);
-    this.callbacks.onHoverPart(null);
-    this.callbacks.onVisibilityChanged();
+    if (this.mode === 'sensor_fab') this.applySubView(vol, changed, immediateCamera);
   }
 
   public getMiraiSubView(): number {
@@ -673,22 +648,7 @@ export class CadViewport {
     const clamped = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(subView || 1)));
     const changed = this.miraiSubView !== clamped;
     this.miraiSubView = clamped;
-    if (this.mode !== 'mirai_2028') return;
-    if (!changed && !immediateCamera) {
-      this.setCameraPreset('iso', false);
-      return;
-    }
-    this.selectedPartId = null;
-    this.hoveredPartId = null;
-    this.isolatedPartId = null;
-    this.hiddenPartIds.clear();
-    this.v2Runtime.setSubView(clamped);
-    this.v2Runtime.syncVisualState(null, null, this.hiddenPartIds, null, this.renderMode);
-    this.updateClippingPlane();
-    this.setCameraPreset('iso', immediateCamera);
-    this.callbacks.onSelectPart(null);
-    this.callbacks.onHoverPart(null);
-    this.callbacks.onVisibilityChanged();
+    if (this.mode === 'mirai_2028') this.applySubView(clamped, changed, immediateCamera);
   }
 
   public getOriginalSubView(): number {
@@ -708,9 +668,12 @@ export class CadViewport {
     const clamped = Math.max(1, Math.round(subView || 1));
     const changed = this.originalSubView !== clamped;
     this.originalSubView = clamped;
-    if (this.mode !== 'original') return;
-    if (this.metaOnlyMode === 'original') {
-      void this.hydrateMetaOnly('original', this.quality, clamped);
+    if (this.mode === 'original') this.applySubView(clamped, changed, immediateCamera);
+  }
+
+  private applySubView(subView: number, changed: boolean, immediateCamera: boolean): void {
+    if (this.isMetaOnlyActive()) {
+      if (changed) void this.hydrateMetaOnly(this.mode, undefined, subView);
       return;
     }
     if (!changed && !immediateCamera) {
@@ -721,10 +684,8 @@ export class CadViewport {
     this.hoveredPartId = null;
     this.isolatedPartId = null;
     this.hiddenPartIds.clear();
-    this.v2Runtime.setSubView(clamped);
-    this.v2Runtime.syncVisualState(null, null, this.hiddenPartIds, null, this.renderMode);
-    this.callbacks.onV11SealChanged?.(this.getV11Seal());
-    this.updateClippingPlane();
+    this.refreshVisibility();
+    if (this.mode === 'original') this.callbacks.onV11SealChanged?.(this.getV11Seal());
     this.setCameraPreset('iso', immediateCamera);
     this.callbacks.onSelectPart(null);
     this.callbacks.onHoverPart(null);
@@ -732,14 +693,19 @@ export class CadViewport {
   }
 
   public setMode(nextMode: ScaleMode, immediateCamera = false): void {
+    const modeChanged = this.mode !== nextMode;
+    const hasRequestedModel =
+      this.v2Runtime.isReady() &&
+      this.v2Runtime.getActiveUnitId() === nextMode &&
+      this.v2Runtime.getQuality() === this.quality;
     const alreadyActiveOrLoading =
-      this.mode === nextMode &&
+      !modeChanged &&
       this.initialActivated &&
       !this.v2Runtime.hasBuildFailed() &&
-      (this.v2Runtime.isReady() || this.v2Runtime.isBuilding(nextMode));
+      (hasRequestedModel || this.v2Runtime.isBuilding(nextMode));
     if (alreadyActiveOrLoading) return;
     this.mode = nextMode;
-    if (nextMode === 'lens') {
+    if (modeChanged && nextMode === 'lens') {
       this.lensSection = 1;
     }
 
@@ -810,12 +776,8 @@ export class CadViewport {
   public setQuality(quality: GraphicsQuality): void {
     if (this.quality === quality && !this.v2Runtime.hasBuildFailed()) return;
     this.quality = quality;
-    if (this.initialActivated) {
-      void this.v2Runtime
-        .setQuality(quality, this.camera, this.sectionAxis !== 'off')
-        .catch((err) => {
-          console.error(`[CadViewport] Failed to switch quality to '${quality}':`, err);
-        });
+    if (this.initialActivated && !this.isMetaOnlyActive()) {
+      this.activateCurrentMode();
     }
     this.callbacks.onQualityChanged?.(quality);
     this.markDirty(2);
@@ -835,11 +797,14 @@ export class CadViewport {
   }
 
   public setArbitraryClipPlane(normal: [number, number, number], constant: number): void {
+    const length = Math.hypot(...normal);
+    if (!Number.isFinite(length) || length === 0 || !Number.isFinite(constant)) {
+      throw new RangeError('The clipping plane needs a finite nonzero normal and a finite constant.');
+    }
     this.customClipPlaneActive = true;
     this.sectionAxis = 'off';
-    const len = Math.hypot(normal[0], normal[1], normal[2]) || 1;
-    this.clippingPlane.normal.set(normal[0] / len, normal[1] / len, normal[2] / len);
-    this.clippingPlane.constant = constant;
+    this.clippingPlane.normal.set(normal[0] / length, normal[1] / length, normal[2] / length);
+    this.clippingPlane.constant = constant / length;
     this.v2Runtime.syncSectionPlane(true);
     this.markDirty();
   }
@@ -949,13 +914,9 @@ export class CadViewport {
   }
 
   public togglePartHidden(partId: string): void {
-    if (this.isolatedPartId) {
-      const prevIso = this.isolatedPartId;
-      this.isolatedPartId = null;
-      if (partId === prevIso) {
-        this.hiddenPartIds.add(partId);
-      }
-    } else if (this.hiddenPartIds.has(partId)) {
+    const hidden = this.isPartHidden(partId);
+    this.isolatedPartId = null;
+    if (hidden) {
       this.hiddenPartIds.delete(partId);
     } else {
       this.hiddenPartIds.add(partId);
@@ -999,9 +960,9 @@ export class CadViewport {
   }
 
   public async exportActiveScene(format: 'stl' | 'glb' = 'stl'): Promise<void> {
+    if (!this.v2Runtime.isReady() || this.v2Runtime.getActiveUnitId() !== this.mode) return;
     const root = this.v2Runtime.getActiveRootGroup();
     if (!root) return;
-    const { downloadActiveSceneCad } = await import('../core/cad_browser_exporter');
     const sv = this.mode === 'original' ? `_sv${this.originalSubView}` : '';
     downloadActiveSceneCad(root, `${this.mode}${sv}`, format);
   }
@@ -1350,12 +1311,11 @@ export class CadViewport {
       this.controls.target.copy(target);
       this.controls.update();
       this.updateDynamicClipPlanes();
-      this.prevCamPos.copy(this.camera.position);
-      this.prevCamQuat.copy(this.camera.quaternion);
-      this.prevCamInitialized = true;
-      this.wheelMotionFrames = 0;
+      this.rememberCameraPose();
       this.fastStageCooldown = 0;
-      this.v2Runtime.setMotionStage(this.quality === 'standard_lite' ? 'lite' : 'ultra');
+      if (!this.orbitGestureMoved) {
+        this.v2Runtime.setMotionStage(this.quality === 'standard_lite' ? 'lite' : 'ultra');
+      }
       this.markDirty();
     } else {
       this.animateCameraTo(pos, target);
@@ -1378,7 +1338,6 @@ export class CadViewport {
     rollDeg?: number
   ): void {
     this.camAnimActive = false;
-    this.wheelMotionFrames = 0;
     this.camera.position.copy(pos);
     this.controls.target.copy(target);
     if (typeof fov === 'number' && Number.isFinite(fov)) {
@@ -1404,9 +1363,7 @@ export class CadViewport {
     }
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld(true);
-    this.prevCamPos.copy(this.camera.position);
-    this.prevCamQuat.copy(this.camera.quaternion);
-    this.prevCamInitialized = true;
+    this.rememberCameraPose();
     this.v2Runtime.setUltraMotionProxyActive(false);
     this.markDirty();
   }
@@ -1959,6 +1916,14 @@ export class CadViewport {
     this.wakeLoop();
   }
 
+  private rememberCameraPose(): void {
+    this.prevCamPos.copy(this.camera.position);
+    this.prevCamQuat.copy(this.camera.quaternion);
+    this.prevCamFov = this.camera.fov;
+    this.prevCamZoom = this.camera.zoom;
+    this.prevCamInitialized = true;
+  }
+
   public requestRenderFrame(): void {
     this.markDirty(2);
   }
@@ -2209,11 +2174,14 @@ export class CadViewport {
     this.cachedDomRect = dom.getBoundingClientRect();
 
     this.controls.addEventListener('start', () => {
+      this.orbitGestureActive = true;
       this.v2Runtime.setCameraDragging(true);
       this.wakeLoop();
     });
 
     this.controls.addEventListener('end', () => {
+      this.orbitGestureActive = false;
+      this.orbitGestureMoved = false;
       this.v2Runtime.setCameraDragging(false);
       this.markDirty(2);
     });
@@ -2229,7 +2197,10 @@ export class CadViewport {
 
     this.boundPointerMove = (e: PointerEvent) => {
       if (this.customSceneRenderer) return;
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch') {
+        this.wakeLoop();
+        return;
+      }
       const rect = this.cachedDomRect ?? (this.cachedDomRect = dom.getBoundingClientRect());
       if (rect.width <= 0 || rect.height <= 0) return;
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -2265,7 +2236,7 @@ export class CadViewport {
         this.pointer,
         this.camera,
         (partId) => this.isPartHidden(partId),
-        this.sectionAxis !== 'off' ? this.clippingPlane : null
+        this.isSectionActive() ? this.clippingPlane : null
       );
       if (hitPartId) {
         // Strict zero camera movement when selecting a part / opening its detail view!
@@ -2275,17 +2246,6 @@ export class CadViewport {
       }
     };
     dom.addEventListener('pointerup', this.boundPointerUp);
-
-    this.boundWheel = () => {
-      if (!this.customSceneRenderer) {
-        this.wheelMotionFrames = 2;
-        if (this.quality === 'ultra' && this.v2Runtime.getMotionStage() === 'ultra') {
-          this.v2Runtime.setMotionStage('lite');
-        }
-      }
-      this.markDirty(2);
-    };
-    dom.addEventListener('wheel', this.boundWheel, { passive: true });
 
     this.boundTouchStart = () => this.wakeLoop();
     dom.addEventListener('touchstart', this.boundTouchStart, { passive: true });
@@ -2316,6 +2276,9 @@ export class CadViewport {
   ): void {
     this.customSceneRenderer = fn;
     this.controls.enabled = fn === null;
+    this.orbitGestureActive = false;
+    this.orbitGestureMoved = false;
+    this.v2Runtime.setCameraDragging(false);
     this.hoverRaycastPending = false;
     this.container.classList.remove('is-hovering');
     if (fn !== null) {
@@ -2338,9 +2301,7 @@ export class CadViewport {
           this.v2Runtime.adjustExternalVramBaseline(dGeo, dTex);
         }
       }
-      this.prevCamPos.copy(this.camera.position);
-      this.prevCamQuat.copy(this.camera.quaternion);
-      this.prevCamInitialized = true;
+      this.rememberCameraPose();
       this.fastStageCooldown = 0;
       this.v2Runtime.setMotionStage(this.quality === 'standard_lite' ? 'lite' : 'ultra');
       if (!this.v2Runtime.isActive()) {
@@ -2362,7 +2323,7 @@ export class CadViewport {
     this.contextLost = false;
     this.recoveryOverlay.classList.remove('is-visible');
     this.cachedDomRect = this.renderer.domElement.getBoundingClientRect();
-    void this.v2Runtime.handleContextRestored(this.camera, this.sectionAxis !== 'off').catch((err) => {
+    void this.v2Runtime.handleContextRestored(this.camera, this.isSectionActive()).catch((err) => {
       console.error('[CadViewport] Failed to restore WebGL context:', err);
     });
     this.markDirty(2);
@@ -2371,6 +2332,9 @@ export class CadViewport {
   private handleVisibilityChange(): void {
     this.pageHidden = document.hidden;
     if (this.pageHidden) {
+      this.orbitGestureActive = false;
+      this.orbitGestureMoved = false;
+      this.v2Runtime.setCameraDragging(false);
       if (this.rafId !== 0) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -2426,7 +2390,7 @@ export class CadViewport {
       this.pointer,
       this.camera,
       (partId) => this.isPartHidden(partId),
-      this.sectionAxis !== 'off' ? this.clippingPlane : null
+      this.isSectionActive() ? this.clippingPlane : null
     );
     if (hoverRes.skipped) return;
     const hitId = hoverRes.partId;
@@ -2439,9 +2403,21 @@ export class CadViewport {
   }
 
   private animate = (): void => {
-    this.rafId = 0;
-    if (this.disposed || this.contextLost || this.pageHidden) return;
+    let needsNextFrame = false;
+    try {
+      if (!this.disposed && !this.contextLost && !this.pageHidden && !this.captureControlled) {
+        needsNextFrame = this.drawAnimationFrame();
+      }
+    } finally {
+      // OrbitControls can emit change during the frame. Keep the current handle
+      // until the end so markDirty() cannot start a second animation loop.
+      this.rafId = needsNextFrame && !this.captureControlled
+        ? requestAnimationFrame(this.animate)
+        : 0;
+    }
+  };
 
+  private drawAnimationFrame(): boolean {
     const rawDelta = this.clock.getDelta();
     const delta = Math.min(rawDelta, 0.05);
 
@@ -2449,10 +2425,7 @@ export class CadViewport {
     if (this.customSceneRenderer) {
       const keepAlive = this.customSceneRenderer(this.renderer, delta) === true;
       if (this.dirtyFrames > 0) this.dirtyFrames--;
-      if (keepAlive || this.dirtyFrames > 0) {
-        this.rafId = requestAnimationFrame(this.animate);
-      }
-      return;
+      return keepAlive || this.dirtyFrames > 0;
     }
 
     if (this.hoverRaycastPending) {
@@ -2495,32 +2468,35 @@ export class CadViewport {
     let cameraMoved = false;
     let motionScore = 0;
     if (this.prevCamInitialized) {
-      const posDelta = this.camera.position.distanceTo(this.prevCamPos);
-      const camDist = Math.max(0.5, this.camera.position.distanceTo(this.controls.target));
-      const clampedDot = Math.min(1, Math.abs(this.camera.quaternion.dot(this.prevCamQuat)));
-      const angDelta = 2 * Math.acos(clampedDot);
-      cameraMoved = posDelta > 1e-3 || angDelta > 1e-4;
+      const positionDeltaSq = this.camera.position.distanceToSquared(this.prevCamPos);
+      const q = this.camera.quaternion;
+      const sign = q.dot(this.prevCamQuat) < 0 ? -1 : 1;
+      const qx = q.x - sign * this.prevCamQuat.x;
+      const qy = q.y - sign * this.prevCamQuat.y;
+      const qz = q.z - sign * this.prevCamQuat.z;
+      const qw = q.w - sign * this.prevCamQuat.w;
+      const rotationDeltaSq = qx * qx + qy * qy + qz * qz + qw * qw;
+      cameraMoved = positionDeltaSq > CAMERA_POSITION_EPSILON_SQ
+        || rotationDeltaSq > CAMERA_ROTATION_EPSILON_SQ
+        || this.camera.fov !== this.prevCamFov
+        || this.camera.zoom !== this.prevCamZoom;
       if (cameraMoved) {
+        const camDist = Math.max(0.5, this.camera.position.distanceTo(this.controls.target));
         const dtSafe = Math.max(0.008, delta);
-        const angSpeed = angDelta / dtSafe;
-        const linSpeed = posDelta / camDist / dtSafe;
+        const angSpeed = 4 * Math.asin(Math.min(1, Math.sqrt(rotationDeltaSq) / 2)) / dtSafe;
+        const linSpeed = Math.sqrt(positionDeltaSq) / camDist / dtSafe;
         motionScore = Math.max(angSpeed / 1.45, linSpeed / 1.15);
       }
-    } else {
-      this.prevCamInitialized = true;
     }
-    this.prevCamPos.copy(this.camera.position);
-    this.prevCamQuat.copy(this.camera.quaternion);
+    this.rememberCameraPose();
 
-    const wheelActive = this.wheelMotionFrames > 0;
-    if (wheelActive) this.wheelMotionFrames--;
-
-    // Trigger strictly on actual camera viewpoint motion (drag, wheel, pinch, camera anim),
-    // never on motionless clicks and never on Explode slider!
-    const cameraInMotion = this.camAnimActive || cameraMoved || wheelActive;
+    // Once a drag or pinch moves the camera, keep its lightweight tier between input events.
+    if (cameraMoved && this.orbitGestureActive) this.orbitGestureMoved = true;
+    const cameraAnimating = this.camAnimActive || cameraMoved;
+    const cameraInMotion = cameraAnimating || this.orbitGestureMoved;
 
     if (cameraInMotion) {
-      this.updateDynamicClipPlanes();
+      if (cameraMoved) this.updateDynamicClipPlanes();
       const violentMotion =
         motionScore >= 1.45 || (motionScore >= 0.72 && this.emaRenderMs > 28.0);
       const calmedToLite = motionScore < 0.75 && this.emaRenderMs < 30.0;
@@ -2538,7 +2514,7 @@ export class CadViewport {
       } else if (this.quality === 'ultra') {
         this.v2Runtime.setMotionStage('lite');
       }
-      active = true;
+      active ||= cameraAnimating || this.v2Runtime.getMotionStage() !== curStage;
     } else {
       this.fastStageCooldown = 0;
       const settledStage = this.quality === 'standard_lite' ? 'lite' : 'ultra';
@@ -2566,22 +2542,16 @@ export class CadViewport {
     }
 
     const needMoreRefine = !cameraInMotion && this.v2Runtime.needsStationaryRefinement();
-    const settledStageAfter = this.quality === 'standard_lite' ? 'lite' : 'ultra';
-    if (
+    const needsNextFrame =
       active ||
-      cameraInMotion ||
+      cameraAnimating ||
       needMoreRefine ||
-      this.v2Runtime.getMotionStage() !== settledStageAfter ||
       this.hoverRaycastPending ||
-      this.camAnimActive ||
       this.dirtyFrames > 0 ||
-      this.idleFrameStreak < 1
-    ) {
-      this.rafId = requestAnimationFrame(this.animate);
-    } else {
-      this.v2Runtime.markIdle();
-    }
-  };
+      this.idleFrameStreak < 1;
+    if (!needsNextFrame) this.v2Runtime.markIdle();
+    return needsNextFrame;
+  }
 
   public dispose(): void {
     this.disposed = true;
@@ -2594,7 +2564,6 @@ export class CadViewport {
     if (this.boundPointerMove) dom.removeEventListener('pointermove', this.boundPointerMove);
     if (this.boundPointerLeave) dom.removeEventListener('pointerleave', this.boundPointerLeave);
     if (this.boundPointerUp) dom.removeEventListener('pointerup', this.boundPointerUp);
-    if (this.boundWheel) dom.removeEventListener('wheel', this.boundWheel);
     if (this.boundTouchStart) dom.removeEventListener('touchstart', this.boundTouchStart);
     dom.removeEventListener('webglcontextlost', this.boundContextLost);
     dom.removeEventListener('webglcontextrestored', this.boundContextRestored);

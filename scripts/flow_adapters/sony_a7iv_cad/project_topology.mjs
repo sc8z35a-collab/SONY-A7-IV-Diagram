@@ -5,6 +5,9 @@
  * `flow_os`, `flow_adapters`, `exam`, `dx`, `spatial_engine`, and `pp`.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+
 export const STAGE2_FEEDERS = Object.freeze(
   new Set(['lens', 'mount', 'body', 'evf', 'shutter', 'sensor', 'mainboard', 'lcd'])
 );
@@ -142,4 +145,65 @@ export function isStage2Composite(unitId) {
 
 export function isExcludedExamUnit(unitId) {
   return EXCLUDED_EXAM_UNITS.has(String(unitId || '').trim());
+}
+
+export function normalizeSubView(subView, unitId = null) {
+  if (subView === undefined || subView === null || subView === '' || subView === false) return null;
+  const n = Number(subView);
+  if (!Number.isFinite(n)) return null;
+  const i = Math.trunc(n);
+  const minVal = unitId === 'sensor_fab' ? 0 : 1;
+  return i >= minVal ? i : null;
+}
+
+export function resolveCertKey(unitId, subView = null) {
+  const sv = normalizeSubView(subView, unitId);
+  if (sv !== null && sv > 1) return `${unitId}_sv${sv}`;
+  return unitId;
+}
+
+export function discoverUnitSubViews(repoRoot = process.cwd(), unitId = 'original') {
+  const spec = SUBVIEW_SPECS[unitId];
+  if (!spec) return [];
+  const jsonPath = path.join(repoRoot, spec.dataRel);
+  if (!fs.existsSync(jsonPath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    const counts = new Map();
+    for (const p of parsed.parts || []) {
+      const sv = Number(p?.[spec.field] ?? spec.defaultVal);
+      if (!Number.isFinite(sv)) continue;
+      counts.set(sv, (counts.get(sv) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([subView, count]) => ({
+        subView,
+        count,
+        certKey: resolveCertKey(unitId, subView),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Parse src/units/registry.ts dynamically so every newly added unit (e.g. mirai_2028) is discovered automatically.
+ */
+export function discoverRegisteredUnits(repoRoot = process.cwd()) {
+  const regPath = path.join(repoRoot, 'src/units/registry.ts');
+  const src = fs.readFileSync(regPath, 'utf8');
+  const units = [];
+  const entryRx = /([a-zA-Z0-9_]+)\s*:\s*\{\s*unitId:\s*['"]([^'"]+)['"],\s*declaredPartCount:\s*(\d+),[\s\S]*?import\(['"]([^'"]+)['"]\)[\s\S]*?import\(['"]([^'"]+)['"]\)\)\.([a-zA-Z0-9_]+)\(/g;
+  let m;
+  while ((m = entryRx.exec(src)) !== null) {
+    units.push({
+      unitId: m[2],
+      declaredPartCount: Number(m[3]),
+      jsonPath: path.resolve(path.dirname(regPath), m[4]),
+      unitModulePath: path.resolve(path.dirname(regPath), m[5] + '.ts'),
+      factoryName: m[6],
+    });
+  }
+  return units;
 }

@@ -17,12 +17,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import {
-  discoverRegisteredUnits,
-  discoverUnitSubViews,
-  normalizeSubView,
-  resolveCertKey,
-} from './spatial_engine/scene_extractor.mjs';
+import { listExamTargets, selectUnitView } from './exam/exam_targets.mjs';
+import { discoverRegisteredUnits } from './flow_adapters/sony_a7iv_cad/project_topology.mjs';
+import { getCandidateRunsRoots } from './exam/exam_prescription.mjs';
 import { CROSS_SOLVER_LOCKS, ENGINES, PILLARS, TEST_REGISTRY } from './exam/test_registry.mjs';
 import { compileUnitIr, compilePlaygroundIr } from './exam/ir_compiler.mjs';
 import { runEngineDag } from './exam/scheduler.mjs';
@@ -67,12 +64,20 @@ const RUNNERS = Object.freeze({
 
 function parseArgs(argv) {
   const pos = [];
-  const flags = {};
-  for (const a of argv) {
+  const flags = Object.create(null);
+  const valueFlags = new Set([
+    'unit', 'subview', 'engine', 'status', 'test', 'part', 'limit', 'project', 'playground', 'resume',
+    'max-fails', 'cert-out', 'export-prebuild', 'import-prebuild',
+  ]);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
     if (a.startsWith('--')) {
       const eq = a.indexOf('=');
-      if (eq >= 0) flags[a.slice(2, eq)] = a.slice(eq + 1);
-      else flags[a.slice(2)] = true;
+      const name = a.slice(2, eq < 0 ? undefined : eq);
+      if (eq >= 0) flags[name] = a.slice(eq + 1);
+      else if (valueFlags.has(name) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
+      else flags[name] = true;
+      if (valueFlags.has(name) && (flags[name] === true || flags[name] === '')) throw new Error(`--${name} requires a value.`);
     } else {
       pos.push(a);
     }
@@ -85,7 +90,8 @@ function cmdHelp() {
     `TLX11_HELP|cmd=node scripts/exam.mjs|pillars=${PILLARS.length}|engines=${ENGINES.length}|tests=${TEST_REGISTRY.length}|locks=${CROSS_SOLVER_LOCKS.length}|solvers=48\n` +
     `USAGE|node scripts/exam.mjs --unit=<id> [--subview=<N>] [--check] [--verbose] [--progress]\n` +
     `CHECK|--check runs EXAM for iteration, with scoped runtime validation and zero certificate or deployment writes.\n` +
-    `USAGE|node scripts/exam.mjs --all-units | --playground=<file.tlx11.json> | setup | selftest | cert-status | cert-verify --unit=<id> [--subview=<N>] | query <runId> | list\n` +
+    `USAGE|node scripts/exam.mjs --all-units | --playground=<file.tlx11.json> | setup | selftest | cert-status [--unit=<id> [--subview=<N>]] | cert-verify --unit=<id> [--subview=<N>] | list\n` +
+    `QUERY|query <runId> [--engine=EX05,EX21] [--status=FAIL,WARN] [--part=<text>] [--test=T062,T068] [--limit=20] [--json]. JSON emits NDJSON on stdout and the summary on stderr. Use --limit=0 for all matches.\n` +
     `EXIT|0=PASS_RECEIPT_V11CERT|1=ERR|2=FAIL|3=WARN|4=INVARIANT_MISMATCH|5=SOLVER_MISSING\n`
   );
 }
@@ -95,13 +101,7 @@ const TLX_RUNS_BASE = process.env.FLOW_TLX_RUNS_DIR || (process.env.FLOW_AGENT_W
 function resolveQueryDbPath(runId) {
   if (!runId) return '';
   if (runId.endsWith('.ndjson')) return runId;
-  const roots = [TLX_RUNS_BASE, '/tmp/tlx_runs'];
-  try {
-    for (const d of fs.readdirSync('/tmp/flow_ws', { withFileTypes: true })) {
-      if (d.isDirectory()) roots.push(path.join('/tmp/flow_ws', d.name, 'tlx_runs'));
-    }
-  } catch {}
-  for (const r of roots) {
+  for (const r of getCandidateRunsRoots(TLX_RUNS_BASE)) {
     const cand = path.join(r, runId, 'results.ndjson');
     if (fs.existsSync(cand)) return cand;
   }
@@ -109,34 +109,44 @@ function resolveQueryDbPath(runId) {
 }
 
 function cmdQuery(runId, flags) {
+  const asJson = flags.json === true || flags.json === 'true';
   const dbPath = resolveQueryDbPath(runId);
   if (!dbPath || !fs.existsSync(dbPath)) {
-    process.stdout.write(`TLX1_QUERY_ERR|missing=${dbPath || runId}\n`);
-    process.exit(EXIT_ERROR);
+    (asJson ? process.stderr : process.stdout).write(`TLX1_QUERY_ERR|missing=${dbPath || runId || '<runId>'}\n`);
+    return EXIT_ERROR;
   }
-  const lines = fs.readFileSync(dbPath, 'utf8').split(/\r?\n/).filter(Boolean);
-  const limit = flags.limit !== undefined ? Math.max(0, Number(flags.limit) || 0) : (flags.json ? 0 : 20);
-  const asJson = Boolean(flags.json);
+  const limit = flags.limit === undefined ? 20 : Number(flags.limit);
+  if (!Number.isSafeInteger(limit) || limit < 0 || (flags.limit !== undefined && !/^\d+$/.test(flags.limit))) {
+    throw new Error('--limit must be a nonnegative integer. Use 0 for all matches.');
+  }
+  const lines = fs.readFileSync(dbPath, 'utf8').split(/\r?\n/);
+  const filters = Object.fromEntries(['test', 'engine', 'status'].map((key) => [
+    key, flags[key] ? new Set(String(flags[key]).toUpperCase().split(',').map((value) => value.trim()).filter(Boolean)) : null,
+  ]));
+  const output = [];
+  const partQuery = flags.part?.toLowerCase();
   let matched = 0;
-  let shown = 0;
-  for (const l of lines) {
-    const r = JSON.parse(l);
-    if (r.kind !== 'T') continue;
-    if (flags.test && r.id !== flags.test) continue;
-    if (flags.engine && r.engine !== flags.engine) continue;
-    if (flags.status && r.status !== flags.status) continue;
-    if (flags.part && !(r.parts || []).some((p) => p.includes(flags.part))) continue;
+  for (const [i, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    let r;
+    try { r = JSON.parse(line); } catch { throw new Error(`Malformed EXAM results at ${dbPath}:${i + 1}.`); }
+    if (r?.kind !== 'T') continue;
+    if (filters.test && !filters.test.has(r.id)) continue;
+    if (filters.engine && !filters.engine.has(r.engine)) continue;
+    if (filters.status && !filters.status.has(r.status)) continue;
+    if (partQuery && !(Array.isArray(r.parts) && r.parts.some((p) => String(p).toLowerCase().includes(partQuery)))) continue;
     matched++;
-    if (limit > 0 && shown >= limit) continue;
+    if (limit > 0 && output.length >= limit) continue;
     if (asJson) {
-      process.stdout.write(JSON.stringify(r) + '\n');
+      output.push(JSON.stringify(r));
     } else {
       const parts = Array.isArray(r.parts) && r.parts.length ? `|p=${r.parts.slice(0, 3).join(':')}` : '';
-      process.stdout.write(`Q|${r.id}|${r.engine}|${r.status}|sev=${r.sev || '-'}|m=${r.metric || '-'}:${r.actual}${r.op || ''}${r.limit}${parts}\n`);
+      output.push(`Q|${r.id}|${r.engine}|${r.status}|sev=${r.sev || '-'}|m=${r.metric || '-'}:${r.actual}${r.op || ''}${r.limit}${parts}`);
     }
-    shown++;
   }
-  process.stdout.write(`TLX1_QUERY_END|shown=${shown}|matched=${matched}|db=${dbPath}${matched > shown ? '|hint=pass --limit=0 or --json for all' : ''}\n`);
+  if (output.length) process.stdout.write(output.join('\n') + '\n');
+  (asJson ? process.stderr : process.stdout).write(`TLX1_QUERY_END|shown=${output.length}|matched=${matched}|db=${dbPath}${matched > output.length ? '|hint=pass --limit=0 for all matches' : ''}\n`);
+  return EXIT_PASS;
 }
 
 function selectEngines(flags) {
@@ -242,6 +252,9 @@ async function main() {
     cmdHelp();
     process.exit(EXIT_PASS);
   }
+  if (sub && !['setup', 'list', 'cert-status', 'cert-verify', 'query', 'selftest'].includes(sub)) {
+    throw new Error(`Unknown EXAM command "${sub}". See flow exec exam --help.`);
+  }
   if (flags.publish && (flags.check || flags.resume || flags['all-units'] || flags.project || flags.playground
     || flags.only || flags.pillar || flags['skip-chrome'] || flags['skip-repo'] || flags['cert-out'])) {
     throw new Error('--publish requires a fresh, complete EXAM for one registered unit.');
@@ -291,17 +304,11 @@ async function main() {
   }
 
   if (sub === 'cert-status') {
-    const units = discoverRegisteredUnits(REPO_ROOT);
-    const certTargets = [];
-    for (const u of units) {
-      if (u.unitId === 'original') {
-        const svs = discoverUnitSubViews(REPO_ROOT, 'original');
-        if (svs.length > 1) {
-          for (const sv of svs) certTargets.push({ unitId: u.unitId, subView: sv.subView, certKey: sv.certKey });
-          continue;
-        }
-      }
-      certTargets.push({ unitId: u.unitId, subView: null, certKey: u.unitId });
+    let certTargets = listExamTargets(REPO_ROOT);
+    if (flags.subview !== undefined && !flags.unit) throw new Error('--subview needs --unit.');
+    if (flags.unit) {
+      const target = selectUnitView(REPO_ROOT, flags.unit, flags.subview, { certifiable: true });
+      certTargets = certTargets.filter((t) => t.unitId === target.unitId && (target.subView == null || t.certKey === target.certKey));
     }
     let certCount = 0;
     const detailRows = [];
@@ -337,13 +344,13 @@ async function main() {
     }
     const header = `TLX11_CERT_STATUS|certified=${certCount}/${certTargets.length}|revoked=${revokedRows.length}|unverified=${unverifiedKeys.length}`;
     process.stdout.write(`${header}${detailRows.length ? `\n${detailRows.join('\n')}` : ''}\n`);
-    process.exit(EXIT_PASS);
+    process.exitCode = EXIT_PASS;
+    return;
   }
 
   if (sub === 'cert-verify') {
     const unitId = flags.unit || pos[1] || 'welcome';
-    const subView = flags.subview !== undefined ? normalizeSubView(flags.subview, unitId) : null;
-    const certKey = resolveCertKey(unitId, subView);
+    const { subView, certKey } = selectUnitView(REPO_ROOT, unitId, flags.subview, { certifiable: true });
     const cp = path.join(CERT_DIR, `${certKey}.v1_1.cert.json`);
     if (!fs.existsSync(cp)) {
       process.stdout.write(`V11_CERT_VERIFY|u=${certKey}|status=UNVERIFIED|valid=0\n`);
@@ -369,10 +376,14 @@ async function main() {
   }
 
   if (sub === 'query') {
-    cmdQuery(pos[1] || '', flags);
-    process.exit(EXIT_PASS);
+    process.exitCode = cmdQuery(pos[1] || '', flags);
+    return;
   }
 
+  if (flags['all-units'] && (flags.unit || flags.subview !== undefined)) throw new Error('--all-units and --unit/--subview are mutually exclusive.');
+  const target = !sub && !flags.playground && !flags['all-units']
+    ? selectUnitView(REPO_ROOT, flags.unit || 'welcome', flags.subview, { certifiable: !flags.check })
+    : null;
   // Strict no-compromise gate: all 48 external solver toolchains & 6 C++17 harnesses MUST be installed!
   const envCheck = assertAllSolversReady();
   if (!envCheck.ok) {
@@ -406,20 +417,14 @@ async function main() {
 
   if (flags['all-units']) {
     if (flags.resume) throw new Error('--resume needs a single unit and run ID.');
-    const units = discoverRegisteredUnits(REPO_ROOT);
     let worstExit = 0;
     fs.mkdirSync(TLX_RUNS_BASE, { recursive: true });
     const webDir = fs.mkdtempSync(path.join(TLX_RUNS_BASE, '.batch-web-'));
     const batch = { webDir, tree: null, checks: null };
     try {
-      for (const u of units) {
-        const svList = u.unitId === 'original' ? discoverUnitSubViews(REPO_ROOT, 'original') : [];
-        const subViews = svList.length > 1 ? svList.map((s) => s.subView) : [null];
-        for (const sv of subViews) {
-          const key = resolveCertKey(u.unitId, sv);
-          const exitCode = await runRegisteredTarget({ unitId: u.unitId, subView: sv, certKey: key, flags, envCheck, batch });
-          if (exitCode > worstExit) worstExit = exitCode;
-        }
+      for (const entry of listExamTargets(REPO_ROOT)) {
+        const exitCode = await runRegisteredTarget({ ...entry, flags, envCheck, batch });
+        if (exitCode > worstExit) worstExit = exitCode;
       }
     } finally {
       fs.rmSync(webDir, { recursive: true, force: true });
@@ -429,23 +434,10 @@ async function main() {
     return;
   }
 
-  const unitId = flags.unit || 'welcome';
-  const subView = flags.subview !== undefined ? normalizeSubView(flags.subview, unitId) : null;
-  const certKey = resolveCertKey(unitId, subView);
-  process.exitCode = await runRegisteredTarget({ unitId, subView, certKey, flags, envCheck });
+  process.exitCode = await runRegisteredTarget({ ...target, flags, envCheck });
 }
 
 async function runRegisteredTarget({ unitId, subView, certKey, flags, envCheck, batch = null }) {
-  if (!discoverRegisteredUnits(REPO_ROOT).some((entry) => entry.unitId === unitId)) {
-    throw new Error(`Unknown EXAM unit "${unitId}". See flow exec exam list.`);
-  }
-  if (flags.subview && (subView === null || !/^\d+$/.test(String(flags.subview))
-    || !discoverUnitSubViews(REPO_ROOT, unitId).some((entry) => entry.subView === subView))) {
-    throw new Error(`Invalid --subview=${flags.subview} for ${unitId}.`);
-  }
-  if (subView !== null && unitId !== 'original' && !flags.check) {
-    throw new Error(`Certify the whole ${unitId} unit without --subview. Use --check for a single view.`);
-  }
   if (flags.resume && (typeof flags.resume !== 'string' || !/^[\w.-]+$/.test(flags.resume)
     || flags.resume === '.' || flags.resume === '..')) throw new Error('Pass the EXAM run ID to --resume.');
   fs.mkdirSync(TLX_RUNS_BASE, { recursive: true });
@@ -504,6 +496,7 @@ async function runRegisteredTarget({ unitId, subView, certKey, flags, envCheck, 
 }
 
 main().catch((err) => {
-  process.stdout.write(`TLX1|verdict=ERR|msg=${String(err?.message || err).replace(/\n/g, ' ')}\n`);
+  const jsonQuery = process.argv[2] === 'query' && process.argv.some((arg) => /^--json(?:=true)?$/.test(arg));
+  (jsonQuery ? process.stderr : process.stdout).write(`TLX1|verdict=ERR|msg=${String(err?.message || err).replace(/\n/g, ' ')}\n`);
   process.exitCode = EXIT_ERROR;
 });

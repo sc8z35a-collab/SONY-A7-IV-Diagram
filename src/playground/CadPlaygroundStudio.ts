@@ -85,6 +85,11 @@ interface SerializedPartState {
   locked?: boolean;
 }
 
+interface WorkspaceSnapshot {
+  parts: SerializedPartState[];
+  profile: CameraDesignProfile;
+}
+
 type RoleFilterKey = keyof typeof PG_ROLE_CHIP_BITS;
 
 const ROLE_FILTER_CHIPS: ReadonlyArray<{ readonly key: RoleFilterKey; readonly label: string }> = [
@@ -102,6 +107,7 @@ const ROLE_FILTER_CHIPS: ReadonlyArray<{ readonly key: RoleFilterKey; readonly l
 ];
 
 const MAX_UNDO_STEPS = 60;
+const MAX_IMPORT_PARTS = 500;
 const CATALOG_ROW_HEIGHT = 44;
 const CATALOG_POOL_SIZE = 16;
 const OVERLAY_MAX_SEGMENTS = 1200;
@@ -316,6 +322,8 @@ export class CadPlaygroundStudio {
 
   private active = false;
   private openSessionToken = 0;
+  private workspaceLoadToken = 0;
+  private loadingTasks = new Set<symbol>();
   private historyBusy = false;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -393,9 +401,8 @@ export class CadPlaygroundStudio {
   private workerRequestEpoch = 0;
   private workerDebounceTimer = 0;
 
-  private undoStack: SerializedPartState[][] = [];
-  private redoStack: SerializedPartState[][] = [];
-  private isApplyingHistory = false;
+  private undoStack: WorkspaceSnapshot[] = [];
+  private redoStack: WorkspaceSnapshot[] = [];
 
   // Reusable zero-GC pick candidates & snapshot array
   private readonly pickCandidates: PickCandidate[] = [];
@@ -1722,6 +1729,7 @@ export class CadPlaygroundStudio {
   public async open(): Promise<void> {
     if (this.active) return;
     const session = ++this.openSessionToken;
+    const workspace = this.workspaceLoadToken;
     this.active = true;
     this.rootEl.classList.add('is-open');
     this.rootEl.setAttribute('aria-hidden', 'false');
@@ -1742,6 +1750,7 @@ export class CadPlaygroundStudio {
     this.pgFastCooldown = 0;
     this.orbit.enabled = true;
     this.transform.enabled = true;
+    this.syncTransformAttachment();
     this.handleResize();
 
     // Demand-Driven Zero-Load + 3-Stage Adaptive PG_SHARP <-> PG_LITE <-> PG_FAST Loop!
@@ -1827,7 +1836,7 @@ export class CadPlaygroundStudio {
     this.populateUnitFilter(units, entries.length);
     this.renderCatalogList();
 
-    if (this.placed.length === 0) {
+    if (this.undoStack.length === 0 && this.workspaceLoadToken === workspace) {
       await this.loadTemplate('a7iv');
       if (session !== this.openSessionToken || !this.active) return;
     } else {
@@ -1839,6 +1848,9 @@ export class CadPlaygroundStudio {
   public close(): void {
     if (!this.active) return;
     this.openSessionToken++;
+    this.workspaceLoadToken++;
+    this.loadingTasks.clear();
+    this.loadingOverlayEl.classList.remove('is-visible');
     this.active = false;
     this.historyBusy = false;
     if (this.deferredRenderTimer) {
@@ -1849,6 +1861,7 @@ export class CadPlaygroundStudio {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = 0;
     }
+    this.statusToastEl.classList.remove('is-visible');
     this.closeEvaluationReport();
     this.shortcutModalEl.classList.remove('is-open');
     this.shortcutModalEl.setAttribute('aria-hidden', 'true');
@@ -1891,8 +1904,10 @@ export class CadPlaygroundStudio {
   }
 
   public setDesignProfile(profile: CameraDesignProfile): CameraEngineeringReport {
+    const changed = this.designProfile !== profile;
     this.designProfile = profile;
     this.profileSelectEl.value = profile;
+    if (changed && this.undoStack.length > 0) this.pushHistorySnapshot();
     const rep = this.runEngineeringEvaluation();
     if (this.reportModalEl.classList.contains('is-open')) {
       this.renderReportModal(rep);
@@ -2230,12 +2245,27 @@ export class CadPlaygroundStudio {
     this.statusToastEl.classList.add('is-visible');
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
+      this.toastTimer = 0;
       this.statusToastEl.classList.remove('is-visible');
     }, 2400);
   }
 
-  private setLoading(loading: boolean): void {
-    this.loadingOverlayEl.classList.toggle('is-visible', loading);
+  private beginLoading(): () => void {
+    const task = Symbol();
+    this.loadingTasks.add(task);
+    this.loadingOverlayEl.classList.add('is-visible');
+    return () => {
+      this.loadingTasks.delete(task);
+      this.loadingOverlayEl.classList.toggle('is-visible', this.loadingTasks.size > 0);
+    };
+  }
+
+  private nextInstanceUid(): string {
+    let uid: string;
+    do {
+      uid = `pg_${this.uidSeq++}`;
+    } while (this.placed.some((part) => part.uid === uid));
+    return uid;
   }
 
   private createPlacedInstanceSync(
@@ -2291,7 +2321,6 @@ export class CadPlaygroundStudio {
         scale: new THREE.Vector3(1, 1, 1),
       },
     };
-    this.placed.push(inst);
     return inst;
   }
 
@@ -2304,13 +2333,14 @@ export class CadPlaygroundStudio {
     hidden = false,
     locked = false
   ): Promise<PlacedInstance | null> {
+    const workspace = this.workspaceLoadToken;
     const cached = this.extractor.getBlueprintSync(key);
-    if (!cached) this.setLoading(true);
+    const finishLoading = cached ? null : this.beginLoading();
     try {
       const blueprint = cached ?? (await this.extractor.getBlueprint(key));
-      if (!blueprint) return null;
+      if (!blueprint || workspace !== this.workspaceLoadToken) return null;
 
-      const uid = `pg_${this.uidSeq++}`;
+      const uid = this.nextInstanceUid();
       const inst = this.createPlacedInstanceSync(
         blueprint,
         uid,
@@ -2320,6 +2350,7 @@ export class CadPlaygroundStudio {
         hidden,
         locked
       );
+      this.placed.push(inst);
       this.attachInstanceToMegaBatches(inst);
       this.markSceneDirty();
       this.selectInstance(uid);
@@ -2333,18 +2364,19 @@ export class CadPlaygroundStudio {
       this.host.requestRender();
       return inst;
     } finally {
-      if (!cached) this.setLoading(false);
+      finishLoading?.();
     }
   }
 
   public async loadTemplate(templateId: PlaygroundTemplateId): Promise<void> {
+    const request = ++this.workspaceLoadToken;
     this.templateSelectEl.value = templateId;
     if (templateId === 'empty') {
       this.clearAllParts(true);
       return;
     }
 
-    this.setLoading(true);
+    const finishLoading = this.beginLoading();
     try {
       await this.extractor.ensureCatalogLoaded();
       const entries = this.extractor.getAllEntries();
@@ -2465,6 +2497,7 @@ export class CadPlaygroundStudio {
       // Parallel selective extraction across ALL required units in 1 single batch!
       const keys = plan.map((p) => p.entry?.key).filter((k): k is string => Boolean(k));
       await this.extractor.extractPartsBatch(keys);
+      if (this.workspaceLoadToken !== request) return;
 
       this.clearAllPartsInternal();
       for (let i = 0; i < plan.length; i++) {
@@ -2473,15 +2506,15 @@ export class CadPlaygroundStudio {
         const bp = this.extractor.getBlueprintSync(item.entry.key);
         if (!bp) continue;
         const useNatural = Number.isNaN(item.pos[0]);
-        this.createPlacedInstanceSync(
+        this.placed.push(this.createPlacedInstanceSync(
           bp,
-          `pg_${this.uidSeq++}`,
+          this.nextInstanceUid(),
           useNatural ? undefined : item.pos,
           item.rot ?? [0, 0, 0],
           item.scale ?? [1, 1, 1],
           false,
           false
-        );
+        ));
       }
 
       this.rebuildMegaBatches();
@@ -2494,7 +2527,7 @@ export class CadPlaygroundStudio {
       this.refreshLiveBadge(false);
       this.showToast(`${toastLabel} (${this.placed.length}モジュール) を配置しました`);
     } finally {
-      this.setLoading(false);
+      finishLoading();
     }
   }
 
@@ -2576,6 +2609,7 @@ export class CadPlaygroundStudio {
     }
     this.rebuildOverlayLines(false);
     this.renderPlacedList();
+    this.pushHistorySnapshot();
     this.host.requestRender();
   }
 
@@ -2588,6 +2622,7 @@ export class CadPlaygroundStudio {
     }
     this.renderPlacedList();
     this.renderInspector();
+    this.pushHistorySnapshot();
     this.host.requestRender();
   }
 
@@ -2795,7 +2830,7 @@ export class CadPlaygroundStudio {
       const p = this.placed[i];
       const diag = this.lastReport?.partDiagnostics.get(p.uid);
       const sevChar = diag?.severity === 'error' ? 'e' : diag?.severity === 'warn' ? 'w' : 'o';
-      sig += `${p.uid}:${p.hidden ? 1 : 0}${p.locked ? 1 : 0}${sevChar};`;
+      sig += `${p.uid}:${p.entry.key}:${p.hidden ? 1 : 0}${p.locked ? 1 : 0}${sevChar}:${diag?.reason ?? ''};`;
     }
     if (sig === this.lastPlacedStructureSig) {
       this.syncPlacedSelection();
@@ -2921,8 +2956,11 @@ export class CadPlaygroundStudio {
         inp.addEventListener('change', () => {
           const cur = this.getSelectedInstance();
           if (!cur || cur.locked) return;
-          const val = Number(inp.value);
-          if (!Number.isFinite(val)) return;
+          const val = inp.valueAsNumber;
+          if (!Number.isFinite(val)) {
+            this.refreshInspectorValues(true);
+            return;
+          }
           const g = cur.anchor;
           if (prop === 'px') g.position.x = val;
           else if (prop === 'py') g.position.y = val;
@@ -3017,7 +3055,7 @@ export class CadPlaygroundStudio {
     }
 
     const diag = this.lastReport?.partDiagnostics.get(sel.uid);
-    const renderKey = `${sel.uid}|${sel.locked ? 1 : 0}|${diag?.severity ?? 'ok'}|${diag?.reason ?? ''}`;
+    const renderKey = `${sel.uid}|${sel.entry.key}|${sel.locked ? 1 : 0}|${diag?.severity ?? 'ok'}|${diag?.reason ?? ''}`;
     if (renderKey !== this.lastInspectorRenderKey) {
       this.lastInspectorRenderKey = renderKey;
       const refs = this.inspectorRefs;
@@ -3048,12 +3086,12 @@ export class CadPlaygroundStudio {
     this.refreshInspectorValues();
   }
 
-  private refreshInspectorValues(): void {
+  private refreshInspectorValues(includeFocusedInput = false): void {
     const sel = this.getSelectedInstance();
     if (!sel || !this.inspectorRefs) return;
     const g = sel.anchor;
     const inputs = this.inspectorRefs.inputs;
-    const activeEl = document.activeElement;
+    const activeEl = includeFocusedInput ? null : document.activeElement;
     if (activeEl !== inputs.px) inputs.px.value = fmt1(g.position.x);
     if (activeEl !== inputs.py) inputs.py.value = fmt1(g.position.y);
     if (activeEl !== inputs.pz) inputs.pz.value = fmt1(g.position.z);
@@ -3171,7 +3209,7 @@ export class CadPlaygroundStudio {
 
   public movePartByUid(uid: string, x: number, y: number, z: number): boolean {
     const inst = this.placed.find((p) => p.uid === uid);
-    if (!inst) return false;
+    if (!inst || inst.locked || ![x, y, z].every(Number.isFinite)) return false;
     inst.anchor.position.set(x, y, z);
     inst.anchor.updateMatrixWorld();
     inst.transformEpoch++;
@@ -3666,8 +3704,7 @@ export class CadPlaygroundStudio {
   }
 
   private pushHistorySnapshot(): void {
-    if (this.isApplyingHistory) return;
-    this.undoStack.push(this.serializeWorkspace());
+    this.undoStack.push({ parts: this.serializeWorkspace(), profile: this.designProfile });
     if (this.undoStack.length > MAX_UNDO_STEPS) this.undoStack.shift();
     this.redoStack.length = 0;
     this.syncUndoRedoButtons();
@@ -3679,206 +3716,149 @@ export class CadPlaygroundStudio {
   }
 
   private findMissingBlueprintKeys(state: SerializedPartState[]): string[] {
-    const missingKeys: string[] = [];
-    for (let i = 0; i < state.length; i++) {
-      if (!this.extractor.getBlueprintSync(state[i].key)) {
-        missingKeys.push(state[i].key);
-      }
-    }
-    return missingKeys;
+    const keys = new Set(state.map((part) => part.key));
+    return [...keys].filter((key) => !this.extractor.getBlueprintSync(key));
   }
 
-  private restoreSnapshotSync(state: SerializedPartState[], deferRender = false): void {
-    this.isApplyingHistory = true;
-    try {
-      // Fast-path O(1) in-place differential update when exact same UID/key topology exists!
-      let sameTopology = state.length === this.placed.length;
-      if (sameTopology) {
-        for (let i = 0; i < state.length; i++) {
-          if (this.placed[i].uid !== state[i].uid || this.placed[i].entry.key !== state[i].key) {
-            sameTopology = false;
-            break;
-          }
-        }
-      }
-
-      if (sameTopology) {
-        for (let i = 0; i < state.length; i++) {
-          const item = state[i];
-          const inst = this.placed[i];
-          const a = inst.anchor;
-          const nextHidden = Boolean(item.hidden);
-          const nextLocked = Boolean(item.locked);
-          const xformChanged =
-            a.position.x !== item.pos[0] ||
-            a.position.y !== item.pos[1] ||
-            a.position.z !== item.pos[2] ||
-            a.rotation.x !== item.rot[0] ||
-            a.rotation.y !== item.rot[1] ||
-            a.rotation.z !== item.rot[2] ||
-            a.scale.x !== item.scale[0] ||
-            a.scale.y !== item.scale[1] ||
-            a.scale.z !== item.scale[2];
-          const visChanged = inst.hidden !== nextHidden;
-          inst.locked = nextLocked;
-          if (xformChanged) {
-            a.position.set(item.pos[0], item.pos[1], item.pos[2]);
-            a.rotation.set(item.rot[0], item.rot[1], item.rot[2]);
-            a.scale.set(item.scale[0], item.scale[1], item.scale[2]);
-            a.updateMatrixWorld();
-            inst.transformEpoch++;
-            this.syncInstanceMatrix(inst);
-          }
-          if (visChanged) {
-            inst.hidden = nextHidden;
-            a.visible = !nextHidden;
-            this.syncInstanceVisibility(inst);
-          }
-        }
-      } else {
-        // Reconcile topology synchronously and rebuild MegaBatches ONCE
-        const existingByUid = new Map<string, PlacedInstance>();
-        for (let i = 0; i < this.placed.length; i++) {
-          existingByUid.set(this.placed[i].uid, this.placed[i]);
-        }
-        const nextPlaced: PlacedInstance[] = [];
-        const keepUids = new Set<string>();
-
-        for (let i = 0; i < state.length; i++) {
-          const item = state[i];
-          const existing = existingByUid.get(item.uid);
-          if (existing && existing.entry.key === item.key) {
-            existing.anchor.position.set(item.pos[0], item.pos[1], item.pos[2]);
-            existing.anchor.rotation.set(item.rot[0], item.rot[1], item.rot[2]);
-            existing.anchor.scale.set(item.scale[0], item.scale[1], item.scale[2]);
-            existing.hidden = Boolean(item.hidden);
-            existing.locked = Boolean(item.locked);
-            existing.anchor.visible = !existing.hidden;
-            existing.transformEpoch++;
-            nextPlaced.push(existing);
-            keepUids.add(existing.uid);
-          } else {
-            const bp = this.extractor.getBlueprintSync(item.key);
-            if (!bp) continue;
-            const anchor = new THREE.Object3D();
-            anchor.name = `pg_part_${item.uid}`;
-            anchor.userData.pgInstanceId = item.uid;
-            anchor.position.set(item.pos[0], item.pos[1], item.pos[2]);
-            anchor.rotation.set(item.rot[0], item.rot[1], item.rot[2]);
-            anchor.scale.set(item.scale[0], item.scale[1], item.scale[2]);
-            anchor.visible = !item.hidden;
-            this.partsGroup.add(anchor);
-            nextPlaced.push({
-              uid: item.uid,
-              entry: bp.entry,
-              blueprint: bp,
-              anchor,
-              opaqueBatchId: -1,
-              glassBatchId: -1,
-              hidden: Boolean(item.hidden),
-              locked: Boolean(item.locked),
-              invMatrix: new THREE.Matrix4(),
-              transformEpoch: 1,
-              invMatrixEpoch: -1,
-              lastColorCode: -1,
-              cachedSnap: {
-                uid: item.uid,
-                entry: bp.entry,
-                worldBox: new THREE.Box3(),
-                worldCenter: new THREE.Vector3(),
-                worldSize: new THREE.Vector3(),
-                position: new THREE.Vector3(),
-                rotationEuler: new THREE.Euler(),
-                scale: new THREE.Vector3(1, 1, 1),
-              },
-            });
-            keepUids.add(item.uid);
-          }
-        }
-
-        for (let i = 0; i < this.placed.length; i++) {
-          if (!keepUids.has(this.placed[i].uid)) {
-            this.partsGroup.remove(this.placed[i].anchor);
-          }
-        }
-        this.placed = nextPlaced;
-        this.partsGroupMatrixDirty = true;
-        this.rebuildMegaBatches();
-      }
-
-      this.markSceneDirty();
-      const prevSel = this.selectedUid;
-      const stillExists = this.placed.some((p) => p.uid === this.selectedUid);
-      this.selectedUid = stillExists
-        ? this.selectedUid
-        : (this.placed[this.placed.length - 1]?.uid ?? null);
-      if (this.selectedUid !== prevSel || !sameTopology) {
-        this.syncTransformAttachment();
-      }
-
-      this.refreshLiveBadge(false, deferRender);
-    } finally {
-      this.isApplyingHistory = false;
-      this.syncUndoRedoButtons();
+  private restoreSnapshotSync(snapshot: WorkspaceSnapshot, deferRender = false): void {
+    const state = snapshot.parts;
+    const unavailable = this.findMissingBlueprintKeys(state);
+    if (unavailable.length > 0) {
+      throw new Error(`読み込めないパーツがあります (${unavailable.length}種): ${unavailable[0]}`);
     }
-  }
-
-  private async restoreSnapshot(state: SerializedPartState[]): Promise<void> {
-    const missingKeys = this.findMissingBlueprintKeys(state);
-    if (missingKeys.length > 0) {
-      await this.extractor.extractPartsBatch(missingKeys);
-      if (!this.active) return;
+    // Fast-path O(1) in-place differential update when exact same UID/key topology exists!
+    let sameTopology = state.length === this.placed.length;
+    if (sameTopology) {
+      for (let i = 0; i < state.length; i++) {
+        if (this.placed[i].uid !== state[i].uid || this.placed[i].entry.key !== state[i].key) {
+          sameTopology = false;
+          break;
+        }
+      }
     }
-    this.restoreSnapshotSync(state, false);
+
+    if (sameTopology) {
+      for (let i = 0; i < state.length; i++) {
+        const item = state[i];
+        const inst = this.placed[i];
+        const a = inst.anchor;
+        const nextHidden = Boolean(item.hidden);
+        const nextLocked = Boolean(item.locked);
+        const xformChanged =
+          a.position.x !== item.pos[0] ||
+          a.position.y !== item.pos[1] ||
+          a.position.z !== item.pos[2] ||
+          a.rotation.x !== item.rot[0] ||
+          a.rotation.y !== item.rot[1] ||
+          a.rotation.z !== item.rot[2] ||
+          a.scale.x !== item.scale[0] ||
+          a.scale.y !== item.scale[1] ||
+          a.scale.z !== item.scale[2];
+        const visChanged = inst.hidden !== nextHidden;
+        inst.locked = nextLocked;
+        if (xformChanged) {
+          a.position.set(item.pos[0], item.pos[1], item.pos[2]);
+          a.rotation.set(item.rot[0], item.rot[1], item.rot[2]);
+          a.scale.set(item.scale[0], item.scale[1], item.scale[2]);
+          a.updateMatrixWorld();
+          inst.transformEpoch++;
+          this.syncInstanceMatrix(inst);
+        }
+        if (visChanged) {
+          inst.hidden = nextHidden;
+          a.visible = !nextHidden;
+          this.syncInstanceVisibility(inst);
+        }
+      }
+    } else {
+      // Reconcile topology synchronously and rebuild MegaBatches ONCE
+      const existingByUid = new Map<string, PlacedInstance>();
+      for (let i = 0; i < this.placed.length; i++) {
+        existingByUid.set(this.placed[i].uid, this.placed[i]);
+      }
+      const nextPlaced: PlacedInstance[] = [];
+      const keptInstances = new Set<PlacedInstance>();
+
+      for (const item of state) {
+        const existing = existingByUid.get(item.uid);
+        if (existing && existing.entry.key === item.key) {
+          existing.anchor.position.set(...item.pos);
+          existing.anchor.rotation.set(...item.rot);
+          existing.anchor.scale.set(...item.scale);
+          existing.hidden = Boolean(item.hidden);
+          existing.locked = Boolean(item.locked);
+          existing.anchor.visible = !existing.hidden;
+          existing.transformEpoch++;
+          nextPlaced.push(existing);
+          keptInstances.add(existing);
+        } else {
+          const blueprint = this.extractor.getBlueprintSync(item.key)!;
+          nextPlaced.push(this.createPlacedInstanceSync(
+            blueprint, item.uid, item.pos, item.rot, item.scale, item.hidden, item.locked
+          ));
+        }
+      }
+
+      for (const part of this.placed) {
+        if (!keptInstances.has(part)) this.partsGroup.remove(part.anchor);
+      }
+      this.placed = nextPlaced;
+      this.partsGroupMatrixDirty = true;
+      this.rebuildMegaBatches();
+    }
+
+    this.markSceneDirty();
+    const stillExists = this.placed.some((p) => p.uid === this.selectedUid);
+    this.selectedUid = stillExists
+      ? this.selectedUid
+      : (this.placed[this.placed.length - 1]?.uid ?? null);
+    this.syncTransformAttachment();
+
+    this.designProfile = snapshot.profile;
+    this.profileSelectEl.value = snapshot.profile;
+    this.refreshLiveBadge(false, deferRender);
   }
 
   public async undo(): Promise<void> {
-    if (this.historyBusy || this.undoStack.length <= 1) return;
-    this.historyBusy = true;
-    const current = this.undoStack.pop()!;
-    this.redoStack.push(current);
-    try {
-      const prev = this.undoStack[this.undoStack.length - 1];
-      const missing = this.findMissingBlueprintKeys(prev);
-      if (missing.length === 0) {
-        this.restoreSnapshotSync(prev, true);
-      } else {
-        await this.extractor.extractPartsBatch(missing);
-        if (!this.active) return;
-        this.restoreSnapshotSync(prev, true);
-      }
-      this.showToast('元に戻しました');
-    } catch {
-      // Restore stack if async geometry extraction failed
-      this.redoStack.pop();
-      this.undoStack.push(current);
-      this.showToast('元に戻す処理に失敗しました');
-    } finally {
-      this.historyBusy = false;
-    }
+    await this.applyHistory(false);
   }
 
   public async redo(): Promise<void> {
-    if (this.historyBusy || this.redoStack.length === 0) return;
+    await this.applyHistory(true);
+  }
+
+  private async applyHistory(redo: boolean): Promise<void> {
+    const current = this.undoStack.at(-1);
+    const snapshot = redo ? this.redoStack.at(-1) : this.undoStack.at(-2);
+    if (!current || !snapshot || this.historyBusy) return;
+
+    const session = this.openSessionToken;
+    const workspace = this.workspaceLoadToken;
     this.historyBusy = true;
-    const next = this.redoStack.pop()!;
-    this.undoStack.push(next);
     try {
-      const missing = this.findMissingBlueprintKeys(next);
-      if (missing.length === 0) {
-        this.restoreSnapshotSync(next, true);
-      } else {
+      const missing = this.findMissingBlueprintKeys(snapshot.parts);
+      if (missing.length > 0) {
         await this.extractor.extractPartsBatch(missing);
-        if (!this.active) return;
-        this.restoreSnapshotSync(next, true);
       }
-      this.showToast('やり直しました');
+      if (!this.active || session !== this.openSessionToken || workspace !== this.workspaceLoadToken
+        || current !== this.undoStack.at(-1)) return;
+
+      this.restoreSnapshotSync(snapshot, true);
+      if (redo) {
+        this.redoStack.pop();
+        this.undoStack.push(snapshot);
+      } else {
+        this.undoStack.pop();
+        this.redoStack.push(current);
+      }
+      this.syncUndoRedoButtons();
+      this.showToast(redo ? 'やり直しました' : '元に戻しました');
     } catch {
-      this.undoStack.pop();
-      this.redoStack.push(next);
-      this.showToast('やり直し処理に失敗しました');
+      if (session === this.openSessionToken && workspace === this.workspaceLoadToken) {
+        this.showToast(redo ? 'やり直し処理に失敗しました' : '元に戻す処理に失敗しました');
+      }
     } finally {
-      this.historyBusy = false;
+      if (session === this.openSessionToken) this.historyBusy = false;
     }
   }
 
@@ -3911,26 +3891,23 @@ export class CadPlaygroundStudio {
   }
 
   private sanitizeImportedParts(rawParts: unknown[]): SerializedPartState[] {
-    const MAX_IMPORT_PARTS = 500;
-    const clampVec3 = (
+    const readVec3 = (
       raw: unknown,
-      fallback: [number, number, number],
-      min: number,
-      max: number
+      fallback: [number, number, number]
     ): [number, number, number] => {
       if (!Array.isArray(raw) || raw.length < 3) return fallback;
       const out: [number, number, number] = [fallback[0], fallback[1], fallback[2]];
       for (let i = 0; i < 3; i++) {
-        const n = Number(raw[i]);
-        out[i] = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback[i];
+        const value = raw[i];
+        const n = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
+        out[i] = Number.isFinite(n) ? n : fallback[i];
       }
       return out;
     };
 
     const sanitized: SerializedPartState[] = [];
     const usedUids = new Set<string>();
-    const limit = Math.min(rawParts.length, MAX_IMPORT_PARTS);
-    for (let i = 0; i < limit; i++) {
+    for (let i = 0; i < rawParts.length; i++) {
       const item = rawParts[i] as Record<string, unknown> | null;
       if (!item || typeof item !== 'object') continue;
       if (typeof item.key !== 'string' || item.key.trim().length === 0 || item.key.length > 256) continue;
@@ -3947,9 +3924,9 @@ export class CadPlaygroundStudio {
       sanitized.push({
         uid,
         key: item.key,
-        pos: clampVec3(item.pos, [0, 0, 0], -2000, 2000),
-        rot: clampVec3(item.rot, [0, 0, 0], -3600, 3600),
-        scale: clampVec3(item.scale, [1, 1, 1], 0.05, 20),
+        pos: readVec3(item.pos, [0, 0, 0]),
+        rot: readVec3(item.rot, [0, 0, 0]),
+        scale: readVec3(item.scale, [1, 1, 1]),
         hidden: Boolean(item.hidden),
         locked: Boolean(item.locked),
       });
@@ -3958,9 +3935,11 @@ export class CadPlaygroundStudio {
   }
 
   private async importBlueprintFile(file: File): Promise<void> {
+    const request = ++this.workspaceLoadToken;
+    const finishLoading = this.beginLoading();
     try {
       const text = await file.text();
-      if (!this.active) return;
+      if (!this.active || request !== this.workspaceLoadToken) return;
       const parsed = JSON.parse(text) as {
         schema?: string;
         certId?: string;
@@ -3972,24 +3951,29 @@ export class CadPlaygroundStudio {
         this.importV11Certificate(parsed as unknown as V11CertificateRecord & { solverManifestSha256?: string });
         return;
       }
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.parts)) {
-        throw new Error('invalid');
+      if (!parsed || !Array.isArray(parsed.parts)) throw new Error();
+      if (parsed.parts.length > MAX_IMPORT_PARTS) {
+        throw new Error(`設計JSONは${MAX_IMPORT_PARTS}パーツまで読み込めます`);
       }
       const cleanParts = this.sanitizeImportedParts(parsed.parts);
-      if (parsed.parts.length > 0 && cleanParts.length === 0) {
-        throw new Error('no valid parts');
+      if (cleanParts.length !== parsed.parts.length) {
+        throw new Error('部品の形式が不正です。設計JSONを確認してください');
       }
-      if (parsed.profile && parsed.profile in CAMERA_PROFILE_LABELS) {
-        this.designProfile = parsed.profile;
-        this.profileSelectEl.value = parsed.profile;
-      }
-      await this.restoreSnapshot(cleanParts);
-      if (!this.active) return;
+      const missing = this.findMissingBlueprintKeys(cleanParts);
+      if (missing.length > 0) await this.extractor.extractPartsBatch(missing);
+      if (!this.active || request !== this.workspaceLoadToken) return;
+      const profile = parsed.profile && Object.hasOwn(CAMERA_PROFILE_LABELS, parsed.profile)
+        ? parsed.profile : this.designProfile;
+      this.restoreSnapshotSync({ parts: cleanParts, profile });
       this.pushHistorySnapshot();
       this.fitCameraToWorkspace();
       this.showToast(`${cleanParts.length}パーツの設計JSONを読み込みました`);
-    } catch {
-      this.showToast('設計JSONの読み込みに失敗しました');
+    } catch (err) {
+      if (this.active && request === this.workspaceLoadToken) {
+        this.showToast(err instanceof Error && err.message ? err.message : '設計JSONの読み込みに失敗しました');
+      }
+    } finally {
+      finishLoading();
     }
   }
 
@@ -4176,6 +4160,7 @@ export class CadPlaygroundStudio {
       }
       return;
     }
+    if (this.shortcutModalEl.classList.contains('is-open') || this.reportModalEl.classList.contains('is-open')) return;
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();

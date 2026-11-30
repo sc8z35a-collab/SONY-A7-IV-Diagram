@@ -984,6 +984,7 @@ export class ExplanationDrawer {
       ${mainExplanationBodyHtml}
     `;
 
+    this.drawerEl.dataset.renderedPartId = part.id;
     const box = this.bodyEl.querySelector<HTMLElement>('[data-schematic-box]');
     const contentEl = this.bodyEl.querySelector<HTMLElement>('[data-schematic-content]');
     const stripHost = this.bodyEl.querySelector<HTMLElement>('[data-stack-strip-host]');
@@ -1087,6 +1088,15 @@ export class ExplanationDrawer {
     return this.lightboxEl.classList.contains('is-open');
   }
 
+  private clearPartState(): void {
+    this.currentPart = null;
+    this.currentExp = null;
+    this.latestTitle = '';
+    this.latestSvg = '';
+    delete this.drawerEl.dataset.renderedPartId;
+    this.closeLightbox();
+  }
+
   public show(part: CadPart, isIsolated: boolean): void {
     if (this.hideTimer !== null) {
       clearTimeout(this.hideTimer);
@@ -1098,12 +1108,15 @@ export class ExplanationDrawer {
     this.drawerEl.classList.add('is-open');
     this.drawerEl.setAttribute('aria-hidden', 'false');
 
+    if (this.currentPart?.id !== part.id) this.clearPartState();
     if (!isLazyExplanationStub(part.explanation)) {
       this.renderPopulatedPart(part, part.explanation, seq);
       return;
     }
 
+    this.bodyEl.replaceChildren();
     void resolvePartExplanation(part).then(async (exp) => {
+      if (seq !== this.renderSeq) return;
       await renderSchematicSvgLazy(exp.diagramType);
       if (seq !== this.renderSeq || !this.drawerEl.classList.contains('is-open')) return;
       this.renderPopulatedPart(part, exp, seq);
@@ -1116,7 +1129,7 @@ export class ExplanationDrawer {
 
   public hide(): void {
     this.renderSeq++;
-    this.closeLightbox();
+    this.clearPartState();
     this.drawerEl.classList.remove('is-open');
     this.drawerEl.setAttribute('aria-hidden', 'true');
     if (this.hideTimer !== null) clearTimeout(this.hideTimer);

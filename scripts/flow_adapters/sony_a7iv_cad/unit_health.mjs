@@ -549,6 +549,9 @@ export function formatCompactHealthLines(summary, { unit = null, subView = null 
   }
 
   if (unit) {
+    if (subView != null && (unit !== 'original' || !Number.isSafeInteger(subView) || subView < 1)) {
+      return [`UNIT_HEALTH|unit=${unit}|subv=${subView}|status=NOT_FOUND|hint=Per-view health rows exist only for Original exhibits.`];
+    }
     const key = resolveUnitCertKey(unit, subView);
     const r = summary.rows.find((x) => x.unit === key);
     if (!r) return [`UNIT_HEALTH|unit=${key}|status=NOT_FOUND`];

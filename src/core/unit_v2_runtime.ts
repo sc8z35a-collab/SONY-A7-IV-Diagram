@@ -324,10 +324,11 @@ export class UnitV2Runtime {
 
     let target: MotionStage = requested;
     if (this.quality === 'ultra') {
-      if (target === 'fast' && !this.fastProxyBundle?.batchedMesh) {
-        target = this.liteProxyBuildResult ? 'lite' : 'ultra';
-      } else if (target === 'lite' && !this.liteProxyBuildResult) {
-        target = 'ultra';
+      if (target !== 'ultra' && !this.liteProxyBuildResult) {
+        // Reduce pixel work even before the background geometry proxies are ready.
+        target = 'fast';
+      } else if (target === 'fast' && !this.fastProxyBundle?.batchedMesh) {
+        target = 'lite';
       }
     } else if (this.quality === 'standard_lite') {
       if (target === 'fast') {
@@ -366,31 +367,8 @@ export class UnitV2Runtime {
     this.motionStage = target;
 
     if (this.quality === 'ultra') {
-      if (target === 'fast' && this.fastProxyBundle) {
-        this.buildResult.rootGroup.visible = false;
-        if (this.liteProxyBuildResult) this.liteProxyBuildResult.rootGroup.visible = false;
-        this.fastProxyBundle.rootGroup.visible = true;
-        this.lightGroup.visible = false;
-        this.scene.environment = null;
-        this.renderer.shadowMap.enabled = false;
-        this.ultraPost.resetAccumulation();
-      } else if (target === 'lite' && this.liteProxyBuildResult) {
-        this.buildResult.rootGroup.visible = false;
-        this.liteProxyBuildResult.rootGroup.visible = true;
-        if (this.fastProxyBundle) this.fastProxyBundle.rootGroup.visible = false;
-        this.lightGroup.visible = false;
-        this.scene.environment = null;
-        this.renderer.shadowMap.enabled = false;
-        this.ultraPost.resetAccumulation();
-      } else {
-        if (this.liteProxyBuildResult) this.liteProxyBuildResult.rootGroup.visible = false;
-        if (this.fastProxyBundle) this.fastProxyBundle.rootGroup.visible = false;
-        this.buildResult.rootGroup.visible = true;
-        this.lightGroup.visible = true;
-        this.scene.environment = this.studioEnvDataTex ?? this.studioEnvRenderTarget?.texture ?? null;
-        this.renderer.shadowMap.enabled = QUALITY_TIER_CONFIG.ultra.shadowsEnabled;
-        this.ultraPost.resetAccumulation();
-      }
+      this.syncUltraMotionStage();
+      this.ultraPost.resetAccumulation();
     } else if (this.quality === 'standard_lite') {
       if (target === 'fast' && this.fastProxyBundle) {
         this.buildResult.rootGroup.visible = false;
@@ -401,6 +379,23 @@ export class UnitV2Runtime {
       }
     }
     return true;
+  }
+
+  private syncUltraMotionStage(): void {
+    if (!this.buildResult) return;
+    const showFast = this.motionStage === 'fast' && Boolean(this.fastProxyBundle?.batchedMesh);
+    const showLite = this.motionStage === 'lite' && Boolean(this.liteProxyBuildResult);
+    const showPrimary = !showFast && !showLite;
+    const stationary = this.motionStage === 'ultra';
+
+    this.buildResult.rootGroup.visible = showPrimary;
+    if (this.liteProxyBuildResult) this.liteProxyBuildResult.rootGroup.visible = showLite;
+    if (this.fastProxyBundle) this.fastProxyBundle.rootGroup.visible = showFast;
+    this.lightGroup.visible = showPrimary;
+    this.scene.environment = stationary
+      ? this.studioEnvDataTex ?? this.studioEnvRenderTarget?.texture ?? null
+      : null;
+    this.renderer.shadowMap.enabled = stationary && QUALITY_TIER_CONFIG.ultra.shadowsEnabled;
   }
 
   /**
@@ -937,7 +932,7 @@ export class UnitV2Runtime {
           );
           this.liteProxyUnit.setPhysicsVisible?.(false);
           this.liteProxyUnit.updateExplodeGuides?.(this.explodeFactor, true);
-          candidateProxyBuilt.rootGroup.visible = this.motionStage === 'lite';
+          candidateProxyBuilt.rootGroup.visible = false;
 
           if (fastProxy) {
             this.scene.add(fastProxy.rootGroup);
@@ -950,7 +945,7 @@ export class UnitV2Runtime {
               this.isolatedId,
               this.renderMode
             );
-            fastProxy.rootGroup.visible = this.motionStage === 'fast';
+            fastProxy.rootGroup.visible = false;
           }
 
           if (!this.contextLost && !isCancelled()) {
@@ -962,8 +957,10 @@ export class UnitV2Runtime {
             candidateProxyBuilt.rootGroup.visible = prevLiteVis;
             if (fastProxy) fastProxy.rootGroup.visible = prevFastVis;
           }
+          this.syncUltraMotionStage();
           this.kineEngine.invalidate();
           this.vramMonitor.recordActivePeak(this.renderer);
+          this.callbacks.onRequestRender();
         } catch {
           if (candidateProxy) {
             candidateProxy.dispose(this.cache);
@@ -1329,87 +1326,6 @@ export class UnitV2Runtime {
     return verification;
   }
 
-  public async setQuality(
-    quality: QualityTier,
-    camera: THREE.Camera,
-    sectionActive: boolean
-  ): Promise<void> {
-    if (!this.active || !this.activeUnitId) {
-      this.quality = quality;
-      return;
-    }
-    if (this.quality === quality && this.ready) return;
-
-    const unitId = this.activeUnitId;
-    const prevSelected = this.selectedId;
-    const prevHovered = this.hoveredId;
-    const prevHidden = new Set(this.hiddenIds);
-    const prevIsolated = this.isolatedId;
-    const prevRenderMode = this.renderMode;
-    const prevExplode = this.explodeFactor;
-    const prevPhysics = this.physicsActive;
-    const prevSubView = this.subView;
-    const prevIntegrated = this.integratedMode;
-
-    const expectedToken = this.activationToken + 1;
-    await this.activate(unitId, quality, camera, {
-      explode: prevExplode,
-      renderMode: prevRenderMode,
-      physicsActive: prevPhysics,
-      sectionActive,
-      subView: prevSubView,
-      integratedMode: prevIntegrated,
-    });
-
-    if (
-      this.activationToken === expectedToken &&
-      this.active &&
-      this.ready &&
-      this.activeUnit &&
-      this.activeUnitId === unitId
-    ) {
-      this.selectedId = prevSelected;
-      this.hoveredId = prevHovered;
-      this.hiddenIds = prevHidden;
-      this.isolatedId = prevIsolated;
-      this.activeUnit.setVisualState(
-        this.selectedId,
-        this.hoveredId,
-        this.hiddenIds,
-        this.isolatedId,
-        this.renderMode
-      );
-      this.activeUnit.updateExplode(this.explodeFactor, true);
-      this.activeUnit.updateExplodeGuides?.(this.explodeFactor, true);
-      if (this.liteProxyUnit) {
-        this.liteProxyUnit.setVisualState(
-          this.selectedId,
-          this.hoveredId,
-          this.hiddenIds,
-          this.isolatedId,
-          this.renderMode
-        );
-        this.liteProxyUnit.updateExplode(this.explodeFactor, true);
-        this.liteProxyUnit.updateExplodeGuides?.(this.explodeFactor, true);
-      }
-      if (this.fastProxyBundle) {
-        this.fastProxyBundle.setVisualState(
-          this.selectedId,
-          this.hoveredId,
-          this.hiddenIds,
-          this.isolatedId,
-          this.renderMode
-        );
-        this.fastProxyBundle.updateExplode(this.explodeFactor);
-      }
-      this.kineEngine.invalidate();
-      this.ultraPost.resetAccumulation();
-      this.fitUltraShadowRig();
-      this.callbacks.onRequestRender();
-      this.refreshHud(true);
-    }
-  }
-
   public setSubView(subView: number): void {
     this.subView = subView;
     if (!this.activeUnit || !this.ready) return;
@@ -1643,7 +1559,7 @@ export class UnitV2Runtime {
         cssH,
         focusDist
       );
-    } else if (this.motionStage === 'fast' && this.fastProxyBundle?.batchedMesh) {
+    } else if (this.motionStage === 'fast') {
       usedPost = this.ultraPost.renderFastHalfResBlit(this.scene, camera, this.cache, cssW, cssH);
     }
 

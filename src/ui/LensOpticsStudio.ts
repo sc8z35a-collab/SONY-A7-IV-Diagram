@@ -97,7 +97,11 @@ export class LensOpticsStudio {
     return this.isOpen;
   }
 
-  public open(scenario?: OpticalScenarioId, highlightPartId?: string): void {
+  public setHoveredPart(partId: string | null): void {
+    this.sim.setHoveredElement(partId);
+  }
+
+  public open(scenario?: OpticalScenarioId, highlightPartId?: string | null): void {
     if (this.clearDomTimer !== null) {
       clearTimeout(this.clearDomTimer);
       this.clearDomTimer = null;
@@ -105,7 +109,7 @@ export class LensOpticsStudio {
     if (scenario) {
       this.sim.setScenario(scenario);
     }
-    if (highlightPartId) {
+    if (highlightPartId !== undefined) {
       this.sim.setHoveredElement(highlightPartId);
     }
     if (!this.isOpen) {
