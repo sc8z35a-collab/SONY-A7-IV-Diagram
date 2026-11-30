@@ -154,8 +154,6 @@ function listPartsCli(unitId, jsonMode) {
 function printHelp() {
   console.log(`
 pp1.1 — Hyper-Accelerated Lossless Visual Artifact Capture Engine
-Full AI Manual: scripts/PP1_1_MANUAL.md
-
 Usage: npm run pp -- [options]
 
 [Modes & Packs]
@@ -631,6 +629,7 @@ function buildOptionsFromFlags(opts) {
 }
 
 function buildJobsFromOpts(opts) {
+  const baseOpts = buildOptionsFromFlags(opts);
   if (opts.batchFile) {
     const loaded = JSON.parse(fs.readFileSync(opts.batchFile, 'utf8'));
     return loaded.map((j, idx) => {
@@ -662,7 +661,7 @@ function buildJobsFromOpts(opts) {
         mobile,
         ssaa: j.ssaa || opts.ssaa,
         fullViewport: Boolean(j.fullViewport),
-        options: { ...flatOpts, ...(j.options || {}) },
+        options: { ...baseOpts, ...flatOpts, ...(j.options || {}) },
       };
     });
   }
@@ -685,7 +684,6 @@ function buildJobsFromOpts(opts) {
     });
   }
 
-  const baseOpts = buildOptionsFromFlags(opts);
   const mode = opts.modes[0] || 'cad';
   const unitTag = opts.unit || 'default';
   const qualTag = opts.quality || 'default';
@@ -776,6 +774,11 @@ function isJobNeeds3d(job) {
   if (job.mode === 'ui' || job.mode === 'diagram' || job.mode === 'explanation') return false;
   if (job.mode === 'custom') return job.options?.showCad !== false;
   return true;
+}
+
+function wantsTransparentBackground(job) {
+  const color = job.options?.bgColor;
+  return color === null || color === 'transparent' || color === 'none';
 }
 
 function getJobAffinityKey(job) {
@@ -1410,6 +1413,11 @@ class ChromeTabPool {
       deviceScaleFactor: 1,
       mobile: false,
     });
+    if (this.wantAlpha) {
+      await cdp.send('Emulation.setDefaultBackgroundColorOverride', {
+        color: { r: 0, g: 0, b: 0, a: 0 },
+      });
+    }
     const query = this.wantAlpha ? '?pp=1&alpha=1' : '?pp=1';
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${this.staticPort}/${query}` });
     await cdp.evalAsync(`
@@ -1857,17 +1865,14 @@ async function stitchContactSheetInBrowser(cdp, entries, requestedCols) {
   return Buffer.from(dataUrl.split(',')[1], 'base64');
 }
 
-async function runDirectCapture(opts, existingDaemon = null) {
+async function runDirectCapture(opts, existingDaemon = null, rawJobs = buildJobsFromOpts(opts)) {
   const tBoot = performance.now();
   if (!fs.existsSync(path.join(opts.dir, 'index.html'))) {
     throw new Error(`No built index.html found at ${opts.dir}. Run 'npm run build' first.`);
   }
   fs.mkdirSync(opts.outDir, { recursive: true });
 
-  const rawJobs = buildJobsFromOpts(opts);
-  const wantAlpha = rawJobs.some(
-    (j) => j.options?.bgColor === 'transparent' || j.options?.bgColor === null
-  );
+  const wantAlpha = rawJobs.some(wantsTransparentBackground);
 
   // Group jobs by (playground | meta:zero_gl | 3d:unit:quality) so unit builds are 100% reused!
   const groupMap = new Map();
@@ -2296,11 +2301,11 @@ async function main() {
     }
   }
 
-  const wantAlpha = opts.bgColor === 'transparent' || opts.bgColor === null;
+  const jobs = buildJobsFromOpts(opts);
   const payload =
-    opts.warm && !wantAlpha && !opts.freshCache
+    opts.warm && !opts.freshCache && !jobs.some(wantsTransparentBackground)
       ? await runViaWarmDaemon(opts)
-      : await runDirectCapture(opts, null);
+      : await runDirectCapture(opts, null, jobs);
 
   if (opts.json) {
     console.log(JSON.stringify(payload, null, 2));

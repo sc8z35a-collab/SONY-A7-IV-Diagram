@@ -1,5 +1,5 @@
 area	dir	files	lines	bytes	key_files
-app	src	1	2705	93861	main.ts
+app	src	1	2698	93584	main.ts
 assemblies	src/assemblies	3	2842	94342	diagram_types.gen.ts,lazyExplanations.ts,types.ts
 assemblies	src/assemblies/battery	9	5738	185252	batteryExplanations.ts,batteryParts.ts,batteryPhysicsOverlay.ts,batteryUltra27Explanations.ts
 assemblies	src/assemblies/bionz	10	10720	389529	bionzExplanations.ts,bionzExtraExplanations.ts,bionzExtraParts.ts,bionzParts.ts
@@ -20,13 +20,13 @@ assemblies	src/assemblies/sensor	21	18587	665312	explanations.ts,macroParts.ts,m
 assemblies	src/assemblies/sensorFab	33	13299	497555	sensorFabExplanations.ts,sensorFabParts.ts,sensorFabPhysicsOverlay.ts,sensorFabVol1Explanations.ts
 assemblies	src/assemblies/shutter	15	10386	358058	shutterExplanations.ts,shutterMicroExplanations.ts,shutterMicroParts.ts,shutterParts.ts
 assemblies	src/assemblies/welcome	13	15091	883342	welcomeGeometry.ts,welcomeGlyphMetrologyParts.ts,welcomeGlyphPrecisionParts.ts,welcomeGlyphUltraDetailParts.ts
-core	src/core	18	15065	547287	cad_browser_exporter.ts,cad_primitives.ts,capture_bridge.ts,dispose.ts
+core	src/core	18	15101	549146	cad_browser_exporter.ts,cad_primitives.ts,capture_bridge.ts,dispose.ts
 data	src/data	23	3725	10536313	battery.json,bionz.json,bionz_v2.json,body.json
 data	src/data/mirai_library	10	10	846360	glossary.json,matrix.json,vol01.json,vol02.json
-engine	src/engine	6	6221	220878	CadHelpers.ts,CadViewport.ts,FastCadGeometry.ts,GpuOptimizer.ts
-playground	src/playground	6	6790	1609121	CadPlaygroundStudio.ts,CameraEngineeringGrader.ts,PartGeometryExtractor.ts,PlyaVerificationPipeline.ts
+engine	src/engine	6	6183	219726	CadHelpers.ts,CadViewport.ts,FastCadGeometry.ts,GpuOptimizer.ts
+playground	src/playground	6	6793	1609239	CadPlaygroundStudio.ts,CameraEngineeringGrader.ts,PartGeometryExtractor.ts,PlyaVerificationPipeline.ts
 playground	src/playground/exam_core	5	2738	159140	BrowserPhysicsSolvers.ts,ExactMeshBvh.ts,ExamPlaygroundWorker.ts,MaterialPhysicsDb.ts
-scripts	scripts	11	7016	280377	bg.mjs,build_mirai_content.mjs,capture_engine.mjs,dx.mjs
+scripts	scripts	11	7021	280593	bg.mjs,build_mirai_content.mjs,capture_engine.mjs,dx.mjs
 scripts	scripts/bench	3	1627	67244	benchmark_hyper_before_after.mjs,verify_ultra_motion_and_hud.mjs,verify_v3_kine_fast_ultra_ux.mjs
 scripts	scripts/buchigire_guard	6	3968	146072	gate_and_land.mjs,git_plumbing.mjs,renderers.mjs,safety_scanners.mjs
 scripts	scripts/dx	10	6032	228135	atlas_builder.mjs,audit_and_selftest.mjs,brief_compiler.mjs,cad_and_svg_compilers.mjs
@@ -38,8 +38,8 @@ scripts	scripts/flow_os	25	11584	513802	audit_ledger.mjs,builtin_pipelines.mjs,c
 scripts	scripts/lib	4	721	26392	catalog_worker.mjs,hyper_cache.mjs,publish_web.mjs,validate_worker.mjs
 scripts	scripts/sokutei_core	3	1835	67732	domains.mjs,stats.mjs,telemetry.mjs
 scripts	scripts/spatial_engine	5	3241	121322	audit_physics.mjs,exact_geometry.mjs,renderers.mjs,scene_extractor.mjs
-styles	src/styles	1	7435	148313	main.css
-ui	src/ui	59	38608	2974313	ExplanationDrawer.ts,LensOpticsStudio.ts,MiraiLibraryStudio.ts,OriginalBlueprintStudio.ts
+styles	src/styles	1	7442	148565	main.css
+ui	src/ui	59	38621	2974732	ExplanationDrawer.ts,LensOpticsStudio.ts,MiraiLibraryStudio.ts,OriginalBlueprintStudio.ts
 ui	src/ui/bionzV2HdSchematics	10	7998	659670	groupA.ts,groupB.ts,groupC.ts,groupD.ts
 ui	src/ui/dryboxHdSchematics	16	8921	747749	groupA.ts,groupB.ts,groupC.ts,groupD.ts
 ui	src/ui/evfHdSchematics	5	3986	317883	evfHdGroup1.ts,evfHdGroup2.ts,evfHdGroup3.ts,index.ts

@@ -796,7 +796,10 @@ const captureBridge = new ArtifactCaptureBridge({
   getFirstPartId: () => viewport.getPartsForCurrentMode()[0]?.id ?? null,
   getSelectedPartId: () => viewport.getSelectedPart()?.id ?? null,
   getPartCount: () => viewport.getPartsForCurrentMode().length,
-  isUnitReady: () => viewport.getV2Runtime().isReady(),
+  isUnitReady: () => {
+    const runtime = viewport.getV2Runtime();
+    return runtime.isReady() && runtime.getActiveUnitId() === viewport.getMode();
+  },
   setPerfHudVisible: (v) => viewport.getV2Runtime().setPerfHudVisible(v),
   setDrawerViewTab: (tab) => drawer.setViewTab(tab),
   setLightboxOpen: (open, rotated) => drawer.setLightboxOpen(open, rotated),
@@ -822,18 +825,8 @@ const captureBridge = new ArtifactCaptureBridge({
   activateAtomic: async (mode, quality, opts) => {
     closeOtherOverlays();
     await viewport.activateAtomic(mode, quality, opts);
-    controls.syncMode(mode);
-    controls.syncQuality(quality);
-    if (mode === 'original') controls.syncOriginalSubView(viewport.getOriginalSubView());
-    syncRail();
   },
-  hydrateMetaOnly: async (mode, quality, subView) => {
-    await viewport.hydrateMetaOnly(mode, quality, subView);
-    controls.syncMode(mode);
-    if (quality) controls.syncQuality(quality);
-    if (mode === 'original') controls.syncOriginalSubView(viewport.getOriginalSubView());
-    syncRail();
-  },
+  hydrateMetaOnly: (mode, quality, subView) => viewport.hydrateMetaOnly(mode, quality, subView),
   isMetaOnlyActive: () => viewport.isMetaOnlyActive(),
   renderCaptureFrameNow: () => viewport.renderCaptureFrameNow(),
   syncUiForUnit: (mode, quality, explode) => {

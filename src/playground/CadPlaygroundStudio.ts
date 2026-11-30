@@ -1750,6 +1750,7 @@ export class CadPlaygroundStudio {
     this.pgFastCooldown = 0;
     this.orbit.enabled = true;
     this.transform.enabled = true;
+    this.syncTransformAttachment();
     this.handleResize();
 
     // Demand-Driven Zero-Load + 3-Stage Adaptive PG_SHARP <-> PG_LITE <-> PG_FAST Loop!
@@ -1860,6 +1861,7 @@ export class CadPlaygroundStudio {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = 0;
     }
+    this.statusToastEl.classList.remove('is-visible');
     this.closeEvaluationReport();
     this.shortcutModalEl.classList.remove('is-open');
     this.shortcutModalEl.setAttribute('aria-hidden', 'true');
@@ -2243,6 +2245,7 @@ export class CadPlaygroundStudio {
     this.statusToastEl.classList.add('is-visible');
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
+      this.toastTimer = 0;
       this.statusToastEl.classList.remove('is-visible');
     }, 2400);
   }
