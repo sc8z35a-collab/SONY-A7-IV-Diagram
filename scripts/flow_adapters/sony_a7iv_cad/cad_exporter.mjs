@@ -17,9 +17,11 @@ import {
   EXIT_SECURITY_BLOCKED,
 } from '../../flow_os/kernel_config.mjs';
 import { formatFlowHeader } from '../../flow_os/wire_protocol.mjs';
+import { selectUnitView } from '../../exam/exam_targets.mjs';
 import { loadSpatialScene } from '../../spatial_engine/scene_extractor.mjs';
 
 const VALID_FORMATS = new Set(['stl', 'glb', 'step']);
+const VALID_QUALITIES = new Set(['standard_lite', 'standard', 'high', 'ultra']);
 
 /**
  * SEC-05 realpath confinement for export destination paths.
@@ -360,7 +362,6 @@ export function encodeSceneToStepAp214(scene) {
 export async function exportCadUnit(ctx, opts = {}) {
   const t0 = performance.now();
   const unitId = opts.unit || 'welcome';
-  const subView = opts.subView ?? null;
   const quality = opts.quality || 'ultra';
   const format = String(opts.format || 'stl').toLowerCase();
   const outPath = opts.out || '';
@@ -369,6 +370,12 @@ export async function exportCadUnit(ctx, opts = {}) {
     return {
       exitCode: EXIT_ERROR,
       lines: [formatFlowHeader({ cmd: 'export', status: 'ERR', msg: `unsupported format '${format}' (use stl|glb|step)` })],
+    };
+  }
+  if (!VALID_QUALITIES.has(quality)) {
+    return {
+      exitCode: EXIT_ERROR,
+      lines: [formatFlowHeader({ cmd: 'export', status: 'ERR', msg: `Unsupported quality "${quality}". Use ${[...VALID_QUALITIES].join(', ')}.` })],
     };
   }
 
@@ -383,6 +390,15 @@ export async function exportCadUnit(ctx, opts = {}) {
     };
   }
 
+  let subView;
+  try {
+    ({ subView } = selectUnitView(ctx.repoRoot, unitId, opts.subView));
+  } catch (err) {
+    return {
+      exitCode: EXIT_ERROR,
+      lines: [formatFlowHeader({ cmd: 'export', status: 'ERR', msg: err.message })],
+    };
+  }
   const scene = await loadSpatialScene(unitId, { quality, subView });
   const encoded =
     format === 'glb'

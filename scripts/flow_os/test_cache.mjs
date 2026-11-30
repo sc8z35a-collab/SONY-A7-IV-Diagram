@@ -37,10 +37,20 @@ export const SUBSYSTEM_INPUT_PATHS = Object.freeze({
   dx_selftest: ['scripts/dx.mjs', 'scripts/dx', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs'],
   sp_selftest: ['scripts/sp.mjs', 'scripts/spatial_engine', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs'],
   exam_selftest: ['scripts/exam.mjs', 'scripts/exam', 'scripts/spatial_engine', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs'],
-  tsc: ['tsconfig.json', 'src'],
-  catalog: ['scripts/generate_catalogs.mjs', 'src/units', 'src/data', 'src/assemblies'],
-  validate_parts: ['scripts/validate_parts.mjs', 'src/units', 'src/data', 'src/assemblies', 'src/core', 'src/engine'],
-  dx_atlas: ['scripts/dx.mjs', 'scripts/dx', 'src'],
+  tsc: ['tsconfig.json', 'package-lock.json', 'src'],
+  catalog: [
+    'scripts/generate_catalogs.mjs', 'scripts/lib', 'scripts/dx/atlas_builder.mjs',
+    'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs',
+    'package-lock.json', 'tsconfig.json', 'src', 'catalog/INDEX.tsv',
+    'catalog/ALL_NAMES.txt', 'catalog/names', 'catalog/spatial', 'catalog/code',
+  ],
+  validate_parts: [
+    'scripts/validate_parts.mjs', 'scripts/generate_catalogs.mjs', 'scripts/lib',
+    'scripts/exam/ir_compiler.mjs', 'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs',
+    'src', 'tsconfig.json', 'package-lock.json', 'catalog/INDEX.tsv', 'catalog/ALL_NAMES.txt',
+    'AGENTS.md', 'README.md', '.flowrc.json',
+  ],
+  dx_atlas: ['scripts/dx.mjs', 'scripts/dx', 'src', 'catalog/code', 'tsconfig.json', 'package-lock.json'],
 });
 
 /**
@@ -96,13 +106,8 @@ export function computeSubsystemContentHash(repoRoot, subsystem, extraPaths = []
     try {
       const st = fs.lstatSync(abs);
       if (!st.isFile()) continue;
-      // Fast metadata+content hash (files > 8MB hash size+mtime+head/tail, normal files full content)
-      if (st.size <= 8 * 1024 * 1024) {
-        const fh = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
-        h.update(`${rel}|${st.size}|${fh}\n`);
-      } else {
-        h.update(`${rel}|${st.size}|${Math.floor(st.mtimeMs)}\n`);
-      }
+      const fh = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+      h.update(`${rel}|${st.size}|${fh}\n`);
     } catch {
       h.update(`MISS|${rel}\n`);
     }

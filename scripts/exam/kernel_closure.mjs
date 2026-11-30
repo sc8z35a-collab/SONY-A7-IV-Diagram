@@ -23,6 +23,7 @@ const KERNEL_CLOSURE_ROOTS = Object.freeze([
   'vite.config.ts',
   'package-lock.json',
   'scripts/spatial_engine',
+  'scripts/flow_adapters/sony_a7iv_cad/project_topology.mjs',
   'src/core/cad_primitives.ts',
   'src/core/flow_pose_loader.ts',
   'src/core/v2_unit_compiler.ts',

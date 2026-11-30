@@ -1155,22 +1155,23 @@ src/ui/ExplanationDrawer.ts	ExplanationDrawer.setIsolatedState	method	1113	1115	
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.hide	method	1117	1129	public hide(): void
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.dispose	method	1131	1142	public dispose(): void
 src/ui/LensOpticsStudio.ts	LensOpticsStudioHandlers	interface	13	18	export interface LensOpticsStudioHandlers
-src/ui/LensOpticsStudio.ts	LensOpticsStudio	class	37	1438	export class LensOpticsStudio
+src/ui/LensOpticsStudio.ts	LensOpticsStudio	class	37	1442	export class LensOpticsStudio
 src/ui/LensOpticsStudio.ts	LensOpticsStudio.getIsOpen	method	96	98	public getIsOpen(): boolean
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.open	method	100	124	public open(scenario?: OpticalScenarioId, highlightPartId?: string): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.close	method	126	154	public close(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggle	method	156	159	public toggle(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggleExpanded	method	161	168	private toggleExpanded(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.buildDom	method	170	372	private buildDom(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.bindBenchInteractions	method	374	437	private bindBenchInteractions(canvas: HTMLCanvasElement): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.applyDragFromCanvasPos	method	439	453	private applyDragFromCanvasPos(x: number, y: number): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.hitTestElement	method	455	462	private hitTestElement(x: number, y: number): OpticalElementSpec | null
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.syncControlsUi	method	464	496	private syncControlsUi(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.updateLiveReadouts	method	498	584	private updateLiveReadouts(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.startLoop	method	586	601	private startLoop(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderOpticalBench	method	606	1020	private renderOpticalBench(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBenchScientificInset	method	1026	1239	private renderBenchScientificInset( ctx: CanvasRenderingContext2D, w: number, h: number, tracedRays: ReturnTy…
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBokehAndIrisSimulator	method	1244	1437	private renderBokehAndIrisSimulator(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.setHoveredPart	method	100	102	public setHoveredPart(partId: string | null): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.open	method	104	128	public open(scenario?: OpticalScenarioId, highlightPartId?: string | null): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.close	method	130	158	public close(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggle	method	160	163	public toggle(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggleExpanded	method	165	172	private toggleExpanded(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.buildDom	method	174	376	private buildDom(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.bindBenchInteractions	method	378	441	private bindBenchInteractions(canvas: HTMLCanvasElement): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.applyDragFromCanvasPos	method	443	457	private applyDragFromCanvasPos(x: number, y: number): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.hitTestElement	method	459	466	private hitTestElement(x: number, y: number): OpticalElementSpec | null
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.syncControlsUi	method	468	500	private syncControlsUi(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.updateLiveReadouts	method	502	588	private updateLiveReadouts(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.startLoop	method	590	605	private startLoop(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderOpticalBench	method	610	1024	private renderOpticalBench(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBenchScientificInset	method	1030	1243	private renderBenchScientificInset( ctx: CanvasRenderingContext2D, w: number, h: number, tracedRays: ReturnTy…
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBokehAndIrisSimulator	method	1248	1441	private renderBokehAndIrisSimulator(): void
 src/ui/MiraiLibraryStudio.ts	MiraiStudioTab	type	3	3	export type MiraiStudioTab = 'reports' | 'matrix' | 'glossary';
 src/ui/MiraiLibraryStudio.ts	MiraiEdition	type	4	4	export type MiraiEdition = 'beginner' | 'expert';
 src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudioCallbacks	interface	6	10	export interface MiraiLibraryStudioCallbacks
@@ -1203,32 +1204,32 @@ src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.ensureDom	method	98	16
 src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.syncHeaderAndTabs	method	171	179	private syncHeaderAndTabs(def: OriginalStudioDefinition): void
 src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.renderTab	method	181	203	private renderTab(): void
 src/ui/ZeroTextControls.ts	ZeroTextUIHandlers	interface	25	50	export interface ZeroTextUIHandlers
-src/ui/ZeroTextControls.ts	ZeroTextControls	class	204	1135	export class ZeroTextControls
-src/ui/ZeroTextControls.ts	ZeroTextControls.isPaletteOpen	method	818	820	public isPaletteOpen(): boolean
-src/ui/ZeroTextControls.ts	ZeroTextControls.closePalette	method	822	826	public closePalette(): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.positionPalette	method	828	840	private positionPalette(): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.setPaletteOpen	method	842	851	private setPaletteOpen(open: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.rebuildFabStages	method	853	870	private rebuildFabStages(vol: SensorFabVolume): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabVolume	method	872	878	public syncFabVolume(vol: SensorFabVolume): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabStage	method	880	884	public syncFabStage(stage: SensorFabStage): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncLensSection	method	886	890	public syncLensSection(section: LensSection): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncMiraiSubView	method	892	899	public syncMiraiSubView(subView: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.scrollActiveMiraiBtnIntoView	method	901	915	private scrollActiveMiraiBtnIntoView(active: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncOriginalSubView	method	917	926	public syncOriginalSubView(subView: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncQuality	method	928	933	public syncQuality(quality: GraphicsQuality): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncKineMode	method	935	939	public syncKineMode(enabled: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.setExplodeValue	method	941	945	public setExplodeValue(v: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncMode	method	947	990	public syncMode(mode: ScaleMode): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncV11Seal	method	992	1006	public syncV11Seal(seal: V11SealVerification): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.openV11WarrantyModal	method	1008	1059	private openV11WarrantyModal(): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncSectionAxis	method	1061	1067	public syncSectionAxis(axis: SectionAxis, value = 0.5): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncPhysics	method	1069	1073	public syncPhysics(active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncOpticsStudio	method	1075	1077	public syncOpticsStudio(_active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncPlaygroundActive	method	1079	1081	public syncPlaygroundActive(active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncFullscreen	method	1083	1085	public syncFullscreen(_active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.renderLayerRail	method	1092	1107	public renderLayerRail( parts: CadPart[], _selectedId: string | null, _hoveredId: string | null, _isHidden: (…
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncHighlight	method	1109	1111	public syncHighlight(_selectedId: string | null, _hoveredId: string | null): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.dispose	method	1113	1134	public dispose(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls	class	204	1140	export class ZeroTextControls
+src/ui/ZeroTextControls.ts	ZeroTextControls.isPaletteOpen	method	820	822	public isPaletteOpen(): boolean
+src/ui/ZeroTextControls.ts	ZeroTextControls.closePalette	method	824	828	public closePalette(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.positionPalette	method	830	842	private positionPalette(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.setPaletteOpen	method	844	856	private setPaletteOpen(open: boolean, focusSearch = false): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.rebuildFabStages	method	858	875	private rebuildFabStages(vol: SensorFabVolume): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabVolume	method	877	883	public syncFabVolume(vol: SensorFabVolume): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabStage	method	885	889	public syncFabStage(stage: SensorFabStage): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncLensSection	method	891	895	public syncLensSection(section: LensSection): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncMiraiSubView	method	897	904	public syncMiraiSubView(subView: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.scrollActiveMiraiBtnIntoView	method	906	920	private scrollActiveMiraiBtnIntoView(active: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncOriginalSubView	method	922	931	public syncOriginalSubView(subView: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncQuality	method	933	938	public syncQuality(quality: GraphicsQuality): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncKineMode	method	940	944	public syncKineMode(enabled: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.setExplodeValue	method	946	950	public setExplodeValue(v: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncMode	method	952	995	public syncMode(mode: ScaleMode): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncV11Seal	method	997	1011	public syncV11Seal(seal: V11SealVerification): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.openV11WarrantyModal	method	1013	1064	private openV11WarrantyModal(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncSectionAxis	method	1066	1072	public syncSectionAxis(axis: SectionAxis, value = 0.5): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncPhysics	method	1074	1078	public syncPhysics(active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncOpticsStudio	method	1080	1082	public syncOpticsStudio(_active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncPlaygroundActive	method	1084	1086	public syncPlaygroundActive(active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncFullscreen	method	1088	1090	public syncFullscreen(_active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.renderLayerRail	method	1097	1112	public renderLayerRail( parts: CadPart[], _selectedId: string | null, _hoveredId: string | null, _isHidden: (…
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncHighlight	method	1114	1116	public syncHighlight(_selectedId: string | null, _hoveredId: string | null): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.dispose	method	1118	1139	public dispose(): void
 src/ui/bionzSchematicsExtra.ts	renderBionzExtraSvg	func	8	1223	export function renderBionzExtraSvg( type: PartExplanation['diagramType'] ): string | null
 src/ui/bionzSchematicsLower.ts	renderBionzLowerSvg	func	13	1120	export function renderBionzLowerSvg(type: PartExplanation['diagramType']): string | null
 src/ui/bionzSchematicsMid.ts	renderBionzMidSvg	func	12	1190	export function renderBionzMidSvg(type: PartExplanation['diagramType']): string | null
@@ -1494,6 +1495,6 @@ src/units/sensor_fab_volumes.ts	SENSOR_FAB_VOLUMES	const	16	89	SENSOR_FAB_VOLUME
 src/units/sensor_fab_volumes.ts	getMaxSensorFabVolume	func	91	93	export function getMaxSensorFabVolume(): number
 src/units/shutter.ts	createShutterUnit	func	17	63	export function createShutterUnit(): OptimizedUnit
 src/units/v1_1_certificates.gen.ts	V11CertificateRecord	interface	4	26	export interface V11CertificateRecord
-src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "7b167ac4b491fec24242b928bee1bd38a2a9e00c48fa1e46ca370685260bad51"
+src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "9bdf3622fe4d97036a2264aa8e2854d111c8d12fd3fa3948bb56bcf3e111f468"
 src/units/v1_1_certificates.gen.ts	V11_CERTIFICATES	const	30	30	V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(
 src/units/welcome.ts	createWelcomeUnit	func	25	47	export function createWelcomeUnit(): OptimizedUnit

@@ -87,7 +87,7 @@ FLOW-OS-1.1 (1.1.0) | modes=23(21+2) | parts=2957/3493 | EXAM=12pil/48eng/1080te
 | `ship` | `--unit=<U> [--subview=N] [--policy=worker\|integrator] [--visual]` | 350 | Uncached full EXAM. Integrator publishes the verified web build with the issued certificate and updates health/books. |
 | `park` | `[--checkpoint] [--next="<text>"] [--artifacts=DIR]` | 150 | Stops `pp`, `dx checkpoint`, `bg snap`/`seal`, refreshes leases, purges spills. |
 | `finish` | `[--policy=worker\|integrator] [--unit=U] [--subview=N] [--require-exam] [--pr] [--merge]` | 200 | **UNCACHED**: permit->13L sec->`doc audit --strict`->`bg gate`/`land --pr`->**`FLOW-RECEIPT`**. |
-| `cert` | `status \| verify [--unit=U] [--subview=N] \| selftest \| regen` | 300 | Manage `V1.1証明` certs (`original_sv2+`), 0.0001mm auto-revoke verify, or TS regen. |
+| `cert` | `<status\|verify> [--unit=U [--subview=N]] \| selftest \| regen` | 300 | Manage `V1.1証明` certs. Original exhibits have separate entries. |
 | `swarm` | `plan [--units=active\|all\|u1,u2] [--workers=N] \| status \| selftest` | 300 | LPT multi-agent unit sharding, leases/quarantine status, isolation selftest. |
 | `macro` | `register (--spec=F\|--name=ai-X --steps=JSON) \| run\|inspect\|remove <n> \| list\|verify\|suggest` | 400 | `SEC-13` signed AI macro registry (`.flow/macros/ai-*.macro.json`). |
 | `security` | `audit [--full] [--policy=P] \| selftest \| sandbox-selftest \| recover [--allow-dirty] \| attest-status` | 350 | 13L Fortress, 53-attack Oracle, UserNS/NetNS sandbox, quarantine recovery, OIDC. |

@@ -23,12 +23,13 @@ import {
 import { isAgentQuarantined } from './security_fortress.mjs';
 import { readPermit, recommendPermitForPaths } from './permit_manager.mjs';
 import { auditTwoBooksFast } from './doc_compiler.mjs';
-import { estimateTokens } from './wire_protocol.mjs';
+import { estimateTokens, quoteShellArg } from './wire_protocol.mjs';
 import { ENGINES, CROSS_SOLVER_LOCKS } from '../exam/test_registry.mjs';
 import { MATERIAL_PRESETS, resolveMaterialPhysics } from '../exam/shared/material_physics_db.mjs';
 import { resolveUnitExamConfig } from '../exam/ir_compiler.mjs';
 import { assertAllSolversReady } from '../exam/engines/solver_exec.mjs';
 import { findLatestPrescriptionRun } from '../exam/exam_prescription.mjs';
+import { selectUnitView } from '../exam/exam_targets.mjs';
 import { STAGE2_COMPOSITES, STAGE2_FEEDERS, unitToDataRel } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
 
 const FLOW_CLI = 'node scripts/flow_os/flow.mjs';
@@ -105,7 +106,7 @@ function adviseNext(ctx, agent) {
   const ttlMin = permitActive ? Math.max(0, Math.round((Date.parse(permit.expiresAt) - Date.now()) / 60000)) : 0;
   const { ready: solvers } = assertAllSolversReady(ctx.repoRoot);
   const books = auditTwoBooksFast(ctx);
-  const latestRx = findLatestPrescriptionRun();
+  const latestRx = findLatestPrescriptionRun({ runsRoot: agent.envOverlay?.FLOW_TLX_RUNS_DIR });
   let rxSummary = null;
   if (latestRx) {
     try {
@@ -138,7 +139,12 @@ function adviseNext(ctx, agent) {
   if (rxSummary) {
     const s = rxSummary.summary;
     const step = s.step1Cmd ? `${s.step1Cmd} -> ` : '';
-    actions.push(`*. [LAST EXAM ${rxSummary.runId} (${rxSummary.unitId})] ${s.rootClusterCount} root clusters (${s.tierATests} Tier-A, ${s.tierBTests} Tier-B): ${step}${FLOW_CLI} diagnose ${rxSummary.runId}`);
+    const runsRoot = path.dirname(path.dirname(path.resolve(latestRx.rxPath)));
+    const workspace = path.dirname(runsRoot);
+    const wsFlag = runsRoot === path.resolve(agent.envOverlay?.FLOW_TLX_RUNS_DIR ?? '/tmp/tlx_runs')
+      && path.dirname(workspace) !== '/tmp/flow_ws' && runsRoot !== '/tmp/tlx_runs'
+      ? ` ${quoteShellArg(`--ws=${workspace}`)}` : '';
+    actions.push(`*. [LAST EXAM ${rxSummary.runId} (${rxSummary.unitId})] ${s.rootClusterCount} root clusters (${s.tierATests} Tier-A, ${s.tierBTests} Tier-B): ${step}${FLOW_CLI} diagnose ${quoteShellArg(rxSummary.runId)}${wsFlag}`);
   }
   if (actions.length === 0) {
     const rows = readUnitHealthRows(ctx.repoRoot).filter((r) => !r.certified && r.stage === 1).sort((a, b) => a.totalDefects - b.totalDefects);
@@ -439,13 +445,12 @@ function adviseRules(rawTopic) {
 
 function adviseExamConfig(ctx, flags) {
   const unit = flags.unit;
-  if (typeof unit !== 'string' || !/^[a-z0-9_]+$/.test(unit)
-    || (flags.subview !== undefined && !/^\d+$/.test(String(flags.subview)))) {
+  if (typeof unit !== 'string') {
     return { ok: false, exitCode: 1, lines: ['USAGE|flow help rules config --unit=<U> [--subview=N]'] };
   }
   const relative = unitToDataRel(unit);
-  const subview = flags.subview === undefined ? null : Number(flags.subview);
   try {
+    const { subView: subview } = selectUnitView(ctx.repoRoot, unit, flags.subview);
     const json = JSON.parse(fs.readFileSync(path.join(ctx.repoRoot, relative), 'utf8'));
     const resolved = resolveUnitExamConfig(unit, subview, json);
     return {

@@ -19,7 +19,7 @@ import {
 } from './source_tracer.mjs';
 import { TEST_BY_ID, ENGINES } from './test_registry.mjs';
 import { STAGE2_FEEDERS } from '../flow_adapters/sony_a7iv_cad/project_topology.mjs';
-import { estimateTokens } from '../flow_os/wire_protocol.mjs';
+import { estimateTokens, quoteShellArg } from '../flow_os/wire_protocol.mjs';
 
 const ROOT = process.cwd();
 const CASCADE_DOWNSTREAM_ENGINES = new Set([
@@ -69,6 +69,16 @@ function formatMeasurement(test) {
     if (values.length > 0) return values.join(', ');
   }
   return null;
+}
+
+function formatClusterMeasurements(tests) {
+  const measurements = new Map();
+  for (const test of tests) {
+    const measurement = formatMeasurement(test);
+    if (measurement && !measurements.has(measurement)) measurements.set(measurement, test.id);
+  }
+  if (measurements.size <= 1) return measurements.keys().next().value ?? null;
+  return [...measurements].map(([value, id]) => `${id}: ${value}`).join(' / ');
 }
 
 const COUNT_METRIC_RX = /(components|parts|submeshes|pairs|count|fasteners|contacts|float_gt|islands|orphans|missing|violations|errors|fails|unresolved|repair_vecs|total_|num_)/i;
@@ -405,7 +415,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
       limit: primaryTest.limit,
       parts: c.parts,
       relatedParts: [...new Set(c.tests.flatMap((test) => test.parts || []).filter(Boolean))],
-      measurement: formatMeasurement(primaryTest),
+      measurement: formatClusterMeasurements(c.tests),
       mechanism,
       fix,
       codeTargets,
@@ -462,7 +472,7 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
 
   const dossier = {
     schema: 'tlx1-rx/v1.1',
-    evidenceVersion: 1,
+    evidenceVersion: 2,
     runId,
     unitId,
     subView,
@@ -497,7 +507,8 @@ export function compileExamPrescription(ir, normalizedTests, crossLocks, engineR
  */
 export function formatPrescriptionLines(
   dossier,
-  { maxClusters = 6, offset = 0, tier = 'all', engine = null, part = null, includeSnippets = true, compact = false, verbose = false, budgetTokens = 0 } = {}
+  { maxClusters = 6, offset = 0, tier = 'all', engine = null, part = null, includeSnippets = true, compact = false,
+    verbose = false, budgetTokens = 0, pagingArgs = [] } = {}
 ) {
   const s = dossier.summary;
   const svTag = dossier.subView != null ? `|subv=${dossier.subView}` : '';
@@ -524,9 +535,21 @@ export function formatPrescriptionLines(
   if (filtered.length === 0 || startIdx >= filtered.length) {
     return [...lines, `RX_EMPTY|matches=${filtered.length}|offset=${startIdx}`];
   }
-  const candidates = filtered.slice(startIdx, startIdx + Math.max(1, Number(maxClusters || 6)));
+  const pageSize = Math.max(1, Number(maxClusters || 6));
+  const candidates = filtered.slice(startIdx, startIdx + pageSize);
+  const pageArgs = [
+    dossier.runId,
+    ...(tier === 'A' || tier === 'B' ? [`--tier=${tier}`] : []),
+    ...(engine ? [`--engine=${engine}`] : []),
+    ...(part ? [`--part=${part}`] : []),
+    ...(compact ? ['--compact'] : []),
+    ...(verbose ? ['--verbose'] : []),
+    ...pagingArgs,
+  ].map(quoteShellArg).join(' ');
+  const moreLine = (end) => end < filtered.length
+    ? `RX_MORE|shown=${startIdx + 1}-${end}/${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${pageArgs} --offset=${end} --top=${Math.min(pageSize, filtered.length - end)}`
+    : '';
   const seenCodeParts = new Map();
-  const moreReserve = budgetTokens > 0 ? 44 : 0;
   let usedTokens = estimateTokens(lines.join('\n') + '\n');
   let emittedCards = 0;
 
@@ -572,7 +595,8 @@ export function formatPrescriptionLines(
     }
 
     const cardTok = estimateTokens(cardLines.join('\n') + '\n');
-    if (budgetTokens > 0 && emittedCards > 0 && usedTokens + cardTok + moreReserve > budgetTokens) {
+    const footer = moreLine(startIdx + emittedCards + 1);
+    if (budgetTokens > 0 && usedTokens + cardTok + estimateTokens(footer) > budgetTokens) {
       // Card-atomic cutoff: stop cleanly BEFORE emitting a partial card!
       break;
     }
@@ -583,19 +607,12 @@ export function formatPrescriptionLines(
     emittedCards++;
   }
 
-  const nextOffset = startIdx + emittedCards;
-  if (filtered.length > nextOffset) {
-    const filterParts = [];
-    if (tier === 'A' || tier === 'B') filterParts.push(`--tier=${tier}`);
-    if (engine) filterParts.push(`--engine=${engine}`);
-    if (part) filterParts.push(`--part=${part}`);
-    if (compact) filterParts.push('--compact');
-    if (verbose) filterParts.push('--verbose');
-    const filterStr = filterParts.length > 0 ? ` ${filterParts.join(' ')}` : '';
-    const nextTop = Math.min(compact ? 15 : 10, filtered.length - nextOffset);
-    const shownRange = emittedCards > 0 ? `${startIdx + 1}-${nextOffset}` : `0`;
-    lines.push(`RX_MORE|shown=${shownRange}/${filtered.length}|cmd=node scripts/flow_os/flow.mjs diagnose ${dossier.runId}${filterStr} --offset=${nextOffset} --top=${nextTop}`);
+  if (emittedCards === 0) {
+    const hint = 'RX_BUDGET|hint=Increase --budget or use --budget=0 to read this page.';
+    return usedTokens + estimateTokens(hint) <= budgetTokens ? [...lines, hint] : [hint];
   }
+  const footer = moreLine(startIdx + emittedCards);
+  if (footer) lines.push(footer);
   return lines;
 }
 
@@ -660,13 +677,23 @@ export function findLatestPrescriptionRun({ unitId = null, subView = null, runsR
 
 // Older runs saved the measurements in the solver output instead of the individual test records.
 function refreshLegacyEvidence(dossier, rxPath) {
-  if (dossier.evidenceVersion || !dossier.clusters.some((c) => ['EX05', 'EX21', 'EX47'].includes(c.engine))) return dossier;
+  if (dossier.evidenceVersion >= 2 || !dossier.clusters.some((c) => ['EX05', 'EX21', 'EX47'].includes(c.engine))) return dossier;
   const runDir = path.dirname(rxPath);
-  const meta = readJson(path.join(runDir, 'ir_meta.json'));
-  if (!Array.isArray(meta?.parts)) return dossier;
   try {
     const rows = fs.readFileSync(path.join(runDir, 'results.ndjson'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     const tests = rows.filter((row) => row.kind === 'T');
+    if (dossier.evidenceVersion === 1) {
+      const byId = new Map(tests.map((test) => [test.id, test]));
+      return {
+        ...dossier,
+        clusters: dossier.clusters.map((cluster) => ({
+          ...cluster,
+          measurement: formatClusterMeasurements(cluster.testIds.map((id) => byId.get(id)).filter(Boolean)) ?? cluster.measurement,
+        })),
+      };
+    }
+    const meta = readJson(path.join(runDir, 'ir_meta.json'));
+    if (!Array.isArray(meta?.parts)) return dossier;
     const cgal = readJson(path.join(runDir, 'cgal_result.json'));
     const hertz = readJson(path.join(runDir, 'p12_mfg_cert/spectral_gts.json'));
     const f1Hz = tests.find((t) => t.id === 'T092')?.actual;
@@ -728,6 +755,7 @@ export function loadAndFormatDiagnosis({
   verbose = false,
   budgetTokens = 860,
   runsRoot = null,
+  pagingArgs = [],
 } = {}) {
   let targetPath = null;
   let resolvedRunId = runId;
@@ -781,6 +809,7 @@ export function loadAndFormatDiagnosis({
     compact: Boolean(compact),
     verbose: Boolean(verbose),
     budgetTokens: Number(budgetTokens || 0),
+    pagingArgs,
   });
   return {
     ok: true,
@@ -913,10 +942,10 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     if (!ex34?.mechanism.includes('0.55V') || !hertzCard?.includes('p0=465.75 MPa') || !hertzCard.includes('210 GPa') || ex47.fix.includes('polymer')) {
       throw new Error(`Expected measured Hertz evidence with no guessed material: ${hertzCard}`);
     }
-    const lines = formatPrescriptionLines(dossier, { maxClusters: 6, budgetTokens: 360 });
+    const lines = formatPrescriptionLines(dossier, { maxClusters: 6, budgetTokens: 550 });
     const rxCount = lines.filter((l) => l.startsWith('RX|')).length;
     const fixCount = lines.filter((l) => l.startsWith('RX_FIX|')).length;
-    if (rxCount !== fixCount) {
+    if (rxCount === 0 || rxCount >= dossier.clusters.length || rxCount !== fixCount) {
       throw new Error(`Card-atomic violation: ${rxCount} RX| vs ${fixCount} RX_FIX|`);
     }
     const allLines = formatPrescriptionLines(dossier, { maxClusters: 6, budgetTokens: 0 });
@@ -930,16 +959,38 @@ export function runDiagnoseSelftest(repoRoot = ROOT) {
     const tests = [
       { id: 'T062', engine: 'EX05', status: 'FAIL', metric: 'degen_tris', op: '==', actual: 6, limit: 0,
         parts: ['plate-a', 'plate-b'], detail: { triangleDefects: [{ partId: 'plate-a', triangles: 4 }, { partId: 'plate-b', triangles: 2 }] } },
+      { id: 'T068', engine: 'EX05', status: 'FAIL', metric: 'aspect_tris', op: '==', actual: 8, limit: 0,
+        parts: ['plate-a', 'plate-b'], detail: { triangleDefects: [{ partId: 'plate-a', triangles: 8 }] } },
       { id: 'T423', engine: 'EX21', status: 'WARN', metric: 'acoustic_separation_pct', op: '>=', actual: 5.12, limit: 12,
         parts: ['chassis-base'], detail: { f1Hz: 1454.9, fHelmHz: 1384.1, modalPartId: 'chassis-base' } },
     ];
     const { dossier } = compileExamPrescription({ unitId: 'sample', parts: [] }, tests, [], {}, { repoRoot, runId: 'card-test' });
     const lines = formatPrescriptionLines(dossier, { compact: true }).join('\n');
-    if (!lines.includes('plate-a (4), plate-b (2)') || !lines.includes('f1=1454.9 Hz, fHelm=1384.1 Hz, separation=5.12%')
+    if (!lines.includes('T062: 6 degenerate triangles') || !lines.includes('plate-a (4), plate-b (2)')
+      || !lines.includes('T068: 8 extreme-aspect triangles') || !lines.includes('plate-a (8)')
+      || !lines.includes('f1=1454.9 Hz, fHelm=1384.1 Hz, separation=5.12%')
       || !lines.includes('required ≥12%') || !lines.includes('modal target=chassis-base')) {
       throw new Error(`Measurements missing from compact cards: ${lines}`);
     }
     return 'EX05 per-part counts and EX21 measured frequencies, limit and target remain on their compact cards';
+  });
+
+  check('5_insufficient_budget_and_paging', () => {
+    const tests = [['front panel', 'T062'], ['rear panel', 'T068']].map(([partId, id]) => ({
+      id, engine: 'EX05', status: 'FAIL', metric: 'triangle_defects', op: '==', actual: 1, limit: 0,
+      parts: [partId], detail: { triangleDefects: [{ partId, triangles: 1 }] },
+    }));
+    const { dossier } = compileExamPrescription({ unitId: 'sample', parts: [] }, tests, [], {}, { repoRoot, runId: 'page-test' });
+    const small = formatPrescriptionLines(dossier, { budgetTokens: 1 });
+    if (small.length !== 1 || !small[0].startsWith('RX_BUDGET|')) throw new Error(`Expected a budget hint: ${small}`);
+    const page = formatPrescriptionLines(dossier, {
+      part: ' panel', maxClusters: 1, pagingArgs: ['--budget=500', '--ws=/tmp/flow_ws/sample space'],
+    });
+    const more = page.find((line) => line.startsWith('RX_MORE|'));
+    if (!more?.includes("'--part= panel' --budget=500 '--ws=/tmp/flow_ws/sample space' --offset=1 --top=1")) {
+      throw new Error(`Paging lost the filter or workspace: ${more}`);
+    }
+    return 'Low budgets preserve card boundaries and paging retains workspace and filters';
   });
 
   const passed = checks.filter((c) => c.ok).length;

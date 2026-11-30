@@ -10,25 +10,6 @@ import type { CadPlaygroundStudio } from './playground/CadPlaygroundStudio';
 import type { MiraiEdition, MiraiLibraryStudio, MiraiStudioTab } from './ui/MiraiLibraryStudio';
 import type { OriginalBlueprintStudio, OriginalStudioTab } from './ui/OriginalBlueprintStudio';
 
-type LensOpticalSimMod = typeof import('./assemblies/lens/lensOpticalSim');
-let loadedLensSim: LensOpticalSimMod['sharedLensOpticalSim'] | null = null;
-let lensSimLoadPromise: Promise<LensOpticalSimMod['sharedLensOpticalSim']> | null = null;
-const loadLensOpticalSim = (): Promise<LensOpticalSimMod['sharedLensOpticalSim']> => {
-  if (loadedLensSim) return Promise.resolve(loadedLensSim);
-  if (!lensSimLoadPromise) {
-    lensSimLoadPromise = import('./assemblies/lens/lensOpticalSim')
-      .then((m) => {
-        loadedLensSim = m.sharedLensOpticalSim;
-        return loadedLensSim;
-      })
-      .catch((err) => {
-        lensSimLoadPromise = null;
-        throw err;
-      });
-  }
-  return lensSimLoadPromise;
-};
-
 const appRoot = document.getElementById('app');
 const viewportEl = document.getElementById('viewport');
 if (!appRoot || !viewportEl) {
@@ -42,12 +23,12 @@ let zenFullscreen = false;
 let drawer!: ExplanationDrawer;
 let controls!: ZeroTextControls;
 let viewport!: CadViewport;
+type OverlayKind = 'playground' | 'mirai' | 'original' | 'optics';
+let pendingOverlay: { kind: OverlayKind } | null = null;
 let realOpticsStudio: LensOpticsStudio | null = null;
 let opticsStudioLoadPromise: Promise<LensOpticsStudio> | null = null;
-let pendingOpticsOpen = false;
 let realPlayground: CadPlaygroundStudio | null = null;
 let playgroundLoadPromise: Promise<CadPlaygroundStudio> | null = null;
-let playgroundOpening = false;
 let realMiraiStudio: MiraiLibraryStudio | null = null;
 let miraiStudioLoadPromise: Promise<MiraiLibraryStudio> | null = null;
 let realOriginalStudio: OriginalBlueprintStudio | null = null;
@@ -112,44 +93,27 @@ const ensureRealOpticsStudio = (): Promise<LensOpticsStudio> => {
   return opticsStudioLoadPromise;
 };
 
-// Synchronous facade so keyboard shortcuts, URL presets, and `window.__cad.opticsStudio` work immediately!
+const openOpticsStudio = async (scenario?: OpticalScenarioId, highlightPartId?: string | null): Promise<void> => {
+  const request = beginOverlayOpen('optics');
+  try {
+    const studio = realOpticsStudio ?? await ensureRealOpticsStudio();
+    if (pendingOverlay === request) studio.open(scenario, highlightPartId);
+  } catch (err) {
+    if (pendingOverlay === request) realOpticsStudio?.close();
+    throw err;
+  } finally {
+    if (pendingOverlay === request) pendingOverlay = null;
+  }
+};
+
 const opticsStudio = {
-  getIsOpen: (): boolean => realOpticsStudio ? realOpticsStudio.getIsOpen() : pendingOpticsOpen || Boolean(loadedLensSim?.studioOpen),
+  getIsOpen: (): boolean => pendingOverlay?.kind === 'optics' || (realOpticsStudio?.getIsOpen() ?? false),
   open: (scenario?: OpticalScenarioId, highlightPartId?: string | null): void => {
-    const resolvedPartId = highlightPartId ?? undefined;
-    if (realOpticsStudio) {
-      realOpticsStudio.open(scenario, resolvedPartId);
-      return;
-    }
-    pendingOpticsOpen = true;
-    handleOpticsOpenChange(true);
-    runAsyncUiAction('opticsStudio.open', async () => {
-      try {
-        const [sim, inst] = await Promise.all([loadLensOpticalSim(), ensureRealOpticsStudio()]);
-        if (scenario) sim.setScenario(scenario);
-        if (highlightPartId !== undefined) sim.setHoveredElement(highlightPartId);
-        sim.setStudioOpen(true);
-        if (pendingOpticsOpen) {
-          inst.open(scenario, resolvedPartId);
-        }
-      } catch (err) {
-        pendingOpticsOpen = false;
-        loadedLensSim?.setStudioOpen(false);
-        handleOpticsOpenChange(false);
-        throw err;
-      }
-    });
+    runAsyncUiAction('opticsStudio.open', () => openOpticsStudio(scenario, highlightPartId));
   },
   close: (): void => {
-    pendingOpticsOpen = false;
-    if (realOpticsStudio) {
-      realOpticsStudio.close();
-    } else if (loadedLensSim?.studioOpen) {
-      loadedLensSim.setStudioOpen(false);
-      handleOpticsOpenChange(false);
-    } else {
-      handleOpticsOpenChange(false);
-    }
+    if (pendingOverlay?.kind === 'optics') pendingOverlay = null;
+    realOpticsStudio?.close();
   },
   toggle: (): void => {
     if (opticsStudio.getIsOpen()) {
@@ -242,7 +206,7 @@ viewport = new CadViewport(viewportEl, {
   },
   onHoverPart: (partId) => {
     hoveredPartId = partId;
-    loadedLensSim?.setHoveredElement(partId);
+    realOpticsStudio?.setHoveredPart(partId);
     controls.syncHighlight(viewport.getSelectedPart()?.id ?? null, hoveredPartId);
   },
   onVisibilityChanged: () => {
@@ -259,6 +223,7 @@ viewport = new CadViewport(viewportEl, {
 
 controls = new ZeroTextControls(appRoot, {
   onModeChange: (mode) => {
+    if (pendingOverlay && pendingOverlay.kind !== 'optics') pendingOverlay = null;
     if (mode !== 'lens' && mode !== 'integrated' && opticsStudio.getIsOpen()) {
       opticsStudio.close();
     }
@@ -364,7 +329,7 @@ controls = new ZeroTextControls(appRoot, {
   },
   onHoverPart: (partId) => {
     hoveredPartId = partId;
-    loadedLensSim?.setHoveredElement(partId);
+    realOpticsStudio?.setHoveredPart(partId);
     viewport.setHoveredPartFromUI(partId);
     controls.syncHighlight(viewport.getSelectedPart()?.id ?? null, hoveredPartId);
   },
@@ -373,13 +338,21 @@ controls = new ZeroTextControls(appRoot, {
   },
 });
 
-const closeOtherOverlays = (except?: 'playground' | 'mirai' | 'original' | 'optics'): void => {
+const closeOtherOverlays = (except?: OverlayKind): void => {
   controls.closePalette();
+  if (pendingOverlay?.kind !== except) pendingOverlay = null;
   if (except !== 'optics' && opticsStudio.getIsOpen()) opticsStudio.close();
   if (except !== 'mirai' && miraiStudioApi.isOpen()) miraiStudioApi.close();
   if (except !== 'original' && originalStudioApi.isOpen()) originalStudioApi.close();
   if (except !== 'playground' && playgroundApi.isOpen()) playgroundApi.close();
 };
+
+function beginOverlayOpen(kind: OverlayKind): { kind: OverlayKind } {
+  closeOtherOverlays(kind);
+  const request = { kind };
+  pendingOverlay = request;
+  return request;
+}
 
 const ensurePlayground = (): Promise<CadPlaygroundStudio> => {
   if (realPlayground) return Promise.resolve(realPlayground);
@@ -392,6 +365,7 @@ const ensurePlayground = (): Promise<CadPlaygroundStudio> => {
           setCustomSceneRenderer: (fn) => viewport.setCustomSceneRenderer(fn),
           requestRender: () => viewport.requestRenderFrame(),
           onClosePlayground: () => {
+            if (pendingOverlay?.kind === 'playground') pendingOverlay = null;
             appRoot.classList.remove('is-playground');
             controls.syncPlaygroundActive(false);
             viewport.handleResize();
@@ -410,33 +384,27 @@ const ensurePlayground = (): Promise<CadPlaygroundStudio> => {
 const playgroundApi = {
   isOpen: () => realPlayground?.isOpen() ?? false,
   open: async (showReport = false): Promise<void> => {
-    if (playgroundOpening) return;
-    playgroundOpening = true;
+    if (pendingOverlay?.kind === 'playground') return;
+    const request = beginOverlayOpen('playground');
     try {
-      closeOtherOverlays('playground');
       viewport.selectPart(null, false);
       const pg = await ensurePlayground();
+      if (pendingOverlay !== request) return;
       appRoot.classList.add('is-playground');
       controls.syncPlaygroundActive(true);
       await pg.open();
-      if (!pg.isOpen()) {
-        appRoot.classList.remove('is-playground');
-        controls.syncPlaygroundActive(false);
-        return;
-      }
-      if (showReport) {
+      if (pendingOverlay === request && pg.isOpen() && showReport) {
         pg.openEvaluationReport();
       }
     } catch (err) {
-      appRoot.classList.remove('is-playground');
-      controls.syncPlaygroundActive(false);
+      if (pendingOverlay === request) playgroundApi.close();
       throw err;
     } finally {
-      playgroundOpening = false;
+      if (pendingOverlay === request) pendingOverlay = null;
     }
   },
   close: (): void => {
-    playgroundOpening = false;
+    if (pendingOverlay?.kind === 'playground') pendingOverlay = null;
     realPlayground?.close();
     appRoot.classList.remove('is-playground');
     controls.syncPlaygroundActive(false);
@@ -509,11 +477,18 @@ const miraiStudioApi = {
     glossaryId?: string;
     edition?: MiraiEdition;
   }): Promise<void> => {
-    closeOtherOverlays('mirai');
-    const studio = await ensureMiraiStudio();
-    await studio.open({ ...opts, edition: opts?.edition ?? drawer.getMiraiEdition() });
+    const request = beginOverlayOpen('mirai');
+    try {
+      const studio = await ensureMiraiStudio();
+      if (pendingOverlay === request) {
+        await studio.open({ ...opts, edition: opts?.edition ?? drawer.getMiraiEdition() });
+      }
+    } finally {
+      if (pendingOverlay === request) pendingOverlay = null;
+    }
   },
   close: (): void => {
+    if (pendingOverlay?.kind === 'mirai') pendingOverlay = null;
     realMiraiStudio?.close();
   },
   setEdition: (edition: MiraiEdition): void => {
@@ -553,11 +528,16 @@ const ensureOriginalStudio = (): Promise<OriginalBlueprintStudio> => {
 const originalStudioApi = {
   isOpen: () => realOriginalStudio?.isOpen() ?? false,
   open: async (tab: OriginalStudioTab = 'principles', subView?: number): Promise<void> => {
-    closeOtherOverlays('original');
-    const studio = await ensureOriginalStudio();
-    studio.open(tab, subView ?? viewport.getOriginalSubView());
+    const request = beginOverlayOpen('original');
+    try {
+      const studio = await ensureOriginalStudio();
+      if (pendingOverlay === request) studio.open(tab, subView ?? viewport.getOriginalSubView());
+    } finally {
+      if (pendingOverlay === request) pendingOverlay = null;
+    }
   },
   close: (): void => {
+    if (pendingOverlay?.kind === 'original') pendingOverlay = null;
     realOriginalStudio?.close();
   },
 };
@@ -643,6 +623,10 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (controls.isPaletteOpen()) {
       controls.closePalette();
+      return;
+    }
+    if (pendingOverlay) {
+      pendingOverlay = null;
       return;
     }
     if (drawer.isLightboxOpen()) {
@@ -903,9 +887,8 @@ const captureBridge = new ArtifactCaptureBridge({
     controls.syncFabStage(stage);
   },
   openOpticsStudio: async (scenario) => {
-    const inst = await ensureRealOpticsStudio();
-    inst.open(scenario as Parameters<typeof opticsStudio.open>[0]);
-    viewport.frameLensForOpticsStudio(true);
+    await openOpticsStudio(scenario as OpticalScenarioId | undefined);
+    if (realOpticsStudio?.getIsOpen()) viewport.frameLensForOpticsStudio(true);
   },
   closeOpticsStudio: () => opticsStudio.close(),
   setPhysicsActive: (active) => {
