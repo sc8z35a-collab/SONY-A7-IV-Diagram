@@ -43,6 +43,8 @@ export function createShutterUnit(): OptimizedUnit {
         rig.magnet2Glow,
       ]);
 
+      let wasPhysicsActive = false;
+
       return {
         parts: allParts,
         animatedNodes,
@@ -52,7 +54,8 @@ export function createShutterUnit(): OptimizedUnit {
         updateGuides: (explodeFactor, visible, activeParts) =>
           overlay.updateGuides(explodeFactor, visible, activeParts),
         stepRigAndOverlay: (elapsed, _delta, _explodeFactor, physicsActive, integrated, activeParts) => {
-          if (!physicsActive) return false;
+          if (!physicsActive && !wasPhysicsActive) return false;
+          wasPhysicsActive = physicsActive;
           rig.applyKinematics(elapsed, physicsActive);
           overlay.update(elapsed, physicsActive, integrated, activeParts, rig);
           return true;

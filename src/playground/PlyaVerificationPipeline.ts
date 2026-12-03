@@ -120,6 +120,7 @@ export function serializeSnapshotsForExamEngine(parts: readonly PlacedPartSnapsh
     let areaMm2: number;
     let nonFiniteCount = 0;
     let degenerateCount = 0;
+    let isWatertight = true;
 
     if (p.blueprint && p.worldMatrixElements) {
       const local = getLocalMeshSummary(p.blueprint);
@@ -130,6 +131,7 @@ export function serializeSnapshotsForExamEngine(parts: readonly PlacedPartSnapsh
       areaMm2 = local.surfaceAreaMm2 * sAvg * sAvg;
       nonFiniteCount = local.nonFiniteCount;
       degenerateCount = local.degenerateCount;
+      isWatertight = local.isWatertight;
     } else {
       const [x0, y0, z0, x1, y1, z1] = box;
       tris = new Float32Array([
@@ -154,6 +156,7 @@ export function serializeSnapshotsForExamEngine(parts: readonly PlacedPartSnapsh
       position: [p.position.x, p.position.y, p.position.z],
       scale: [p.scale.x, p.scale.y, p.scale.z],
       tris,
+      isWatertight,
       volumeMm3,
       areaMm2,
       nonFiniteCount,
@@ -424,6 +427,7 @@ R_MCU v_3v3 0 11.0
 * Coupled Electro-Thermal Network (derived from real 3D contact graph)
 V_AMB t_amb 0 DC 25.0
 I_Q_SOC 0 t_soc DC ${(loadW * 0.7).toFixed(2)}
+I_Q_AUX 0 t_chassis DC ${(loadW * 0.3).toFixed(2)}
 R_TH_SC t_soc t_chassis ${rThSc.toFixed(3)}
 R_TH_CA t_chassis t_amb ${rThCa.toFixed(3)}
 
@@ -459,7 +463,7 @@ export function generatePlaygroundCalculiXDeck(
   const lines = [
     '*HEADING',
     `PLYA V2 EXAM-Inherited CalculiX 3D C3D8 Static FEA (${parts.length} parts, ${plya.engineeringReport.telemetry.estimatedMassG}g)`,
-    '*NODE',
+    '*NODE, NSET=NALL',
     `1, 0.0, 0.0, 0.0`, `2, ${(L * 0.5).toFixed(2)}, 0.0, 0.0`, `3, ${L.toFixed(2)}, 0.0, 0.0`,
     `4, 0.0, ${H.toFixed(2)}, 0.0`, `5, ${(L * 0.5).toFixed(2)}, ${H.toFixed(2)}, 0.0`, `6, ${L.toFixed(2)}, ${H.toFixed(2)}, 0.0`,
     `7, 0.0, 0.0, ${W.toFixed(2)}`, `8, ${(L * 0.5).toFixed(2)}, 0.0, ${W.toFixed(2)}`, `9, ${L.toFixed(2)}, 0.0, ${W.toFixed(2)}`,

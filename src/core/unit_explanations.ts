@@ -11,6 +11,8 @@ interface JsonPartEntry {
   readonly formula?: { readonly expression: string; readonly description: string };
   readonly nextGenInnovation: string;
   readonly specs: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  readonly references?: readonly string[];
+  readonly mirai?: PartExplanation['mirai'];
   readonly diagramType: string;
 }
 
@@ -36,6 +38,8 @@ export function explanationsFromUnitJson(data: {
         : undefined,
       nextGenInnovation: p.nextGenInnovation,
       specs: p.specs.map((s) => ({ label: s.label, value: s.value })),
+      references: p.references ? [...p.references] : undefined,
+      mirai: p.mirai,
       diagramType: p.diagramType as PartExplanation['diagramType'],
     };
   }

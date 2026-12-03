@@ -116,7 +116,13 @@ function esc(s: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeHttpUrl(url: string): string {
+  const trimmed = String(url ?? '').trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : '#';
 }
 
 /** Lightweight safe inline markdown renderer (**bold**, `code`, *italic*) */
@@ -433,7 +439,7 @@ export class MiraiLibraryStudio {
         const sourcesHtml = ed.sources
           .map(
             (s) => `
-            <li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${fmtInline(s.label)}</a></li>`
+            <li><a href="${esc(sanitizeHttpUrl(s.url))}" target="_blank" rel="noopener noreferrer">${fmtInline(s.label)}</a></li>`
           )
           .join('');
 
@@ -534,9 +540,9 @@ export class MiraiLibraryStudio {
     `;
   }
 
-  private renderMatrixTab(): string {
+  private computeMatrixResults(): { listLength: number; totalTechnologies: number; averageScore: number; rowsHtml: string } | null {
     const data = this.matrixData;
-    if (!data) return `<div class="mirai-loading">48技術マトリクスを読み込み中…</div>`;
+    if (!data) return null;
     const q = this.matrixQuery.trim().toLowerCase();
     let list = data.technologies.filter((t) => {
       if (this.matrixBadge !== 'all' && t.badge !== this.matrixBadge) return false;
@@ -552,7 +558,7 @@ export class MiraiLibraryStudio {
       list = [...list].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
     }
 
-    const rows = list
+    const rowsHtml = list
       .map((t) => {
         const subView = get3dSubViewForFh(t.id);
         const title = this.edition === 'beginner' ? t.beginnerTitle : t.expertTitle;
@@ -576,6 +582,17 @@ export class MiraiLibraryStudio {
           </tr>`;
       })
       .join('');
+    return {
+      listLength: list.length,
+      totalTechnologies: data.totalTechnologies,
+      averageScore: data.averageScore,
+      rowsHtml,
+    };
+  }
+
+  private renderMatrixTab(): string {
+    const res = this.computeMatrixResults();
+    if (!res) return `<div class="mirai-loading">48技術マトリクスを読み込み中…</div>`;
 
     return `
       <div class="mirai-filter-bar">
@@ -595,21 +612,21 @@ export class MiraiLibraryStudio {
           <option value="score" ${this.matrixSort === 'score' ? 'selected' : ''}>革新性スコア高い順</option>
         </select>
       </div>
-      <div class="mirai-matrix-meta">表示中：<strong>${list.length}</strong> / ${data.totalTechnologies} 技術 ｜ 全体平均スコア：<strong>${data.averageScore.toFixed(2)} / 100点</strong> ｜ 3D試作公開中：<strong>FH01・FH02</strong></div>
+      <div class="mirai-matrix-meta">表示中：<strong>${res.listLength}</strong> / ${res.totalTechnologies} 技術 ｜ 全体平均スコア：<strong>${res.averageScore.toFixed(2)} / 100点</strong> ｜ 3D試作公開中：<strong>FH01・FH02</strong></div>
       <div class="mirai-matrix-wrap">
         <table class="mirai-matrix-table">
           <thead>
             <tr><th>ID</th><th>巻</th><th>技術名（${this.edition === 'beginner' ? 'やさしい' : '専門'}）</th><th>分類</th><th>スコア</th><th>到達目安</th><th>操作</th></tr>
           </thead>
-          <tbody>${rows}</tbody>
+          <tbody>${res.rowsHtml}</tbody>
         </table>
       </div>
     `;
   }
 
-  private renderGlossaryTab(): string {
+  private computeGlossaryCardsHtml(): string | null {
     const data = this.glossaryData;
-    if (!data) return `<div class="mirai-loading">別冊・専門用語辞典（113語）を読み込み中…</div>`;
+    if (!data) return null;
     const q = this.glossaryQuery.trim().toLowerCase();
 
     let terms = data.terms.filter((t) => {
@@ -628,7 +645,7 @@ export class MiraiLibraryStudio {
       terms = [...terms].sort((a, b) => a.reading.localeCompare(b.reading, 'ja'));
     }
 
-    const cards = terms
+    return terms
       .map(
         (t) => `
         <article class="mirai-gloss-card" id="mirai-gloss-card-${esc(t.id)}">
@@ -651,6 +668,12 @@ export class MiraiLibraryStudio {
         </article>`
       )
       .join('');
+  }
+
+  private renderGlossaryTab(): string {
+    const data = this.glossaryData;
+    const cards = this.computeGlossaryCardsHtml();
+    if (!data || cards === null) return `<div class="mirai-loading">別冊・専門用語辞典（113語）を読み込み中…</div>`;
 
     return `
       <div class="mirai-filter-bar">
@@ -663,6 +686,66 @@ export class MiraiLibraryStudio {
       </div>
       <div class="mirai-gloss-grid">${cards}</div>
     `;
+  }
+
+  private bindActionButtons(scope: ParentNode): void {
+    scope.querySelectorAll<HTMLButtonElement>('[data-jump-3d]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sv = Number(btn.dataset.jump3d || '1');
+        this.close();
+        this.callbacks.onJumpTo3d(sv);
+      });
+    });
+
+    scope.querySelectorAll<HTMLButtonElement>('[data-jump-base]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = (btn.dataset.jumpBase as ScaleMode) || 'sensor';
+        this.close();
+        this.callbacks.onJumpToBaseline(mode);
+      });
+    });
+
+    scope.querySelectorAll<HTMLButtonElement>('[data-open-fh]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const fhId = btn.dataset.openFh;
+        if (!fhId) return;
+        await this.open({ tab: 'reports', fhId });
+      });
+    });
+
+    scope.querySelectorAll<HTMLButtonElement>('[data-gloss]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const gid = btn.dataset.gloss;
+        if (!gid) return;
+        await this.open({ tab: 'glossary', glossaryId: gid });
+      });
+    });
+  }
+
+  private updateMatrixResultsInPlace(): void {
+    if (!this.root) return;
+    const res = this.computeMatrixResults();
+    if (!res) return;
+    const metaEl = this.root.querySelector<HTMLElement>('.mirai-matrix-meta');
+    if (metaEl) {
+      metaEl.innerHTML = `表示中：<strong>${res.listLength}</strong> / ${res.totalTechnologies} 技術 ｜ 全体平均スコア：<strong>${res.averageScore.toFixed(2)} / 100点</strong> ｜ 3D試作公開中：<strong>FH01・FH02</strong>`;
+    }
+    const tbody = this.root.querySelector<HTMLElement>('.mirai-matrix-wrap tbody');
+    if (tbody) {
+      tbody.innerHTML = res.rowsHtml;
+      this.bindActionButtons(tbody);
+    }
+  }
+
+  private updateGlossaryResultsInPlace(): void {
+    if (!this.root) return;
+    const cards = this.computeGlossaryCardsHtml();
+    if (cards === null) return;
+    const grid = this.root.querySelector<HTMLElement>('.mirai-gloss-grid');
+    if (grid) {
+      grid.innerHTML = cards;
+      this.bindActionButtons(grid);
+    }
   }
 
   private bindEvents(): void {
@@ -678,88 +761,84 @@ export class MiraiLibraryStudio {
 
     this.root.querySelectorAll<HTMLButtonElement>('.mirai-tab-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const seq = ++this.openSeq;
         const next = (btn.dataset.tab as MiraiStudioTab) ?? 'reports';
         this.activeTab = next;
         this.focusFhId = null;
         this.focusGlossaryId = null;
-        await this.ensureDataForCurrentTab();
+        try {
+          await this.ensureDataForCurrentTab();
+        } catch {
+          return;
+        }
+        if (seq !== this.openSeq || !this.isOpenFlag || !this.root) return;
         this.render();
       });
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('.mirai-vol-pill').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const seq = ++this.openSeq;
         const v = Number(btn.dataset.vol || '1');
         this.activeVol = v;
         this.focusFhId = null;
-        await this.ensureVolume(v);
+        try {
+          await this.ensureVolume(v);
+        } catch {
+          return;
+        }
+        if (seq !== this.openSeq || !this.isOpenFlag || !this.root) return;
         this.render();
       });
     });
 
-    this.root.querySelectorAll<HTMLButtonElement>('[data-jump-3d]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const sv = Number(btn.dataset.jump3d || '1');
-        this.close();
-        this.callbacks.onJumpTo3d(sv);
-      });
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>('[data-jump-base]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const mode = (btn.dataset.jumpBase as ScaleMode) || 'sensor';
-        this.close();
-        this.callbacks.onJumpToBaseline(mode);
-      });
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>('[data-open-fh]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const fhId = btn.dataset.openFh;
-        if (!fhId) return;
-        await this.open({ tab: 'reports', fhId });
-      });
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>('[data-gloss]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const gid = btn.dataset.gloss;
-        if (!gid) return;
-        await this.open({ tab: 'glossary', glossaryId: gid });
-      });
-    });
+    this.bindActionButtons(this.root);
 
     const mSearch = this.root.querySelector<HTMLInputElement>('[data-search="matrix"]');
-    mSearch?.addEventListener('input', () => {
-      this.matrixQuery = mSearch.value;
-      const pos = mSearch.selectionStart ?? mSearch.value.length;
-      this.render();
-      const nextEl = this.root?.querySelector<HTMLInputElement>('[data-search="matrix"]');
-      nextEl?.focus();
-      nextEl?.setSelectionRange(pos, pos);
-    });
+    if (mSearch) {
+      let composing = false;
+      mSearch.addEventListener('compositionstart', () => {
+        composing = true;
+      });
+      mSearch.addEventListener('compositionend', () => {
+        composing = false;
+        this.matrixQuery = mSearch.value;
+        this.updateMatrixResultsInPlace();
+      });
+      mSearch.addEventListener('input', () => {
+        this.matrixQuery = mSearch.value;
+        if (!composing) this.updateMatrixResultsInPlace();
+      });
+    }
 
     const gSearch = this.root.querySelector<HTMLInputElement>('[data-search="glossary"]');
-    gSearch?.addEventListener('input', () => {
-      this.glossaryQuery = gSearch.value;
-      const pos = gSearch.selectionStart ?? gSearch.value.length;
-      this.render();
-      const nextEl = this.root?.querySelector<HTMLInputElement>('[data-search="glossary"]');
-      nextEl?.focus();
-      nextEl?.setSelectionRange(pos, pos);
-    });
+    if (gSearch) {
+      let composing = false;
+      gSearch.addEventListener('compositionstart', () => {
+        composing = true;
+      });
+      gSearch.addEventListener('compositionend', () => {
+        composing = false;
+        this.glossaryQuery = gSearch.value;
+        this.updateGlossaryResultsInPlace();
+      });
+      gSearch.addEventListener('input', () => {
+        this.glossaryQuery = gSearch.value;
+        if (!composing) this.updateGlossaryResultsInPlace();
+      });
+    }
 
     this.root.querySelector<HTMLSelectElement>('[data-filter="badge"]')?.addEventListener('change', (e) => {
       this.matrixBadge = (e.target as HTMLSelectElement).value;
-      this.render();
+      this.updateMatrixResultsInPlace();
     });
     this.root.querySelector<HTMLSelectElement>('[data-filter="vol"]')?.addEventListener('change', (e) => {
       this.matrixVol = Number((e.target as HTMLSelectElement).value || '0');
-      this.render();
+      this.updateMatrixResultsInPlace();
     });
     this.root.querySelector<HTMLSelectElement>('[data-filter="sort"]')?.addEventListener('change', (e) => {
       this.matrixSort = (e.target as HTMLSelectElement).value === 'score' ? 'score' : 'id';
-      this.render();
+      this.updateMatrixResultsInPlace();
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('.mirai-gm-btn').forEach((btn) => {

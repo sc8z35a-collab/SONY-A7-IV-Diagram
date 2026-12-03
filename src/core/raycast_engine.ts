@@ -196,6 +196,8 @@ function rebuildFlatPartBvhInPlace(index: UnitRaycastIndex): void {
 
 /**
  * Inline 6-plane AABB ray slab test returning entry distance >= 0 or -1 on miss (ZERO allocations!).
+ * Supports exact zero-direction axis-aligned rays (`invD === Infinity` / `!Number.isFinite(invD)`),
+ * including rays grazing `mn` or `mx` faces without producing `0 * 1e30 = 0` false misses.
  */
 function intersectAabbSlab(
   ox: number,
@@ -211,25 +213,40 @@ function intersectAabbSlab(
   mxY: number,
   mxZ: number
 ): number {
-  const tx1 = (mnX - ox) * invDx;
-  const tx2 = (mxX - ox) * invDx;
-  let tmin = tx1 < tx2 ? tx1 : tx2;
-  let tmax = tx1 > tx2 ? tx1 : tx2;
+  let tmin = -Infinity;
+  let tmax = Infinity;
 
-  const ty1 = (mnY - oy) * invDy;
-  const ty2 = (mxY - oy) * invDy;
-  const tyMin = ty1 < ty2 ? ty1 : ty2;
-  const tyMax = ty1 > ty2 ? ty1 : ty2;
-  if (tyMin > tmin) tmin = tyMin;
-  if (tyMax < tmax) tmax = tyMax;
-  if (tmax < tmin) return -1;
+  if (Number.isFinite(invDx)) {
+    const tx1 = (mnX - ox) * invDx;
+    const tx2 = (mxX - ox) * invDx;
+    tmin = tx1 < tx2 ? tx1 : tx2;
+    tmax = tx1 > tx2 ? tx1 : tx2;
+  } else if (ox < mnX || ox > mxX) {
+    return -1;
+  }
 
-  const tz1 = (mnZ - oz) * invDz;
-  const tz2 = (mxZ - oz) * invDz;
-  const tzMin = tz1 < tz2 ? tz1 : tz2;
-  const tzMax = tz1 > tz2 ? tz1 : tz2;
-  if (tzMin > tmin) tmin = tzMin;
-  if (tzMax < tmax) tmax = tzMax;
+  if (Number.isFinite(invDy)) {
+    const ty1 = (mnY - oy) * invDy;
+    const ty2 = (mxY - oy) * invDy;
+    const tyMin = ty1 < ty2 ? ty1 : ty2;
+    const tyMax = ty1 > ty2 ? ty1 : ty2;
+    if (tyMin > tmin) tmin = tyMin;
+    if (tyMax < tmax) tmax = tyMax;
+    if (tmax < tmin) return -1;
+  } else if (oy < mnY || oy > mxY) {
+    return -1;
+  }
+
+  if (Number.isFinite(invDz)) {
+    const tz1 = (mnZ - oz) * invDz;
+    const tz2 = (mxZ - oz) * invDz;
+    const tzMin = tz1 < tz2 ? tz1 : tz2;
+    const tzMax = tz1 > tz2 ? tz1 : tz2;
+    if (tzMin > tmin) tmin = tzMin;
+    if (tzMax < tmax) tmax = tzMax;
+  } else if (oz < mnZ || oz > mxZ) {
+    return -1;
+  }
 
   if (tmax < tmin || tmax < 0) return -1;
   return tmin > 0 ? tmin : 0;
@@ -243,7 +260,7 @@ interface ChunkHierarchyCache {
   readonly numLeaves: number;
   readonly numSupers: number;
 }
-const _geoChunkCache = new WeakMap<THREE.BufferGeometry, Map<number, ChunkHierarchyCache>>();
+const _geoChunkCache = new WeakMap<THREE.BufferGeometry, Map<number, Map<number, ChunkHierarchyCache>>>();
 const _chunkHitOrder = new Int32Array(256);
 const _chunkHitDist = new Float64Array(256);
 
@@ -254,12 +271,17 @@ function getOrBuildChunkHierarchy(
   posArr: Int16Array | Float32Array,
   idxArr: Uint16Array | Uint32Array | null
 ): ChunkHierarchyCache {
-  let map = _geoChunkCache.get(geo);
-  if (!map) {
-    map = new Map<number, ChunkHierarchyCache>();
-    _geoChunkCache.set(geo, map);
+  let startMap = _geoChunkCache.get(geo);
+  if (!startMap) {
+    startMap = new Map<number, Map<number, ChunkHierarchyCache>>();
+    _geoChunkCache.set(geo, startMap);
   }
-  let entry = map.get(drawStart);
+  let countMap = startMap.get(drawStart);
+  if (!countMap) {
+    countMap = new Map<number, ChunkHierarchyCache>();
+    startMap.set(drawStart, countMap);
+  }
+  let entry = countMap.get(drawCount);
   if (entry) return entry;
 
   const end = drawStart + drawCount;
@@ -333,7 +355,7 @@ function getOrBuildChunkHierarchy(
   }
 
   entry = { leaves, supers, numLeaves, numSupers };
-  map.set(drawStart, entry);
+  countMap.set(drawCount, entry);
   return entry;
 }
 
@@ -444,7 +466,7 @@ function scanTrianglesF32U32(
     const py = dz * e2x - dx * e2z;
     const pz = dx * e2y - dy * e2x;
     const det = e1x * px + e1y * py + e1z * pz;
-    if (det > -1e-6 && det < 1e-6) continue;
+    if (det > -1e-12 && det < 1e-12) continue;
 
     const invDet = 1.0 / det;
     const tx = ox - v0x;
@@ -513,7 +535,7 @@ function scanTrianglesF32U16(
     const py = dz * e2x - dx * e2z;
     const pz = dx * e2y - dy * e2x;
     const det = e1x * px + e1y * py + e1z * pz;
-    if (det > -1e-6 && det < 1e-6) continue;
+    if (det > -1e-12 && det < 1e-12) continue;
 
     const invDet = 1.0 / det;
     const tx = ox - v0x;
@@ -579,7 +601,7 @@ function scanTrianglesGeneric(
     const py = dz * e2x - dx * e2z;
     const pz = dx * e2y - dy * e2x;
     const det = e1x * px + e1y * py + e1z * pz;
-    if (det > -1e-6 && det < 1e-6) continue;
+    if (det > -1e-12 && det < 1e-12) continue;
 
     const invDet = 1.0 / det;
     const tx = ox - v0x;
@@ -662,6 +684,7 @@ function intersectTrianglesScalarFast(
     ldy = wdy * iy;
     ldz = wdz * iz;
   } else {
+    if (Math.abs(matrixWorld.determinant()) < 1e-12) return Infinity;
     _invWorldMat.copy(matrixWorld).invert();
     const m = _invWorldMat.elements;
     lox = m[0] * wox + m[4] * woy + m[8] * woz + m[12];
@@ -672,9 +695,9 @@ function intersectTrianglesScalarFast(
     ldz = m[2] * wdx + m[6] * wdy + m[10] * wdz;
   }
 
-  const invLdx = ldx !== 0 ? 1.0 / ldx : 1e30;
-  const invLdy = ldy !== 0 ? 1.0 / ldy : 1e30;
-  const invLdz = ldz !== 0 ? 1.0 / ldz : 1e30;
+  const invLdx = ldx !== 0 ? 1.0 / ldx : Infinity;
+  const invLdy = ldy !== 0 ? 1.0 / ldy : Infinity;
+  const invLdz = ldz !== 0 ? 1.0 / ldz : Infinity;
 
   if (localBox && !localBox.isEmpty()) {
     const bt = intersectAabbSlab(
@@ -731,9 +754,9 @@ function intersectTrianglesScalarFast(
 
   if (drawCount > TRI_CHUNK_INDICES * 3) {
     const hier = getOrBuildChunkHierarchy(geo, drawStart, drawCount, posArr, idxArr);
-    const invDx = dx !== 0 ? 1.0 / dx : 1e30;
-    const invDy = dy !== 0 ? 1.0 / dy : 1e30;
-    const invDz = dz !== 0 ? 1.0 / dz : 1e30;
+    const invDx = dx !== 0 ? 1.0 / dx : Infinity;
+    const invDy = dy !== 0 ? 1.0 / dy : Infinity;
+    const invDz = dz !== 0 ? 1.0 / dz : Infinity;
     const supers = hier.supers;
     const leaves = hier.leaves;
     const numSupers = hier.numSupers;
@@ -932,9 +955,13 @@ export class TwoStageRaycaster {
     const ox = origin.x;
     const oy = origin.y;
     const oz = origin.z;
-    const invDx = ray.direction.x !== 0 ? 1.0 / ray.direction.x : 1e30;
-    const invDy = ray.direction.y !== 0 ? 1.0 / ray.direction.y : 1e30;
-    const invDz = ray.direction.z !== 0 ? 1.0 / ray.direction.z : 1e30;
+    const rdx = ray.direction.x;
+    const rdy = ray.direction.y;
+    const rdz = ray.direction.z;
+    if (rdx === 0 && rdy === 0 && rdz === 0) return null;
+    const invDx = rdx !== 0 ? 1.0 / rdx : Infinity;
+    const invDy = rdy !== 0 ? 1.0 / rdy : Infinity;
+    const invDz = rdz !== 0 ? 1.0 / rdz : Infinity;
 
     // Stage 1A: Unit-level AABB fast reject
     const ub = index.unitWorldBox;
@@ -1209,12 +1236,9 @@ export class TwoStageRaycaster {
               _rayInstMesh.matrixWorld.premultiply(inst.matrixWorld);
               const me = _rayInstMesh.matrixWorld.elements;
               if (
-                me[0] === 0 &&
-                me[1] === 0 &&
-                me[2] === 0 &&
-                me[4] === 0 &&
-                me[5] === 0 &&
-                me[6] === 0
+                (me[0] === 0 && me[1] === 0 && me[2] === 0) ||
+                (me[4] === 0 && me[5] === 0 && me[6] === 0) ||
+                (me[8] === 0 && me[9] === 0 && me[10] === 0)
               ) {
                 continue;
               }
@@ -1252,12 +1276,9 @@ export class TwoStageRaycaster {
               _rayInstMesh.matrixWorld.premultiply(inst.matrixWorld);
               const me = _rayInstMesh.matrixWorld.elements;
               if (
-                me[0] === 0 &&
-                me[1] === 0 &&
-                me[2] === 0 &&
-                me[4] === 0 &&
-                me[5] === 0 &&
-                me[6] === 0
+                (me[0] === 0 && me[1] === 0 && me[2] === 0) ||
+                (me[4] === 0 && me[5] === 0 && me[6] === 0) ||
+                (me[8] === 0 && me[9] === 0 && me[10] === 0)
               ) {
                 continue;
               }

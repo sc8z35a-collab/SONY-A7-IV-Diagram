@@ -211,8 +211,12 @@ export function extractAllDefectsAndClusters(tierScenes, unitId, opts = {}) {
           const dx = pA.cog[0] - pB.cog[0];
           const dy = pA.cog[1] - pB.cog[1];
           const dz = pA.cog[2] - pB.cog[2];
-          const len = Math.hypot(dx, dy, dz) || 1;
-          nx = dx / len; ny = dy / len; nz = dz / len;
+          const len = Math.hypot(dx, dy, dz);
+          if (len > 1e-9) {
+            nx = dx / len; ny = dy / len; nz = dz / len;
+          } else {
+            nx = 0; ny = 1; nz = 0;
+          }
         }
       }
       pen = Math.max(pen, 0.005);
@@ -352,6 +356,13 @@ export function extractAllDefectsAndClusters(tierScenes, unitId, opts = {}) {
     } else if (!fclEdges) {
       const exact = exactPartDistance(primary, pSelf, pSup);
       if (Number.isFinite(exact.dist)) gapMm = exact.dist;
+      if (Array.isArray(exact.pA) && Array.isArray(exact.pB)) {
+        const dx = exact.pB[0] - exact.pA[0];
+        const dy = exact.pB[1] - exact.pA[1];
+        const dz = exact.pB[2] - exact.pA[2];
+        const l = Math.hypot(dx, dy, dz);
+        if (l > 1e-6) dirToSupport = [dx / l, dy / l, dz / l];
+      }
     }
     const targetGap = m.tim ? 0.025 : 0.04;
     if (gapMm > targetGap) {
@@ -389,8 +400,19 @@ export function extractAllDefectsAndClusters(tierScenes, unitId, opts = {}) {
       let ry = oy - proj * uy;
       let rz = oz - proj * uz;
       const rLen = Math.hypot(rx, ry, rz);
-      if (rLen > 1e-5) { rx /= rLen; ry /= rLen; rz /= rLen; }
-      else { rx = 1; ry = 0; rz = 0; }
+      if (rLen > 1e-5) {
+        rx /= rLen; ry /= rLen; rz /= rLen;
+      } else {
+        // Compute a true orthogonal unit vector to the ray axis (never push along the ray!)
+        const ax = Math.abs(ux) < 0.9 ? 1 : 0;
+        const ay = Math.abs(ux) < 0.9 ? 0 : 1;
+        const az = 0;
+        const cx = uy * az - uz * ay;
+        const cy = uz * ax - ux * az;
+        const cz = ux * ay - uy * ax;
+        const cLen = Math.hypot(cx, cy, cz) || 1;
+        rx = cx / cLen; ry = cy / cLen; rz = cz / cLen;
+      }
       const halfConeR = Math.max(0.5, Math.abs(proj) * Math.tan(((preset.fovDeg || 60) * 0.5 * Math.PI) / 180));
       const partRad = 0.5 * Math.hypot(p.box[3] - p.box[0], p.box[4] - p.box[1], p.box[5] - p.box[2]);
       const pushMm = Math.max(0.2, halfConeR + partRad - rLen + 0.25);
@@ -474,6 +496,21 @@ export function extractAllDefectsAndClusters(tierScenes, unitId, opts = {}) {
         partB: idB,
         distMm: nb.dist,
         dirAToB: nb.dirAToB,
+      });
+    } else if (inA && inB) {
+      // Cross-island neighbors: split available clearance symmetrically so independent islands cannot push into each other
+      const halfDist = nb.dist * 0.5;
+      islandsMap.get(findUf(idA))?.barriers.push({
+        partA: idA,
+        partB: null,
+        distMm: halfDist,
+        dirAToB: nb.dirAToB,
+      });
+      islandsMap.get(findUf(idB))?.barriers.push({
+        partA: idB,
+        partB: null,
+        distMm: halfDist,
+        dirAToB: [-nb.dirAToB[0], -nb.dirAToB[1], -nb.dirAToB[2]],
       });
     } else if (inA && !inB) {
       islandsMap.get(findUf(idA))?.barriers.push({

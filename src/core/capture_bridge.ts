@@ -401,7 +401,7 @@ export class ArtifactCaptureBridge {
   ): Promise<string | null> {
     const canvas = this.host.appRoot.querySelector('#viewport canvas') as HTMLCanvasElement | null;
     if (!canvas) return null;
-    const gl = canvas.getContext('webgl2');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
     if (!gl || gl.isContextLost()) return null;
     const preserved = gl.getContextAttributes()?.preserveDrawingBuffer;
     if (this.lastPreparedRenderCount === 0 || !preserved) {
@@ -643,13 +643,15 @@ export class ArtifactCaptureBridge {
             rollDeg: options.rollDeg,
           });
           if (
-            (typeof options.dAzimuthDeg === 'number' ||
+            (typeof options.distance === 'number' ||
+              typeof options.dAzimuthDeg === 'number' ||
               typeof options.dElevationDeg === 'number' ||
               typeof options.panX === 'number' ||
               typeof options.panY === 'number') &&
             this.host.setCameraSpherical
           ) {
             this.host.setCameraSpherical({
+              distance: options.distance,
               dAzimuthDeg: options.dAzimuthDeg,
               dElevationDeg: options.dElevationDeg,
               panX: options.panX,

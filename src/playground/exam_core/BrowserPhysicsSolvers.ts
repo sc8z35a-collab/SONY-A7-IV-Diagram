@@ -62,6 +62,7 @@ export interface SerializedPgPart {
   readonly position: readonly [number, number, number];
   readonly scale: readonly [number, number, number];
   readonly tris: Float32Array;
+  readonly isWatertight?: boolean;
   readonly volumeMm3: number;
   readonly areaMm2: number;
   readonly nonFiniteCount: number;
@@ -200,30 +201,116 @@ function computeConvexHull2D(points: Array<[number, number]>): Array<[number, nu
   return lower.concat(upper);
 }
 
-/** Dense/sparse Gauss-Seidel + SOR linear solver [A]{x}={b} (Float64) for Thermal, MNA SPICE, and FEA */
-function solveSpdLinearSystem(n: number, A: Float64Array, b: Float64Array, iters = 64): Float64Array {
-  const x = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const diag = A[i * n + i];
-    x[i] = Math.abs(diag) > 1e-12 ? b[i] / diag : 0;
+/** Prototype-pollution-safe own-property setter (preserves structuredClone & JSON serializability) */
+function setOwnProp<T>(rec: Record<string, T>, key: string, value: T): void {
+  if (key === '__proto__') {
+    Object.defineProperty(rec, key, { value, enumerable: true, writable: true, configurable: true });
+  } else {
+    rec[key] = value;
   }
-  const omega = 1.25;
+}
+
+/**
+ * Exact Float64 Cholesky (LL^T) solver for SPD systems [A]{x}={b} (n <= 256),
+ * with Jacobi-preconditioned Conjugate Gradient fallback for larger or near-singular systems.
+ */
+function solveSpdLinearSystem(n: number, A: Float64Array, b: Float64Array, maxCgIters = 512): Float64Array {
+  const x = new Float64Array(n);
+  if (n === 0) return x;
+  if (n === 1) {
+    const d = A[0];
+    x[0] = Math.abs(d) > 1e-18 ? b[0] / d : 0;
+    return x;
+  }
+
+  if (n <= 256) {
+    const L = new Float64Array(n * n);
+    let spdOk = true;
+    for (let i = 0; i < n; i++) {
+      const iRow = i * n;
+      for (let j = 0; j <= i; j++) {
+        const jRow = j * n;
+        let sum = A[iRow + j];
+        for (let k = 0; k < j; k++) {
+          sum -= L[iRow + k] * L[jRow + k];
+        }
+        if (i === j) {
+          if (sum <= 1e-18) {
+            spdOk = false;
+            break;
+          }
+          L[iRow + j] = Math.sqrt(sum);
+        } else {
+          L[iRow + j] = sum / L[jRow + j];
+        }
+      }
+      if (!spdOk) break;
+    }
+    if (spdOk) {
+      const y = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const iRow = i * n;
+        let sum = b[i];
+        for (let k = 0; k < i; k++) sum -= L[iRow + k] * y[k];
+        y[i] = sum / L[iRow + i];
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = y[i];
+        for (let k = i + 1; k < n; k++) sum -= L[k * n + i] * x[k];
+        x[i] = sum / L[i * n + i];
+      }
+      return x;
+    }
+  }
+
+  // Jacobi-preconditioned Conjugate Gradient fallback
+  const r = new Float64Array(n);
+  const z = new Float64Array(n);
+  const p = new Float64Array(n);
+  const Ap = new Float64Array(n);
+  const invDiag = new Float64Array(n);
+  let bNormSq = 0;
+  for (let i = 0; i < n; i++) {
+    const d = A[i * n + i];
+    invDiag[i] = Math.abs(d) > 1e-15 ? 1.0 / d : 1.0;
+    r[i] = b[i];
+    bNormSq += b[i] * b[i];
+    z[i] = invDiag[i] * r[i];
+    p[i] = z[i];
+  }
+  if (bNormSq <= 1e-30) return x;
+  let rzOld = 0;
+  for (let i = 0; i < n; i++) rzOld += r[i] * z[i];
+  const tolSq = Math.max(1e-24, bNormSq * 1e-18);
+  const iters = Math.max(maxCgIters, n * 4);
+
   for (let it = 0; it < iters; it++) {
-    let maxDelta = 0;
+    let pAp = 0;
     for (let i = 0; i < n; i++) {
       const row = i * n;
-      const diag = A[row + i];
-      if (Math.abs(diag) < 1e-12) continue;
-      let sum = b[i];
-      for (let j = 0; j < n; j++) {
-        if (j !== i) sum -= A[row + j] * x[j];
-      }
-      const next = (1 - omega) * x[i] + omega * (sum / diag);
-      const d = Math.abs(next - x[i]);
-      if (d > maxDelta) maxDelta = d;
-      x[i] = next;
+      let sum = 0;
+      for (let j = 0; j < n; j++) sum += A[row + j] * p[j];
+      Ap[i] = sum;
+      pAp += p[i] * sum;
     }
-    if (maxDelta < 1e-6) break;
+    if (Math.abs(pAp) <= 1e-30) break;
+    const alpha = rzOld / pAp;
+    let rNormSq = 0;
+    for (let i = 0; i < n; i++) {
+      x[i] += alpha * p[i];
+      r[i] -= alpha * Ap[i];
+      rNormSq += r[i] * r[i];
+    }
+    if (rNormSq <= tolSq) break;
+    let rzNew = 0;
+    for (let i = 0; i < n; i++) {
+      z[i] = invDiag[i] * r[i];
+      rzNew += r[i] * z[i];
+    }
+    if (Math.abs(rzOld) <= 1e-30) break;
+    const beta = rzNew / rzOld;
+    for (let i = 0; i < n; i++) p[i] = z[i] + beta * p[i];
+    rzOld = rzNew;
   }
   return x;
 }
@@ -279,9 +366,9 @@ export function runExamInheritedPlaygroundGrader(
   const partDiag: Record<string, PgPartVisualDiagnostic> = {};
   const SEV_RANK = { ok: 0, warn: 1, error: 2 } as const;
   const flagPart = (uid: string, severity: 'ok' | 'warn' | 'error', reason: string, category: PgPartVisualDiagnostic['category']) => {
-    const prev = partDiag[uid];
+    const prev = Object.hasOwn(partDiag, uid) ? partDiag[uid] : undefined;
     if (!prev || SEV_RANK[severity] > SEV_RANK[prev.severity]) {
-      partDiag[uid] = { uid, severity, reason, category };
+      setOwnProp(partDiag, uid, { uid, severity, reason, category });
     }
   };
 
@@ -315,7 +402,7 @@ export function runExamInheritedPlaygroundGrader(
   for (let i = 0; i < n; i++) {
     const rp = parts[i];
     const mat = resolvePlaygroundMaterial(rp.entry);
-    const bvh = buildWorldMeshBvh(rp.tris, rp.box);
+    const bvh = buildWorldMeshBvh(rp.tris, rp.box, rp.isWatertight !== false);
     const hay = `${rp.entry.partId} ${rp.entry.title} ${rp.entry.category}`.toLowerCase();
     // Authentic real mass from signed mesh volume (mm³ -> cm³) * real material density (g/cm³)
     const rawMassG = (Math.max(0.1, rp.volumeMm3) / 1000.0) * mat.rho;
@@ -445,11 +532,11 @@ export function runExamInheritedPlaygroundGrader(
         `EXAM EX02 浮き検出: 最寄り母材から ${gap.toFixed(2)}mm 宙浮きしています`, 'float');
       if (nc && gap > 0.04) {
         const shift = Math.max(0, gap - 0.04);
-        repairShiftsMm[ctxs[i].raw.uid] = [
+        setOwnProp(repairShiftsMm, ctxs[i].raw.uid, [
           Number((nc.n[0] * shift).toFixed(3)),
           Number((nc.n[1] * shift).toFixed(3)),
           Number((nc.n[2] * shift).toFixed(3)),
-        ];
+        ]);
       }
     }
   }
@@ -461,12 +548,18 @@ export function runExamInheritedPlaygroundGrader(
     clashUidsSet.add(uB);
     flagPart(uA, 'error', `EXAM EX01 実3Dメッシュ干渉: ${ctxs[col.b].raw.entry.title} と三角形交差`, 'clash');
     flagPart(uB, 'error', `EXAM EX01 実3Dメッシュ干渉: ${ctxs[col.a].raw.entry.title} と三角形交差`, 'clash');
-    if (!repairShiftsMm[uA] && !ctxs[col.a].isGrounded) {
-      repairShiftsMm[uA] = [
+    if (!Object.hasOwn(repairShiftsMm, uA) && !ctxs[col.a].isGrounded) {
+      setOwnProp(repairShiftsMm, uA, [
         Number((-col.normal[0] * 1.5).toFixed(3)),
         Number((-col.normal[1] * 1.5).toFixed(3)),
         Number((-col.normal[2] * 1.5).toFixed(3)),
-      ];
+      ]);
+    } else if (!Object.hasOwn(repairShiftsMm, uB) && !ctxs[col.b].isGrounded) {
+      setOwnProp(repairShiftsMm, uB, [
+        Number((col.normal[0] * 1.5).toFixed(3)),
+        Number((col.normal[1] * 1.5).toFixed(3)),
+        Number((col.normal[2] * 1.5).toFixed(3)),
+      ]);
     }
   }
 
@@ -844,7 +937,6 @@ export function runExamInheritedPlaygroundGrader(
       const extMult = ctxs[i].isChassis || ctxs[i].isThermal ? 1.25 : 0.22;
       const gAmb = Math.max(0.004, hEff * areaM2 * extMult);
       G[i * n + i] += gAmb;
-      P[i] += gAmb * tAmb;
     }
     for (const c of contacts) {
       const kA = Math.max(0.2, ctxs[c.a].mat.k);
@@ -861,15 +953,15 @@ export function runExamInheritedPlaygroundGrader(
       G[c.b * n + c.a] -= gPair;
     }
 
-    const tVec = n > 0 ? solveSpdLinearSystem(n, G, P, 56) : new Float64Array(0);
+    const dTVec = n > 0 ? solveSpdLinearSystem(n, G, P) : new Float64Array(0);
     let maxHeatT = tAmb;
     let extSum = 0, extCnt = 0;
     let battMaxT = tAmb;
     const hotUids: string[] = [];
 
     for (let i = 0; i < n; i++) {
-      const ti = clamp(tVec[i], tAmb, 160.0);
-      partTempsC[ctxs[i].raw.uid] = Number(ti.toFixed(1));
+      const ti = clamp(tAmb + (Number.isFinite(dTVec[i]) ? dTVec[i] : 0), tAmb, 160.0);
+      setOwnProp(partTempsC, ctxs[i].raw.uid, Number(ti.toFixed(1)));
       if (ctxs[i].powerW > 0 && ti > maxHeatT) maxHeatT = ti;
       if (ctxs[i].isChassis || ctxs[i].isThermal) { extSum += ti; extCnt++; }
       if (ctxs[i].raw.entry.role === 'battery' && ti > battMaxT) battMaxT = ti;
@@ -1111,7 +1203,7 @@ export function runExamInheritedPlaygroundGrader(
       const lens = lenses[0];
       const sen = sensors[0];
       const mnt = mounts[0];
-      flangeDistanceMm = Number(Math.abs((mnt ? mnt.raw.center[2] : lens.raw.box[2]) - sen.raw.center[2]).toFixed(1));
+      flangeDistanceMm = Number(((mnt ? mnt.raw.center[2] : lens.raw.box[2]) - sen.raw.center[2]).toFixed(1));
       opticalEccentricityMm = Number(Math.hypot(lens.raw.center[0] - sen.raw.center[0], lens.raw.center[1] - sen.raw.center[1]).toFixed(1));
 
       // Real 3D Monte-Carlo Ray-Tracing (2,000 rays from lens exit pupil -> 36x24mm sensor plane against ALL non-optical BVHs!)
@@ -1126,7 +1218,17 @@ export function runExamInheritedPlaygroundGrader(
       let blockedCount = 0;
       const hitCounts = new Map<string, number>();
 
-      if (Math.abs(dzTotal) > 1.0 && blockers.length > 0) {
+      if (flangeDistanceMm <= 0 || dzTotal >= -1.0) {
+        vignettingPct = 100;
+        const badOpt = mnt && mnt.raw.center[2] <= sen.raw.center[2] ? mnt : lens;
+        optFlagged.push(badOpt.raw.uid);
+        flagPart(
+          badOpt.raw.uid,
+          'error',
+          `EXAM EX19 光軸反転検出: レンズ/マウントがセンサー後方(Z=${flangeDistanceMm}mm)に逆配置されています`,
+          'optics'
+        );
+      } else if (blockers.length > 0) {
         let seed = 133791;
         const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
         for (let r = 0; r < nRays; r++) {

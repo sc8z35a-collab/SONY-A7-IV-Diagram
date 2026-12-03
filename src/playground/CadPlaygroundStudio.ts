@@ -359,6 +359,7 @@ export class CadPlaygroundStudio {
   private overlayVertCursor = 0;
   private staticOverlayVertCount = 0;
   private staticOverlayDirty = true;
+  private overlayStaticUploadPending = true;
 
   // Play Ground 3-Stage Adaptive Rendering (PG_SHARP <-> PG_LITE <-> PG_FAST 0.55x FBO Blit!)
   private pgMotionStage: PlaygroundMotionStage = 'sharp';
@@ -576,6 +577,13 @@ export class CadPlaygroundStudio {
     this.transform.addEventListener('objectChange', () => {
       const sel = this.getSelectedInstance();
       if (sel) {
+        if (this.transform.mode === 'scale') {
+          sel.anchor.scale.set(
+            THREE.MathUtils.clamp(Number.isFinite(sel.anchor.scale.x) ? sel.anchor.scale.x : 1, 0.1, 10),
+            THREE.MathUtils.clamp(Number.isFinite(sel.anchor.scale.y) ? sel.anchor.scale.y : 1, 0.1, 10),
+            THREE.MathUtils.clamp(Number.isFinite(sel.anchor.scale.z) ? sel.anchor.scale.z : 1, 0.1, 10)
+          );
+        }
         sel.anchor.updateMatrixWorld();
         sel.transformEpoch++;
         this.syncInstanceMatrix(sel);
@@ -630,6 +638,7 @@ export class CadPlaygroundStudio {
 
   private markSceneDirty(): void {
     this.sceneEpoch++;
+    this.workerRequestEpoch++;
     if (this.importedV11Cert) {
       this.refreshPlaygroundV11Seal(this.buildSnapshots(), true);
     }
@@ -781,6 +790,7 @@ export class CadPlaygroundStudio {
 
     this.staticOverlayVertCount = this.overlayVertCursor;
     this.staticOverlayDirty = false;
+    this.overlayStaticUploadPending = true;
   }
 
   private rebuildOverlayLines(forceStatic = false): void {
@@ -855,7 +865,7 @@ export class CadPlaygroundStudio {
         } else {
           this.pushOverlayBox(box, 245, 158, 11);
         }
-        const shift = repairMap?.[inst.uid];
+        const shift = repairMap && Object.hasOwn(repairMap, inst.uid) ? repairMap[inst.uid] : undefined;
         if (shift && (Math.abs(shift[0]) > 0.02 || Math.abs(shift[1]) > 0.02 || Math.abs(shift[2]) > 0.02)) {
           const cx = 0.5 * (box.min.x + box.max.x);
           const cy = 0.5 * (box.min.y + box.max.y);
@@ -877,7 +887,7 @@ export class CadPlaygroundStudio {
     const colAttr = geo.getAttribute('color') as THREE.BufferAttribute;
     posAttr.clearUpdateRanges();
     colAttr.clearUpdateRanges();
-    if (needStatic) {
+    if (needStatic || this.overlayStaticUploadPending) {
       if (this.overlayVertCursor > 0) {
         posAttr.addUpdateRange(0, this.overlayVertCursor * 3);
         colAttr.addUpdateRange(0, this.overlayVertCursor * 3);
@@ -1810,11 +1820,13 @@ export class CadPlaygroundStudio {
         renderer.setRenderTarget(this.pgFastTarget);
         renderer.clear(true, true, false);
         renderer.render(this.scene, this.camera);
+        this.overlayStaticUploadPending = false;
         this.pgBlitMat.uniforms.tDiffuse.value = this.pgFastTarget.texture;
         renderer.setRenderTarget(null);
         renderer.render(this.pgBlitScene, this.pgBlitCamera);
       } else {
         renderer.render(this.scene, this.camera);
+        this.overlayStaticUploadPending = false;
       }
       const r1 = typeof performance !== 'undefined' ? performance.now() : 0;
       this.pgEmaRenderMs = this.pgEmaRenderMs * 0.78 + (r1 - r0) * 0.22;
@@ -1849,10 +1861,15 @@ export class CadPlaygroundStudio {
     if (!this.active) return;
     this.openSessionToken++;
     this.workspaceLoadToken++;
+    this.workerRequestEpoch++;
     this.loadingTasks.clear();
     this.loadingOverlayEl.classList.remove('is-visible');
     this.active = false;
     this.historyBusy = false;
+    if (this.workerDebounceTimer) {
+      window.clearTimeout(this.workerDebounceTimer);
+      this.workerDebounceTimer = 0;
+    }
     if (this.deferredRenderTimer) {
       window.clearTimeout(this.deferredRenderTimer);
       this.deferredRenderTimer = 0;
@@ -1918,6 +1935,7 @@ export class CadPlaygroundStudio {
 
   public setExamStrictness(mode: ExamStrictnessMode): CameraEngineeringReport {
     this.examStrictness = mode;
+    this.workerRequestEpoch++;
     if (this.strictnessSelectEl) this.strictnessSelectEl.value = mode;
     const rep = this.runEngineeringEvaluation(true);
     if (this.reportModalEl.classList.contains('is-open')) {
@@ -1944,7 +1962,7 @@ export class CadPlaygroundStudio {
     for (let i = 0; i < this.placed.length; i++) {
       const inst = this.placed[i];
       if (inst.locked) continue;
-      const vec = shifts[inst.uid];
+      const vec = Object.hasOwn(shifts, inst.uid) ? shifts[inst.uid] : undefined;
       if (!vec) continue;
       if (Math.abs(vec[0]) < 0.01 && Math.abs(vec[1]) < 0.01 && Math.abs(vec[2]) < 0.01) continue;
       inst.anchor.position.x += vec[0];
@@ -1981,9 +1999,17 @@ export class CadPlaygroundStudio {
         type: 'module',
       });
       worker.onmessage = (ev: MessageEvent<ExamWorkerResponse>) => {
-        const { epoch, report } = ev.data;
-        // Drop stale responses if user kept moving parts or synchronous eval already superseded it
-        if (epoch !== this.workerRequestEpoch || this.lastEvaluatedEpoch === this.sceneEpoch) return;
+        const { epoch, sceneEpoch, report } = ev.data;
+        // Drop stale responses if studio closed, scene/strictness mutated, or synchronous eval already superseded it
+        if (
+          !this.active ||
+          epoch !== this.workerRequestEpoch ||
+          sceneEpoch !== this.sceneEpoch ||
+          report.strictness !== this.examStrictness ||
+          this.lastEvaluatedEpoch === this.sceneEpoch
+        ) {
+          return;
+        }
         const snaps = this.buildSnapshots();
         const plya = buildPlyaReportFromDeepPhysics(snaps, this.designProfile, report);
         this.applyPlyaReport(plya, snaps, true);
@@ -1992,8 +2018,19 @@ export class CadPlaygroundStudio {
         }
       };
       worker.onerror = () => {
-        // Fallback gracefully to synchronous evaluation if module worker fails
-        this.examWorker = null;
+        // Terminate broken worker cleanly and fall back to synchronous evaluation
+        if (this.workerDebounceTimer) {
+          window.clearTimeout(this.workerDebounceTimer);
+          this.workerDebounceTimer = 0;
+        }
+        try {
+          worker.terminate();
+        } catch {
+          // ignore
+        }
+        if (this.examWorker === worker) {
+          this.examWorker = null;
+        }
       };
       this.examWorker = worker;
     } catch {
@@ -2011,9 +2048,11 @@ export class CadPlaygroundStudio {
       if (!this.examWorker || !this.active || this.lastEvaluatedEpoch === this.sceneEpoch) return;
       const snaps = this.buildSnapshots();
       const serialized = serializeSnapshotsForExamEngine(snaps);
+      const sceneEpoch = this.sceneEpoch;
       const epoch = ++this.workerRequestEpoch;
       const req: ExamWorkerRequest = {
         epoch,
+        sceneEpoch,
         strictness: this.examStrictness,
         parts: serialized,
         webCtx: {
@@ -3907,26 +3946,37 @@ export class CadPlaygroundStudio {
 
     const sanitized: SerializedPartState[] = [];
     const usedUids = new Set<string>();
+    const RESERVED_UIDS = new Set(['__proto__', 'constructor', 'prototype']);
     for (let i = 0; i < rawParts.length; i++) {
       const item = rawParts[i] as Record<string, unknown> | null;
       if (!item || typeof item !== 'object') continue;
       if (typeof item.key !== 'string' || item.key.trim().length === 0 || item.key.length > 256) continue;
-      const rawUid =
+      const candidateUid =
         typeof item.uid === 'string' && item.uid.trim().length > 0 && item.uid.length <= 128
           ? item.uid.trim()
           : `imp-${i + 1}`;
+      const rawUid =
+        RESERVED_UIDS.has(candidateUid) || candidateUid in Object.prototype
+          ? `imp-${candidateUid}`
+          : candidateUid;
       let uid = rawUid;
       let suffix = 1;
       while (usedUids.has(uid)) {
         uid = `${rawUid}-${++suffix}`;
       }
       usedUids.add(uid);
+      const rawScale = readVec3(item.scale, [1, 1, 1]);
+      const clampedScale: [number, number, number] = [
+        THREE.MathUtils.clamp(Math.abs(rawScale[0]) || 1, 0.1, 10),
+        THREE.MathUtils.clamp(Math.abs(rawScale[1]) || 1, 0.1, 10),
+        THREE.MathUtils.clamp(Math.abs(rawScale[2]) || 1, 0.1, 10),
+      ];
       sanitized.push({
         uid,
         key: item.key,
         pos: readVec3(item.pos, [0, 0, 0]),
         rot: readVec3(item.rot, [0, 0, 0]),
-        scale: readVec3(item.scale, [1, 1, 1]),
+        scale: clampedScale,
         hidden: Boolean(item.hidden),
         locked: Boolean(item.locked),
       });
@@ -4007,6 +4057,7 @@ export class CadPlaygroundStudio {
       const inst = this.placed[i];
       if (inst.hidden) continue;
 
+      if (Math.abs(inst.anchor.matrixWorld.determinant()) <= 1e-10) continue;
       if (inst.invMatrixEpoch !== inst.transformEpoch) {
         inst.invMatrix.copy(inst.anchor.matrixWorld).invert();
         inst.invMatrixEpoch = inst.transformEpoch;

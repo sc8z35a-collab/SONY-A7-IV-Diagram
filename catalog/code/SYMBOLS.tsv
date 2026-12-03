@@ -131,8 +131,8 @@ src/assemblies/evf/evfMicroExplanations.ts	EVF_MICRO_EXPLANATIONS	const	5	5	EVF_
 src/assemblies/evf/evfMicroParts.ts	buildEvfMicroParts	func	270	3447	export function buildEvfMicroParts(mats: MaterialLibrary): CadPart[]
 src/assemblies/evf/evfParts.ts	EVF_OPTICAL_Y	const	68	68	EVF_OPTICAL_Y = 39.5
 src/assemblies/evf/evfParts.ts	EvfDynamicRig	interface	70	77	export interface EvfDynamicRig
-src/assemblies/evf/evfParts.ts	buildEvfParts	func	312	3659	export function buildEvfParts( mats: MaterialLibrary, _includeStandalone = true ):
-src/assemblies/evf/evfParts.ts	buildEvfStandaloneParts	func	3661	3673	export async function buildEvfStandaloneParts(mats: MaterialLibrary): Promise<CadPart[]>
+src/assemblies/evf/evfParts.ts	buildEvfParts	func	312	3664	export function buildEvfParts( mats: MaterialLibrary, _includeStandalone = true ):
+src/assemblies/evf/evfParts.ts	buildEvfStandaloneParts	func	3666	3678	export async function buildEvfStandaloneParts(mats: MaterialLibrary): Promise<CadPart[]>
 src/assemblies/evf/evfPhysicsOverlay.ts	EvfPhysicsOverlayController	interface	11	17	export interface EvfPhysicsOverlayController
 src/assemblies/evf/evfPhysicsOverlay.ts	createEvfPhysicsOverlay	func	35	471	export function createEvfPhysicsOverlay(clippingPlanes: THREE.Plane[]): EvfPhysicsOverlayController
 src/assemblies/evf/evfPrecisionParts.ts	buildEvfPrecisionParts	func	109	2695	export function buildEvfPrecisionParts(mats: MaterialLibrary): CadPart[]
@@ -143,7 +143,7 @@ src/assemblies/evf/evfUltraSemiParts.ts	createUltraRingGeo	func	59	72	export fun
 src/assemblies/evf/evfUltraSemiParts.ts	buildEvfUltraSemiParts	func	78	1915	export function buildEvfUltraSemiParts(mats: MaterialLibrary): CadPart[]
 src/assemblies/lazyExplanations.ts	lazyExplanationStub	func	24	26	export function lazyExplanationStub(_partId?: string): PartExplanation
 src/assemblies/lazyExplanations.ts	isLazyExplanationStub	func	28	30	export function isLazyExplanationStub(exp: PartExplanation | undefined | null): boolean
-src/assemblies/lazyExplanations.ts	resolvePartExplanation	func	277	288	export async function resolvePartExplanation(part: CadPart): Promise<PartExplanation>
+src/assemblies/lazyExplanations.ts	resolvePartExplanation	func	284	295	export async function resolvePartExplanation(part: CadPart): Promise<PartExplanation>
 src/assemblies/lcd/lcdExplanations.ts	LCD_EXPLANATIONS	const	6	7	LCD_EXPLANATIONS: Record<string, PartExplanation> = explanationsFromUnitJson(lcdJson)
 src/assemblies/lcd/lcdMicroExplanations.ts	LCD_MICRO_EXPLANATIONS	const	5	5	LCD_MICRO_EXPLANATIONS: Record<string, PartExplanation> =
 src/assemblies/lcd/lcdMicroParts.ts	buildLcdMicroParts	func	62	1214	export function buildLcdMicroParts( mats: MaterialLibrary ):
@@ -152,7 +152,7 @@ src/assemblies/lcd/lcdParts.ts	LCD_CENTER_Y	const	29	29	LCD_CENTER_Y = -7.0
 src/assemblies/lcd/lcdParts.ts	LCD_WIDTH	const	30	30	LCD_WIDTH = 74.0
 src/assemblies/lcd/lcdParts.ts	LCD_HEIGHT	const	31	31	LCD_HEIGHT = 50.0
 src/assemblies/lcd/lcdParts.ts	LcdDynamicRig	interface	33	42	export interface LcdDynamicRig
-src/assemblies/lcd/lcdParts.ts	buildLcdParts	func	79	1660	export function buildLcdParts( mats: MaterialLibrary, _includeStandalone = true ):
+src/assemblies/lcd/lcdParts.ts	buildLcdParts	func	79	1666	export function buildLcdParts( mats: MaterialLibrary, _includeStandalone = true ):
 src/assemblies/lcd/lcdPhysicsOverlay.ts	LcdPhysicsOverlayController	interface	7	13	export interface LcdPhysicsOverlayController
 src/assemblies/lcd/lcdPhysicsOverlay.ts	createLcdPhysicsOverlay	func	21	236	export function createLcdPhysicsOverlay( clippingPlanes: THREE.Plane[] ): LcdPhysicsOverlayController
 src/assemblies/lcd/lcdUltraDeepExplanations.ts	LCD_ULTRA_DEEP_EXPLANATIONS	const	3	3	LCD_ULTRA_DEEP_EXPLANATIONS: Record<string, PartExplanation> =
@@ -178,29 +178,29 @@ src/assemblies/lens/lensOpticalSim.ts	EFFECTIVE_FOCAL_LENGTH_MM	const	113	113	EF
 src/assemblies/lens/lensOpticalSim.ts	OPTICAL_ELEMENTS	const	125	448	OPTICAL_ELEMENTS: OpticalElementSpec[] = [
 src/assemblies/lens/lensOpticalSim.ts	OPTICAL_SCENARIOS	const	450	528	OPTICAL_SCENARIOS: ScenarioDescriptor[] = [
 src/assemblies/lens/lensOpticalSim.ts	evalSurfaceZ	func	534	539	export function evalSurfaceZ(y: number, zVertex: number, R: number, a4 = 0, a6 = 0): number
-src/assemblies/lens/lensOpticalSim.ts	computeFloatingStrokes	func	681	688	export function computeFloatingStrokes(focusT: number): FloatingStrokes
-src/assemblies/lens/lensOpticalSim.ts	computeIrisMetrics	func	693	708	export function computeIrisMetrics(fNumber: number, focusT: number): IrisMetrics
-src/assemblies/lens/lensOpticalSim.ts	traceSingleOpticalRay	func	714	829	export function traceSingleOpticalRay(opts:
-src/assemblies/lens/lensOpticalSim.ts	findChiefEntryY	func	882	910	export function findChiefEntryY( angleDeg: number, dzA: number, dzB: number, zStart = 136 ): number
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim	class	926	1410	export class LensOpticalSim
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.subscribe	method	960	963	public subscribe(fn: () => void): () => void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.notify	method	965	967	public notify(): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setStudioOpen	method	969	976	public setStudioOpen(open: boolean): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setScenario	method	978	984	public setScenario(id: OpticalScenarioId): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.applyScenarioDefaults	method	986	1029	private applyScenarioDefaults(id: OpticalScenarioId): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setManualAperture	method	1031	1035	public setManualAperture(f: number): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setManualFocusT	method	1037	1041	public setManualFocusT(t: number): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setManualFieldAngle	method	1043	1047	public setManualFieldAngle(deg: number): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.toggleComparison	method	1049	1059	public toggleComparison(): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setAutoPlay	method	1061	1064	public setAutoPlay(playing: boolean): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setHoveredElement	method	1066	1070	public setHoveredElement(partId: string | null): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.step	method	1075	1153	public step(elapsed: number, delta: number, physicsActive: boolean): void
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getFloatingStrokes	method	1155	1157	public getFloatingStrokes(): FloatingStrokes
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getIrisMetrics	method	1159	1161	public getIrisMetrics(): IrisMetrics
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getFocusDistanceLabel	method	1163	1168	public getFocusDistanceLabel(): string
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getScenarioDescriptor	method	1170	1172	public getScenarioDescriptor(): ScenarioDescriptor
-src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.traceActiveBundle	method	1180	1409	public traceActiveBundle(zStart = 136): TracedRay[]
-src/assemblies/lens/lensOpticalSim.ts	sharedLensOpticalSim	const	1412	1412	sharedLensOpticalSim = new LensOpticalSim()
+src/assemblies/lens/lensOpticalSim.ts	computeFloatingStrokes	func	684	691	export function computeFloatingStrokes(focusT: number): FloatingStrokes
+src/assemblies/lens/lensOpticalSim.ts	computeIrisMetrics	func	696	726	export function computeIrisMetrics(fNumber: number, focusT: number): IrisMetrics
+src/assemblies/lens/lensOpticalSim.ts	traceSingleOpticalRay	func	732	852	export function traceSingleOpticalRay(opts:
+src/assemblies/lens/lensOpticalSim.ts	findChiefEntryY	func	906	934	export function findChiefEntryY( angleDeg: number, dzA: number, dzB: number, zStart = 136 ): number
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim	class	950	1440	export class LensOpticalSim
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.subscribe	method	984	987	public subscribe(fn: () => void): () => void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.notify	method	989	991	public notify(): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setStudioOpen	method	993	1000	public setStudioOpen(open: boolean): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setScenario	method	1002	1008	public setScenario(id: OpticalScenarioId): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.applyScenarioDefaults	method	1010	1053	private applyScenarioDefaults(id: OpticalScenarioId): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setManualAperture	method	1055	1060	public setManualAperture(f: number): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setManualFocusT	method	1062	1067	public setManualFocusT(t: number): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setManualFieldAngle	method	1069	1074	public setManualFieldAngle(deg: number): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.toggleComparison	method	1076	1086	public toggleComparison(): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setAutoPlay	method	1088	1091	public setAutoPlay(playing: boolean): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.setHoveredElement	method	1093	1097	public setHoveredElement(partId: string | null): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.step	method	1102	1180	public step(elapsed: number, delta: number, physicsActive: boolean): void
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getFloatingStrokes	method	1182	1184	public getFloatingStrokes(): FloatingStrokes
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getIrisMetrics	method	1186	1188	public getIrisMetrics(): IrisMetrics
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getFocusDistanceLabel	method	1190	1195	public getFocusDistanceLabel(): string
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.getScenarioDescriptor	method	1197	1199	public getScenarioDescriptor(): ScenarioDescriptor
+src/assemblies/lens/lensOpticalSim.ts	LensOpticalSim.traceActiveBundle	method	1207	1439	public traceActiveBundle(zStart = 136): readonly TracedRay[]
+src/assemblies/lens/lensOpticalSim.ts	sharedLensOpticalSim	const	1442	1442	sharedLensOpticalSim = new LensOpticalSim()
 src/assemblies/lens/lensParts.ts	LensDynamicRig	interface	20	38	export interface LensDynamicRig
 src/assemblies/lens/lensParts.ts	buildLensParts	func	149	3618	export function buildLensParts( mats: MaterialLibrary, _includeStandalone = true ):
 src/assemblies/lens/lensParts.ts	buildLensStandaloneParts	func	3620	3631	export async function buildLensStandaloneParts(mats: MaterialLibrary): Promise<CadPart[]>
@@ -517,9 +517,9 @@ src/assemblies/welcome/welcomePlinthWaveCParts.ts	WELCOME_PLINTH_WAVE_C_DEFS	con
 src/assemblies/welcome/welcomePlinthWaveCParts.ts	buildWelcomePlinthWaveCParts	func	1425	1427	export function buildWelcomePlinthWaveCParts(mats: V2MaterialLibrary): CadPart[]
 src/assemblies/welcome/welcomePlinthWaveDParts.ts	WELCOME_PLINTH_WAVE_D_DEFS	const	47	1072	WELCOME_PLINTH_WAVE_D_DEFS: readonly WelcomeExpansionPartDef[] = [ // --- J. Stage / Museum / Building Networ…
 src/assemblies/welcome/welcomePlinthWaveDParts.ts	buildWelcomePlinthWaveDParts	func	1074	1076	export function buildWelcomePlinthWaveDParts(mats: V2MaterialLibrary): CadPart[]
-src/core/cad_browser_exporter.ts	buildBinaryStlBlob	func	112	147	export function buildBinaryStlBlob(root: THREE.Object3D, label: string): Blob
-src/core/cad_browser_exporter.ts	buildBinaryGlbBlob	func	149	216	export function buildBinaryGlbBlob(root: THREE.Object3D, label: string): Blob
-src/core/cad_browser_exporter.ts	downloadActiveSceneCad	func	218	229	export function downloadActiveSceneCad(root: THREE.Object3D, unitLabel: string, format: 'stl' | 'glb'): void
+src/core/cad_browser_exporter.ts	buildBinaryStlBlob	func	150	186	export function buildBinaryStlBlob(root: THREE.Object3D, label: string): Blob
+src/core/cad_browser_exporter.ts	buildBinaryGlbBlob	func	188	260	export function buildBinaryGlbBlob(root: THREE.Object3D, label: string): Blob
+src/core/cad_browser_exporter.ts	downloadActiveSceneCad	func	262	273	export function downloadActiveSceneCad(root: THREE.Object3D, unitLabel: string, format: 'stl' | 'glb'): void
 src/core/cad_primitives.ts	HexBoltSpec	interface	12	18	export interface HexBoltSpec
 src/core/cad_primitives.ts	buildFlowHexBolt	func	20	35	export function buildFlowHexBolt(spec: HexBoltSpec, mats: V2MaterialLibrary): THREE.Group
 src/core/cad_primitives.ts	buildFlowWasher	func	37	53	export function buildFlowWasher(outerR: number, innerR: number, thickness: number, mats: V2MaterialLibrary, m…
@@ -527,14 +527,14 @@ src/core/cad_primitives.ts	buildFlowORing	func	55	63	export function buildFlowOR
 src/core/cad_primitives.ts	buildFlowQfnIc	func	65	73	export function buildFlowQfnIc(width: number, height: number, depth: number, mats: V2MaterialLibrary): THREE.…
 src/core/cad_primitives.ts	buildFlowSmdChip	func	75	87	export function buildFlowSmdChip(length: number, width: number, height: number, mats: V2MaterialLibrary, body…
 src/core/cad_primitives.ts	buildFlowPogoPin	func	89	98	export function buildFlowPogoPin(barrelR: number, barrelH: number, plungerH: number, mats: V2MaterialLibrary)…
-src/core/cad_primitives.ts	buildFlowEmiCan	func	100	113	export function buildFlowEmiCan(w: number, h: number, d: number, wall: number, mats: V2MaterialLibrary): THRE…
+src/core/cad_primitives.ts	buildFlowEmiCan	func	100	116	export function buildFlowEmiCan(w: number, h: number, d: number, wall: number, mats: V2MaterialLibrary): THRE…
 src/core/capture_bridge.ts	CaptureMode	type	12	12	export type CaptureMode = 'ui' | 'cad' | 'diagram' | 'explanation' | 'full' | 'custom';
 src/core/capture_bridge.ts	CaptureCameraState	interface	14	22	export interface CaptureCameraState
 src/core/capture_bridge.ts	CaptureUnitWorldBox	interface	24	29	export interface CaptureUnitWorldBox
 src/core/capture_bridge.ts	CaptureCustomOptions	interface	31	88	export interface CaptureCustomOptions
 src/core/capture_bridge.ts	CapturePrepareResult	interface	90	109	export interface CapturePrepareResult
 src/core/capture_bridge.ts	CaptureHostAdapter	interface	111	216	export interface CaptureHostAdapter
-src/core/capture_bridge.ts	ArtifactCaptureBridge	class	255	836	export class ArtifactCaptureBridge
+src/core/capture_bridge.ts	ArtifactCaptureBridge	class	255	838	export class ArtifactCaptureBridge
 src/core/capture_bridge.ts	ArtifactCaptureBridge.waitUnitReady	method	265	275	private async waitUnitReady(timeoutMs = 15000): Promise<boolean>
 src/core/capture_bridge.ts	ArtifactCaptureBridge.selectCapturePart	method	277	282	private selectCapturePart(partId: string): void
 src/core/capture_bridge.ts	ArtifactCaptureBridge.selectDrawerPart	method	284	299	private selectDrawerPart(partId: string | null | undefined, previousPartId: string | null): string
@@ -545,45 +545,47 @@ src/core/capture_bridge.ts	ArtifactCaptureBridge.captureDirectCanvasDataUrl	meth
 src/core/capture_bridge.ts	ArtifactCaptureBridge.measureClip	method	421	438	private measureClip( selector: string | null ):
 src/core/capture_bridge.ts	ArtifactCaptureBridge.reset	method	440	444	public reset(): void
 src/core/capture_bridge.ts	ArtifactCaptureBridge.resetCaptureDomOnly	method	446	463	private resetCaptureDomOnly(): void
-src/core/capture_bridge.ts	ArtifactCaptureBridge.prepare	method	465	835	public async prepare( mode: CaptureMode, options: CaptureCustomOptions =
-src/core/dispose.ts	DisposeReport	interface	20	29	export interface DisposeReport
-src/core/dispose.ts	disposeObject3D	func	90	215	export function disposeObject3D( root: THREE.Object3D, cache: ResourceCache | null = null, detachRootFromPare…
-src/core/dispose.ts	VramSnapshot	interface	217	221	export interface VramSnapshot
-src/core/dispose.ts	VramLeakVerification	interface	223	231	export interface VramLeakVerification
-src/core/dispose.ts	VramLeakMonitor	class	236	330	export class VramLeakMonitor
-src/core/dispose.ts	VramLeakMonitor.captureBaseline	method	242	251	public captureBaseline(renderer: THREE.WebGLRenderer): VramSnapshot
-src/core/dispose.ts	VramLeakMonitor.adjustBaselineDelta	method	253	260	public adjustBaselineDelta(deltaGeometries: number, deltaTextures: number): void
-src/core/dispose.ts	VramLeakMonitor.recordActivePeak	method	262	276	public recordActivePeak(renderer: THREE.WebGLRenderer): VramSnapshot
-src/core/dispose.ts	VramLeakMonitor.verifyAfterDispose	method	278	321	public verifyAfterDispose( renderer: THREE.WebGLRenderer, cache: ResourceCache, expectedTextureDelta = 0 ): V…
-src/core/dispose.ts	VramLeakMonitor.getLastVerification	method	323	325	public getLastVerification(): VramLeakVerification | null
-src/core/dispose.ts	VramLeakMonitor.getSwitchCount	method	327	329	public getSwitchCount(): number
-src/core/fast_proxy_builder.ts	FastProxyBundle	class	50	184	export class FastProxyBundle
-src/core/fast_proxy_builder.ts	FastProxyBundle.updateExplode	method	89	99	public updateExplode(t: number): void
-src/core/fast_proxy_builder.ts	FastProxyBundle.setVisualState	method	101	139	public setVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, i…
-src/core/fast_proxy_builder.ts	FastProxyBundle.applyKineCulling	method	141	160	public applyKineCulling(culledMask: Uint8Array | null): void
-src/core/fast_proxy_builder.ts	FastProxyBundle.setClippingPlanes	method	162	172	public setClippingPlanes(planes: THREE.Plane[]): void
-src/core/fast_proxy_builder.ts	FastProxyBundle.dispose	method	174	183	public dispose(cache: ResourceCache): void
-src/core/fast_proxy_builder.ts	buildFastProxyFromLiteResult	func	287	489	export function buildFastProxyFromLiteResult( unitId: string, liteResult: UnitBuildResult, cache: ResourceCac…
+src/core/capture_bridge.ts	ArtifactCaptureBridge.prepare	method	465	837	public async prepare( mode: CaptureMode, options: CaptureCustomOptions =
+src/core/dispose.ts	DisposeReport	interface	30	39	export interface DisposeReport
+src/core/dispose.ts	disposeObject3D	func	121	247	export function disposeObject3D( root: THREE.Object3D, cache: ResourceCache | null = null, detachRootFromPare…
+src/core/dispose.ts	VramSnapshot	interface	249	253	export interface VramSnapshot
+src/core/dispose.ts	VramLeakVerification	interface	255	263	export interface VramLeakVerification
+src/core/dispose.ts	VramLeakMonitor	class	268	362	export class VramLeakMonitor
+src/core/dispose.ts	VramLeakMonitor.captureBaseline	method	274	283	public captureBaseline(renderer: THREE.WebGLRenderer): VramSnapshot
+src/core/dispose.ts	VramLeakMonitor.adjustBaselineDelta	method	285	292	public adjustBaselineDelta(deltaGeometries: number, deltaTextures: number): void
+src/core/dispose.ts	VramLeakMonitor.recordActivePeak	method	294	308	public recordActivePeak(renderer: THREE.WebGLRenderer): VramSnapshot
+src/core/dispose.ts	VramLeakMonitor.verifyAfterDispose	method	310	353	public verifyAfterDispose( renderer: THREE.WebGLRenderer, cache: ResourceCache, expectedTextureDelta = 0 ): V…
+src/core/dispose.ts	VramLeakMonitor.getLastVerification	method	355	357	public getLastVerification(): VramLeakVerification | null
+src/core/dispose.ts	VramLeakMonitor.getSwitchCount	method	359	361	public getSwitchCount(): number
+src/core/fast_proxy_builder.ts	FastProxyBundle	class	50	206	export class FastProxyBundle
+src/core/fast_proxy_builder.ts	FastProxyBundle.updateExplode	method	91	101	public updateExplode(t: number): void
+src/core/fast_proxy_builder.ts	FastProxyBundle.setSubViewCulled	method	103	117	public setSubViewCulled(isCulled: (partId: string) => boolean): void
+src/core/fast_proxy_builder.ts	FastProxyBundle.setVisualState	method	119	160	public setVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, i…
+src/core/fast_proxy_builder.ts	FastProxyBundle.applyKineCulling	method	162	182	public applyKineCulling(culledMask: Uint8Array | null): void
+src/core/fast_proxy_builder.ts	FastProxyBundle.setClippingPlanes	method	184	194	public setClippingPlanes(planes: THREE.Plane[]): void
+src/core/fast_proxy_builder.ts	FastProxyBundle.dispose	method	196	205	public dispose(cache: ResourceCache): void
+src/core/fast_proxy_builder.ts	buildFastProxyFromLiteResult	func	317	520	export function buildFastProxyFromLiteResult( unitId: string, liteResult: UnitBuildResult, cache: ResourceCac…
 src/core/flow_pose_loader.ts	getUnitPoseTable	func	12	14	export function getUnitPoseTable(unitId: string): Readonly<Record<string, FlowPoseEntry>> | undefined
 src/core/flow_pose_loader.ts	getPartPoseOverride	func	16	18	export function getPartPoseOverride(unitId: string, partId: string): FlowPoseEntry | undefined
-src/core/flow_pose_loader.ts	applyPartPoseOverride	func	24	53	export function applyPartPoseOverride( entry: FlowPoseEntry | undefined, assembledPos: THREE.Vector3, explode…
+src/core/flow_pose_loader.ts	applyPartPoseOverride	func	24	71	export function applyPartPoseOverride( entry: FlowPoseEntry | undefined, assembledPos: THREE.Vector3, explode…
 src/core/geometry_quality.ts	GeometryQualityScale	interface	7	16	export interface GeometryQualityScale
 src/core/geometry_quality.ts	setActiveBuildQuality	func	64	66	export function setActiveBuildQuality(quality: QualityTier | null): void
-src/core/geometry_quality.ts	beginQualityAccessTracking	func	68	70	export function beginQualityAccessTracking(): number
-src/core/geometry_quality.ts	didQualityAccessChange	func	72	74	export function didQualityAccessChange(mark: number): boolean
-src/core/geometry_quality.ts	getActiveBuildQuality	func	76	79	export function getActiveBuildQuality(): QualityTier | null
-src/core/geometry_quality.ts	getActiveGeometryScale	func	81	84	export function getActiveGeometryScale(): GeometryQualityScale | null
-src/core/geometry_quality.ts	scaleCurveSegmentsForQuality	func	86	91	export function scaleCurveSegmentsForQuality(requested: number, minSegs = 4): number
-src/core/geometry_quality.ts	scaleRadialSegmentsForQuality	func	93	98	export function scaleRadialSegmentsForQuality(requested: number, minSegs = 5): number
-src/core/geometry_quality.ts	scaleBevelSegmentsForQuality	func	100	105	export function scaleBevelSegmentsForQuality(requested: number): number
-src/core/geometry_quality.ts	withQualityGeometry	func	107	115	export function withQualityGeometry<T>(quality: QualityTier, fn: () => T): T
-src/core/kine_culling_engine.ts	KineCullingEngine	class	49	480	export class KineCullingEngine
-src/core/kine_culling_engine.ts	KineCullingEngine.isEnabled	method	79	81	public isEnabled(): boolean
-src/core/kine_culling_engine.ts	KineCullingEngine.setEnabled	method	83	88	public setEnabled(enabled: boolean): boolean
-src/core/kine_culling_engine.ts	KineCullingEngine.invalidate	method	90	94	public invalidate(): void
-src/core/kine_culling_engine.ts	KineCullingEngine.getStats	method	96	98	public getStats(): KineCullingStats
-src/core/kine_culling_engine.ts	KineCullingEngine.getMask	method	100	102	public getMask(): Uint8Array | null
-src/core/kine_culling_engine.ts	KineCullingEngine.evaluate	method	108	479	public evaluate( camera: THREE.PerspectiveCamera, raycastIndex: UnitRaycastIndex | null, occluders: readonly …
+src/core/geometry_quality.ts	peekActiveBuildQuality	func	68	70	export function peekActiveBuildQuality(): QualityTier | null
+src/core/geometry_quality.ts	beginQualityAccessTracking	func	72	74	export function beginQualityAccessTracking(): number
+src/core/geometry_quality.ts	didQualityAccessChange	func	76	78	export function didQualityAccessChange(mark: number): boolean
+src/core/geometry_quality.ts	getActiveBuildQuality	func	80	83	export function getActiveBuildQuality(): QualityTier | null
+src/core/geometry_quality.ts	getActiveGeometryScale	func	85	88	export function getActiveGeometryScale(): GeometryQualityScale | null
+src/core/geometry_quality.ts	scaleCurveSegmentsForQuality	func	90	95	export function scaleCurveSegmentsForQuality(requested: number, minSegs = 4): number
+src/core/geometry_quality.ts	scaleRadialSegmentsForQuality	func	97	102	export function scaleRadialSegmentsForQuality(requested: number, minSegs = 5): number
+src/core/geometry_quality.ts	scaleBevelSegmentsForQuality	func	104	109	export function scaleBevelSegmentsForQuality(requested: number): number
+src/core/geometry_quality.ts	withQualityGeometry	func	111	119	export function withQualityGeometry<T>(quality: QualityTier, fn: () => T): T
+src/core/kine_culling_engine.ts	KineCullingEngine	class	49	523	export class KineCullingEngine
+src/core/kine_culling_engine.ts	KineCullingEngine.isEnabled	method	83	85	public isEnabled(): boolean
+src/core/kine_culling_engine.ts	KineCullingEngine.setEnabled	method	87	92	public setEnabled(enabled: boolean): boolean
+src/core/kine_culling_engine.ts	KineCullingEngine.invalidate	method	94	98	public invalidate(): void
+src/core/kine_culling_engine.ts	KineCullingEngine.getStats	method	100	102	public getStats(): KineCullingStats
+src/core/kine_culling_engine.ts	KineCullingEngine.getMask	method	104	106	public getMask(): Uint8Array | null
+src/core/kine_culling_engine.ts	KineCullingEngine.evaluate	method	112	522	public evaluate( camera: THREE.PerspectiveCamera, raycastIndex: UnitRaycastIndex | null, occluders: readonly …
 src/core/perf_hud.ts	PerfHudSnapshot	interface	4	24	export interface PerfHudSnapshot
 src/core/perf_hud.ts	UnitPerfHud	class	31	182	export class UnitPerfHud
 src/core/perf_hud.ts	UnitPerfHud.setModeVisible	method	93	96	public setModeVisible(visible: boolean): void
@@ -593,15 +595,15 @@ src/core/perf_hud.ts	UnitPerfHud.isExpanded	method	109	111	public isExpanded(): 
 src/core/perf_hud.ts	UnitPerfHud.update	method	113	177	public update(snap: PerfHudSnapshot, force = false): void
 src/core/perf_hud.ts	UnitPerfHud.dispose	method	179	181	public dispose(): void
 src/core/perf_hud.ts	MiShoePerfHud	const	185	185	MiShoePerfHud = UnitPerfHud
-src/core/raycast_engine.ts	HoverRaycastResult	interface	824	827	export interface HoverRaycastResult
-src/core/raycast_engine.ts	TwoStageRaycaster	class	839	1293	export class TwoStageRaycaster
-src/core/raycast_engine.ts	TwoStageRaycaster.setCameraDragging	method	852	854	public setCameraDragging(dragging: boolean): void
-src/core/raycast_engine.ts	TwoStageRaycaster.isCameraDragging	method	856	858	public isCameraDragging(): boolean
-src/core/raycast_engine.ts	TwoStageRaycaster.resetHoverThrottle	method	860	862	public resetHoverThrottle(): void
-src/core/raycast_engine.ts	TwoStageRaycaster.getDiagnostics	method	864	869	public getDiagnostics():
-src/core/raycast_engine.ts	TwoStageRaycaster.pickHover	method	874	896	public pickHover(
-src/core/raycast_engine.ts	TwoStageRaycaster.pickClick	method	901	911	public pickClick( ndcPointer: THREE.Vector2, camera: THREE.Camera, index: UnitRaycastIndex | null, isPartHidd…
-src/core/raycast_engine.ts	TwoStageRaycaster.pickWithRay	method	916	1292	public pickWithRay( raycaster: THREE.Raycaster, index: UnitRaycastIndex, isPartHidden: (partId: string) => bo…
+src/core/raycast_engine.ts	HoverRaycastResult	interface	847	850	export interface HoverRaycastResult
+src/core/raycast_engine.ts	TwoStageRaycaster	class	862	1314	export class TwoStageRaycaster
+src/core/raycast_engine.ts	TwoStageRaycaster.setCameraDragging	method	875	877	public setCameraDragging(dragging: boolean): void
+src/core/raycast_engine.ts	TwoStageRaycaster.isCameraDragging	method	879	881	public isCameraDragging(): boolean
+src/core/raycast_engine.ts	TwoStageRaycaster.resetHoverThrottle	method	883	885	public resetHoverThrottle(): void
+src/core/raycast_engine.ts	TwoStageRaycaster.getDiagnostics	method	887	892	public getDiagnostics():
+src/core/raycast_engine.ts	TwoStageRaycaster.pickHover	method	897	919	public pickHover(
+src/core/raycast_engine.ts	TwoStageRaycaster.pickClick	method	924	934	public pickClick( ndcPointer: THREE.Vector2, camera: THREE.Camera, index: UnitRaycastIndex | null, isPartHidd…
+src/core/raycast_engine.ts	TwoStageRaycaster.pickWithRay	method	939	1313	public pickWithRay( raycaster: THREE.Raycaster, index: UnitRaycastIndex, isPartHidden: (partId: string) => bo…
 src/core/resource_cache.ts	MaterialBucketKey	type	5	48	type MaterialBucketKey = union(38 members)
 src/core/resource_cache.ts	ALL_MATERIAL_BUCKETS	const	50	89	ALL_MATERIAL_BUCKETS: readonly MaterialBucketKey[] = [ 'metal_hero', 'matte_chassis', 'elastomer_rubber', 'pc…
 src/core/resource_cache.ts	ResourceCacheStats	interface	97	105	export interface ResourceCacheStats
@@ -619,7 +621,7 @@ src/core/resource_cache.ts	LiteMatcapUniforms	interface	260	265	export interface
 src/core/resource_cache.ts	HeroCanvasPainter	type	267	271	export type HeroCanvasPainter = (
 src/core/resource_cache.ts	HeroMaterialSpec	interface	273	290	export interface HeroMaterialSpec
 src/core/resource_cache.ts	MATERIAL_SPECS	const	292	639	MATERIAL_SPECS: Record<MaterialBucketKey, MaterialSpec> =
-src/core/resource_cache.ts	ResourceCache	class	1143	2529	export class ResourceCache
+src/core/resource_cache.ts	ResourceCache	class	1143	2563	export class ResourceCache
 src/core/resource_cache.ts	ResourceCache.acquireTexture	method	1148	1157	public acquireTexture(key: ProceduralTextureKey): THREE.Texture
 src/core/resource_cache.ts	ResourceCache.acquireHeroTexture	method	1163	1220	public acquireHeroTexture( heroKey: string, spec: HeroMaterialSpec, quality: QualityTier ): THREE.Texture
 src/core/resource_cache.ts	ResourceCache.releaseTexture	method	1222	1232	public releaseTexture(key: string): boolean
@@ -629,45 +631,45 @@ src/core/resource_cache.ts	ResourceCache.computeStdPhongProps	method	1261	1279	p
 src/core/resource_cache.ts	ResourceCache.acquireMaterial	method	1288	1467	public acquireMaterial( bucket: MaterialBucketKey, quality: QualityTier, renderMode: RenderMode = 'solid', cl…
 src/core/resource_cache.ts	ResourceCache.patchStandardSelectionAndAA	method	1475	1550	public static patchStandardSelectionAndAA( mat: THREE.Material, opts:
 src/core/resource_cache.ts	ResourceCache.patchLiteMatcapMaterial	method	1559	1741	public static patchLiteMatcapMaterial( mat: THREE.MeshMatcapMaterial, dummyExplodeTex: THREE.DataTexture, opt…
-src/core/resource_cache.ts	ResourceCache.acquireFastProxyMaterial	method	1748	1904	public acquireFastProxyMaterial( clippingPlanes: THREE.Plane[] = [], poolSlot = 0, playgroundMode = false ): …
-src/core/resource_cache.ts	ResourceCache.acquirePlaygroundMatcapMaterial	method	1910	1962	public acquirePlaygroundMatcapMaterial( mode: 'solid_opaque' | 'solid_glass' | 'xray' | 'wireframe' ): THREE.…
-src/core/resource_cache.ts	ResourceCache.acquirePostProcessMaterial	method	1968	2175	public acquirePostProcessMaterial( kind: 'ultra_accum' | 'ultra_bokeh' | 'ultra_resolve' | 'fast_blit' ): THR…
-src/core/resource_cache.ts	ResourceCache.acquireHeroMaterial	method	2180	2299	public acquireHeroMaterial( heroKey: string, spec: HeroMaterialSpec, quality: QualityTier, renderMode: Render…
-src/core/resource_cache.ts	ResourceCache.acquireLineMaterial	method	2301	2341	public acquireLineMaterial( key: string, params:
-src/core/resource_cache.ts	ResourceCache.acquireBasicMaterial	method	2343	2373	public acquireBasicMaterial( key: string, params:
-src/core/resource_cache.ts	ResourceCache.acquireShadowMaterial	method	2375	2397	public acquireShadowMaterial( key: string, params:
-src/core/resource_cache.ts	ResourceCache.acquirePointsMaterial	method	2399	2429	public acquirePointsMaterial( key: string, params:
-src/core/resource_cache.ts	ResourceCache.releaseMaterial	method	2431	2446	public releaseMaterial(cacheKey: string): boolean
-src/core/resource_cache.ts	ResourceCache.releaseMaterialInstance	method	2448	2454	public releaseMaterialInstance(mat: THREE.Material): boolean
-src/core/resource_cache.ts	ResourceCache.releaseGeometryInstance	method	2456	2462	public releaseGeometryInstance(geo: THREE.BufferGeometry): boolean
-src/core/resource_cache.ts	ResourceCache.hasMaterial	method	2464	2466	public hasMaterial(cacheKey: string): boolean
-src/core/resource_cache.ts	ResourceCache.hasGeometry	method	2468	2470	public hasGeometry(cacheKey: string): boolean
-src/core/resource_cache.ts	ResourceCache.updateClippingPlanes	method	2472	2482	public updateClippingPlanes(planes: THREE.Plane[]): void
-src/core/resource_cache.ts	ResourceCache.warmupShaders	method	2487	2496	public warmupShaders( renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera ): number
-src/core/resource_cache.ts	ResourceCache.getStats	method	2498	2512	public getStats(): ResourceCacheStats
-src/core/resource_cache.ts	ResourceCache.disposeAll	method	2515	2528	public disposeAll(): void
+src/core/resource_cache.ts	ResourceCache.acquireFastProxyMaterial	method	1748	1914	public acquireFastProxyMaterial( clippingPlanes: THREE.Plane[] = [], poolSlot = 0, playgroundMode = false ): …
+src/core/resource_cache.ts	ResourceCache.acquirePlaygroundMatcapMaterial	method	1920	1972	public acquirePlaygroundMatcapMaterial( mode: 'solid_opaque' | 'solid_glass' | 'xray' | 'wireframe' ): THREE.…
+src/core/resource_cache.ts	ResourceCache.acquirePostProcessMaterial	method	1978	2208	public acquirePostProcessMaterial( kind: 'ultra_accum' | 'ultra_bokeh' | 'ultra_resolve' | 'fast_blit' ): THR…
+src/core/resource_cache.ts	ResourceCache.acquireHeroMaterial	method	2213	2332	public acquireHeroMaterial( heroKey: string, spec: HeroMaterialSpec, quality: QualityTier, renderMode: Render…
+src/core/resource_cache.ts	ResourceCache.acquireLineMaterial	method	2334	2374	public acquireLineMaterial( key: string, params:
+src/core/resource_cache.ts	ResourceCache.acquireBasicMaterial	method	2376	2406	public acquireBasicMaterial( key: string, params:
+src/core/resource_cache.ts	ResourceCache.acquireShadowMaterial	method	2408	2430	public acquireShadowMaterial( key: string, params:
+src/core/resource_cache.ts	ResourceCache.acquirePointsMaterial	method	2432	2462	public acquirePointsMaterial( key: string, params:
+src/core/resource_cache.ts	ResourceCache.releaseMaterial	method	2464	2479	public releaseMaterial(cacheKey: string): boolean
+src/core/resource_cache.ts	ResourceCache.releaseMaterialInstance	method	2481	2487	public releaseMaterialInstance(mat: THREE.Material): boolean
+src/core/resource_cache.ts	ResourceCache.releaseGeometryInstance	method	2489	2495	public releaseGeometryInstance(geo: THREE.BufferGeometry): boolean
+src/core/resource_cache.ts	ResourceCache.hasMaterial	method	2497	2499	public hasMaterial(cacheKey: string): boolean
+src/core/resource_cache.ts	ResourceCache.hasGeometry	method	2501	2503	public hasGeometry(cacheKey: string): boolean
+src/core/resource_cache.ts	ResourceCache.updateClippingPlanes	method	2505	2516	public updateClippingPlanes(planes: THREE.Plane[]): void
+src/core/resource_cache.ts	ResourceCache.warmupShaders	method	2521	2530	public warmupShaders( renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera ): number
+src/core/resource_cache.ts	ResourceCache.getStats	method	2532	2546	public getStats(): ResourceCacheStats
+src/core/resource_cache.ts	ResourceCache.disposeAll	method	2549	2562	public disposeAll(): void
 src/core/ultra_post_pipeline.ts	OpticalBokehMode	type	5	5	export type OpticalBokehMode = 'auto' | 'on' | 'off';
 src/core/ultra_post_pipeline.ts	OpticalBokehStatus	type	6	6	export type OpticalBokehStatus = 'active' | 'bypassed_swgl' | 'bypassed_load' | 'disabled';
-src/core/ultra_post_pipeline.ts	UltraPostPipeline	class	36	571	export class UltraPostPipeline
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.isEnabled	method	112	114	public isEnabled(): boolean
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.setEnabled	method	116	119	public setEnabled(enabled: boolean): void
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.setOpticalBokehMode	method	121	126	public setOpticalBokehMode(mode: OpticalBokehMode): void
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.getOpticalBokehMode	method	128	130	public getOpticalBokehMode(): OpticalBokehMode
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.getOpticalBokehStatus	method	132	134	public getOpticalBokehStatus(): OpticalBokehStatus
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.getLastBokehMs	method	136	138	public getLastBokehMs(): number
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.getLastSceneDrawCalls	method	140	142	public getLastSceneDrawCalls(): number
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.getLastSceneTriangles	method	144	146	public getLastSceneTriangles(): number
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.getSampleProgress	method	148	154	public getSampleProgress():
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.needsMoreStationarySamples	method	156	164	public needsMoreStationarySamples(): boolean
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.resetAccumulation	method	166	170	public resetAccumulation(): void
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.updateBokehStatus	method	172	184	private updateBokehStatus(): void
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.ensurePostQuad	method	186	206	private ensurePostQuad(cache: ResourceCache): void
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.ensureResources	method	208	294	private ensureResources(cache: ResourceCache, cssW: number, cssH: number): boolean
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.ensureFastTarget	method	296	320	private ensureFastTarget(cache: ResourceCache, cssW: number, cssH: number): boolean
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.renderUltraStationary	method	327	464	public renderUltraStationary( scene: THREE.Scene, camera: THREE.PerspectiveCamera, cache: ResourceCache, cssW…
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.renderFastHalfResBlit	method	470	508	public renderFastHalfResBlit( scene: THREE.Scene, camera: THREE.Camera, cache: ResourceCache, cssW: number, c…
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.disposeRenderTargetsOnly	method	510	534	private disposeRenderTargetsOnly(): void
-src/core/ultra_post_pipeline.ts	UltraPostPipeline.dispose	method	537	570	public dispose(cache: ResourceCache): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline	class	37	610	export class UltraPostPipeline
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.isEnabled	method	121	123	public isEnabled(): boolean
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.setEnabled	method	125	128	public setEnabled(enabled: boolean): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.setOpticalBokehMode	method	130	135	public setOpticalBokehMode(mode: OpticalBokehMode): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.getOpticalBokehMode	method	137	139	public getOpticalBokehMode(): OpticalBokehMode
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.getOpticalBokehStatus	method	141	143	public getOpticalBokehStatus(): OpticalBokehStatus
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.getLastBokehMs	method	145	147	public getLastBokehMs(): number
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.getLastSceneDrawCalls	method	149	151	public getLastSceneDrawCalls(): number
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.getLastSceneTriangles	method	153	155	public getLastSceneTriangles(): number
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.getSampleProgress	method	157	163	public getSampleProgress():
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.needsMoreStationarySamples	method	165	173	public needsMoreStationarySamples(): boolean
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.resetAccumulation	method	175	180	public resetAccumulation(): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.updateBokehStatus	method	182	194	private updateBokehStatus(): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.ensurePostQuad	method	196	216	private ensurePostQuad(cache: ResourceCache): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.ensureResources	method	218	306	private ensureResources(cache: ResourceCache, cssW: number, cssH: number): boolean
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.ensureFastTarget	method	308	332	private ensureFastTarget(cache: ResourceCache, cssW: number, cssH: number): boolean
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.renderUltraStationary	method	339	497	public renderUltraStationary( scene: THREE.Scene, camera: THREE.PerspectiveCamera, cache: ResourceCache, cssW…
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.renderFastHalfResBlit	method	504	547	public renderFastHalfResBlit( scene: THREE.Scene, camera: THREE.Camera, cache: ResourceCache, cssW: number, c…
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.disposeRenderTargetsOnly	method	549	573	private disposeRenderTargetsOnly(): void
+src/core/ultra_post_pipeline.ts	UltraPostPipeline.dispose	method	576	609	public dispose(cache: ResourceCache): void
 src/core/unit_contract.ts	QualityTier	type	11	11	export type QualityTier = GraphicsQuality;
 src/core/unit_contract.ts	UnitPartMeta	interface	13	42	export interface UnitPartMeta
 src/core/unit_contract.ts	UnitMeta	interface	44	54	export interface UnitMeta
@@ -684,77 +686,77 @@ src/core/unit_contract.ts	KineOccluderSpec	interface	167	176	export interface Ki
 src/core/unit_contract.ts	KineCullingStats	interface	178	187	export interface KineCullingStats
 src/core/unit_contract.ts	UnitBuildResult	interface	189	199	export interface UnitBuildResult
 src/core/unit_contract.ts	OptimizedUnit	interface	205	252	export interface OptimizedUnit
-src/core/unit_explanations.ts	explanationsFromUnitJson	func	21	43	export function explanationsFromUnitJson(data:
+src/core/unit_explanations.ts	explanationsFromUnitJson	func	23	47	export function explanationsFromUnitJson(data:
 src/core/unit_v2_runtime.ts	UnitV2RuntimeCallbacks	interface	22	26	export interface UnitV2RuntimeCallbacks
 src/core/unit_v2_runtime.ts	UnitV2Diagnostics	interface	28	59	export interface UnitV2Diagnostics
-src/core/unit_v2_runtime.ts	UnitV2Runtime	class	101	1700	export class UnitV2Runtime
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isActive	method	205	207	public isActive(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isReady	method	209	211	public isReady(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isBuilding	method	213	216	public isBuilding(unitId?: string): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.hasBuildFailed	method	218	220	public hasBuildFailed(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveUnitId	method	222	224	public getActiveUnitId(): string | null
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getQuality	method	226	228	public getQuality(): QualityTier
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveV11Seal	method	230	232	public getActiveV11Seal(): V11SealVerification | null
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getMotionStage	method	234	236	public getMotionStage(): MotionStage
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isKineMode	method	238	240	public isKineMode(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setKineMode	method	242	254	public setKineMode(enabled: boolean): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getKineStats	method	256	258	public getKineStats(): KineCullingStats
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setOpticalBokehMode	method	260	264	public setOpticalBokehMode(mode: OpticalBokehMode): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getOpticalBokehState	method	266	276	public getOpticalBokehState():
-src/core/unit_v2_runtime.ts	UnitV2Runtime.needsStationaryRefinement	method	278	286	public needsStationaryRefinement(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getParts	method	288	294	public getParts(): CadPart[]
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getAllBuiltParts	method	296	298	public getAllBuiltParts(): CadPart[]
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getPartById	method	300	302	public getPartById(partId: string): CadPart | null
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isPartCulledBySubView	method	304	306	public isPartCulledBySubView(partId: string): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.needsContinuousAnimation	method	308	311	public needsContinuousAnimation(_physicsActive: boolean): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isUltraMotionProxyActive	method	313	315	public isUltraMotionProxyActive(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setMotionStage	method	322	382	public setMotionStage(requested: MotionStage): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.syncUltraMotionStage	method	384	399	private syncUltraMotionStage(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setUltraMotionProxyActive	method	405	408	public setUltraMotionProxyActive(moving: boolean): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getRaycastIndex	method	410	412	public getRaycastIndex(): UnitRaycastIndex | null
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getUnitWorldBox	method	414	422	public getUnitWorldBox(out: THREE.Box3): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setBackground	method	424	437	public setBackground(colorHex: number | null): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getPartWorldBox	method	439	447	public getPartWorldBox(partId: string, out: THREE.Box3): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.isPpCaptureUrl	method	449	452	private isPpCaptureUrl(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.tryFetchPrebakedPmrem	method	454	513	private async tryFetchPrebakedPmrem(quality: QualityTier): Promise<THREE.DataTexture | null>
-src/core/unit_v2_runtime.ts	UnitV2Runtime.tryPersistBakedPmrem	method	515	575	private tryPersistBakedPmrem(quality: QualityTier, envRt: THREE.WebGLRenderTarget): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.attachStudioEnvironment	method	577	613	private attachStudioEnvironment( quality: QualityTier, preloadedTex: THREE.DataTexture | null = null ): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.disposeStudioEnvironment	method	615	626	private disposeStudioEnvironment(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setupStudioLighting	method	628	746	private setupStudioLighting( quality: QualityTier, deferEnv = false, preloadedEnvTex: THREE.DataTexture | nul…
-src/core/unit_v2_runtime.ts	UnitV2Runtime.ensureShadersWarmed	method	748	758	public ensureShadersWarmed(camera: THREE.Camera): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveRootGroup	method	760	762	public getActiveRootGroup(): THREE.Object3D | null
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveUnitRadius	method	764	772	public getActiveUnitRadius(): number
-src/core/unit_v2_runtime.ts	UnitV2Runtime.fitUltraShadowRig	method	778	821	private fitUltraShadowRig(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.teardownStudioLighting	method	823	836	private teardownStudioLighting(disposeEnv = true): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.applyQualityRendererCaps	method	838	858	private applyQualityRendererCaps(quality: QualityTier): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.cancelPendingBackgroundProxy	method	860	866	private cancelPendingBackgroundProxy(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.scheduleUltraMotionProxyBuild	method	868	978	private scheduleUltraMotionProxyBuild( activationToken: number, unitId: string, camera: THREE.Camera ): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.disposeActiveUnitResources	method	980	1006	private disposeActiveUnitResources(disposeEnv = true): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.activate	method	1014	1292	public async activate( unitId: string, quality: QualityTier, camera: THREE.Camera, initialState:
-src/core/unit_v2_runtime.ts	UnitV2Runtime.adjustExternalVramBaseline	method	1294	1296	public adjustExternalVramBaseline(deltaGeometries: number, deltaTextures: number): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.deactivate	method	1305	1327	public deactivate(): VramLeakVerification | null
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setSubView	method	1329	1343	public setSubView(subView: number): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.syncExplode	method	1345	1367	public syncExplode(t: number, force = false): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.syncVisualState	method	1369	1407	public syncVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, …
-src/core/unit_v2_runtime.ts	UnitV2Runtime.syncSectionPlane	method	1409	1425	public syncSectionPlane(active: boolean): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.syncPhysicsActive	method	1427	1435	public syncPhysicsActive(active: boolean): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.stepPhysics	method	1437	1440	public stepPhysics(_elapsed: number, _delta = 0.016): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.handleResize	method	1442	1447	public handleResize(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setCameraDragging	method	1449	1451	public setCameraDragging(dragging: boolean): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.pickHover	method	1453	1466	public pickHover( ndcPointer: THREE.Vector2, camera: THREE.Camera, isPartHidden: (partId: string) => boolean,…
-src/core/unit_v2_runtime.ts	UnitV2Runtime.pickClick	method	1468	1481	public pickClick( ndcPointer: THREE.Vector2, camera: THREE.Camera, isPartHidden: (partId: string) => boolean,…
-src/core/unit_v2_runtime.ts	UnitV2Runtime.render	method	1486	1590	public render(camera: THREE.Camera, focusTarget?: THREE.Vector3): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.markIdle	method	1592	1596	public markIdle(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.handleContextLost	method	1598	1600	public handleContextLost(): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.handleContextRestored	method	1605	1620	public async handleContextRestored(camera: THREE.Camera, sectionActive: boolean): Promise<void>
-src/core/unit_v2_runtime.ts	UnitV2Runtime.togglePerfHud	method	1622	1626	public togglePerfHud(): boolean
-src/core/unit_v2_runtime.ts	UnitV2Runtime.setPerfHudVisible	method	1628	1631	public setPerfHudVisible(expanded: boolean): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.getDiagnostics	method	1633	1667	public getDiagnostics(): UnitV2Diagnostics
-src/core/unit_v2_runtime.ts	UnitV2Runtime.refreshHud	method	1669	1693	private refreshHud(force: boolean): void
-src/core/unit_v2_runtime.ts	UnitV2Runtime.dispose	method	1695	1699	public dispose(): void
-src/core/unit_v2_runtime.ts	MiShoeV2Runtime	type	1703	1703	export type MiShoeV2Runtime = UnitV2Runtime;
-src/core/unit_v2_runtime.ts	MiShoeV2Diagnostics	type	1704	1704	export type MiShoeV2Diagnostics = UnitV2Diagnostics;
-src/core/unit_v2_runtime.ts	MiShoeV2RuntimeCallbacks	type	1705	1705	export type MiShoeV2RuntimeCallbacks = UnitV2RuntimeCallbacks;
+src/core/unit_v2_runtime.ts	UnitV2Runtime	class	103	1753	export class UnitV2Runtime
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isActive	method	215	217	public isActive(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isReady	method	219	221	public isReady(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isBuilding	method	223	226	public isBuilding(unitId?: string): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.hasBuildFailed	method	228	230	public hasBuildFailed(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveUnitId	method	232	234	public getActiveUnitId(): string | null
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getQuality	method	236	238	public getQuality(): QualityTier
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveV11Seal	method	240	242	public getActiveV11Seal(): V11SealVerification | null
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getMotionStage	method	244	246	public getMotionStage(): MotionStage
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isKineMode	method	248	250	public isKineMode(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setKineMode	method	252	264	public setKineMode(enabled: boolean): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getKineStats	method	266	268	public getKineStats(): KineCullingStats
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setOpticalBokehMode	method	270	274	public setOpticalBokehMode(mode: OpticalBokehMode): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getOpticalBokehState	method	276	286	public getOpticalBokehState():
+src/core/unit_v2_runtime.ts	UnitV2Runtime.needsStationaryRefinement	method	288	296	public needsStationaryRefinement(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getParts	method	298	304	public getParts(): CadPart[]
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getAllBuiltParts	method	306	308	public getAllBuiltParts(): CadPart[]
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getPartById	method	310	312	public getPartById(partId: string): CadPart | null
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isPartCulledBySubView	method	314	316	public isPartCulledBySubView(partId: string): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.needsContinuousAnimation	method	318	321	public needsContinuousAnimation(_physicsActive: boolean): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isUltraMotionProxyActive	method	323	325	public isUltraMotionProxyActive(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setMotionStage	method	332	393	public setMotionStage(requested: MotionStage): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.syncUltraMotionStage	method	395	410	private syncUltraMotionStage(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setUltraMotionProxyActive	method	416	419	public setUltraMotionProxyActive(moving: boolean): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getRaycastIndex	method	421	423	public getRaycastIndex(): UnitRaycastIndex | null
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getUnitWorldBox	method	425	433	public getUnitWorldBox(out: THREE.Box3): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setBackground	method	435	448	public setBackground(colorHex: number | null): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getPartWorldBox	method	450	458	public getPartWorldBox(partId: string, out: THREE.Box3): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.isPpCaptureUrl	method	460	463	private isPpCaptureUrl(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.tryFetchPrebakedPmrem	method	465	524	private async tryFetchPrebakedPmrem(quality: QualityTier): Promise<THREE.DataTexture | null>
+src/core/unit_v2_runtime.ts	UnitV2Runtime.tryPersistBakedPmrem	method	526	586	private tryPersistBakedPmrem(quality: QualityTier, envRt: THREE.WebGLRenderTarget): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.attachStudioEnvironment	method	588	624	private attachStudioEnvironment( quality: QualityTier, preloadedTex: THREE.DataTexture | null = null ): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.disposeStudioEnvironment	method	626	637	private disposeStudioEnvironment(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setupStudioLighting	method	639	757	private setupStudioLighting( quality: QualityTier, deferEnv = false, preloadedEnvTex: THREE.DataTexture | nul…
+src/core/unit_v2_runtime.ts	UnitV2Runtime.ensureShadersWarmed	method	759	769	public ensureShadersWarmed(camera: THREE.Camera): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveRootGroup	method	771	773	public getActiveRootGroup(): THREE.Object3D | null
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getActiveUnitRadius	method	775	783	public getActiveUnitRadius(): number
+src/core/unit_v2_runtime.ts	UnitV2Runtime.fitUltraShadowRig	method	789	832	private fitUltraShadowRig(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.teardownStudioLighting	method	834	847	private teardownStudioLighting(disposeEnv = true): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.applyQualityRendererCaps	method	849	869	private applyQualityRendererCaps(quality: QualityTier): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.cancelPendingBackgroundProxy	method	871	877	private cancelPendingBackgroundProxy(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.scheduleUltraMotionProxyBuild	method	879	993	private scheduleUltraMotionProxyBuild( activationToken: number, unitId: string, camera: THREE.Camera ): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.disposeActiveUnitResources	method	995	1021	private disposeActiveUnitResources(disposeEnv = true): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.activate	method	1029	1311	public async activate( unitId: string, quality: QualityTier, camera: THREE.Camera, initialState:
+src/core/unit_v2_runtime.ts	UnitV2Runtime.adjustExternalVramBaseline	method	1313	1315	public adjustExternalVramBaseline(deltaGeometries: number, deltaTextures: number): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.deactivate	method	1324	1346	public deactivate(): VramLeakVerification | null
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setSubView	method	1348	1366	public setSubView(subView: number): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.syncExplode	method	1368	1390	public syncExplode(t: number, force = false): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.syncVisualState	method	1392	1442	public syncVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, …
+src/core/unit_v2_runtime.ts	UnitV2Runtime.syncSectionPlane	method	1444	1460	public syncSectionPlane(active: boolean): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.syncPhysicsActive	method	1462	1470	public syncPhysicsActive(active: boolean): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.stepPhysics	method	1472	1475	public stepPhysics(_elapsed: number, _delta = 0.016): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.handleResize	method	1477	1482	public handleResize(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setCameraDragging	method	1484	1486	public setCameraDragging(dragging: boolean): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.pickHover	method	1488	1501	public pickHover( ndcPointer: THREE.Vector2, camera: THREE.Camera, isPartHidden: (partId: string) => boolean,…
+src/core/unit_v2_runtime.ts	UnitV2Runtime.pickClick	method	1503	1516	public pickClick( ndcPointer: THREE.Vector2, camera: THREE.Camera, isPartHidden: (partId: string) => boolean,…
+src/core/unit_v2_runtime.ts	UnitV2Runtime.render	method	1521	1643	public render(camera: THREE.Camera, focusTarget?: THREE.Vector3): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.markIdle	method	1645	1649	public markIdle(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.handleContextLost	method	1651	1653	public handleContextLost(): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.handleContextRestored	method	1658	1673	public async handleContextRestored(camera: THREE.Camera, sectionActive: boolean): Promise<void>
+src/core/unit_v2_runtime.ts	UnitV2Runtime.togglePerfHud	method	1675	1679	public togglePerfHud(): boolean
+src/core/unit_v2_runtime.ts	UnitV2Runtime.setPerfHudVisible	method	1681	1684	public setPerfHudVisible(expanded: boolean): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.getDiagnostics	method	1686	1720	public getDiagnostics(): UnitV2Diagnostics
+src/core/unit_v2_runtime.ts	UnitV2Runtime.refreshHud	method	1722	1746	private refreshHud(force: boolean): void
+src/core/unit_v2_runtime.ts	UnitV2Runtime.dispose	method	1748	1752	public dispose(): void
+src/core/unit_v2_runtime.ts	MiShoeV2Runtime	type	1756	1756	export type MiShoeV2Runtime = UnitV2Runtime;
+src/core/unit_v2_runtime.ts	MiShoeV2Diagnostics	type	1757	1757	export type MiShoeV2Diagnostics = UnitV2Diagnostics;
+src/core/unit_v2_runtime.ts	MiShoeV2RuntimeCallbacks	type	1758	1758	export type MiShoeV2RuntimeCallbacks = UnitV2RuntimeCallbacks;
 src/core/v11_seal_verifier.ts	sha256Bytes	func	33	69	export function sha256Bytes(bytes: Uint8Array): string
 src/core/v11_seal_verifier.ts	sha256Str	func	72	74	export function sha256Str(s: string): string
 src/core/v11_seal_verifier.ts	CanonicalPartInput	interface	184	194	export interface CanonicalPartInput
@@ -767,7 +769,7 @@ src/core/v11_seal_verifier.ts	resolveV11CertKey	func	385	390	export function res
 src/core/v11_seal_verifier.ts	hasRegisteredV11Certificate	func	392	394	export function hasRegisteredV11Certificate(unitId: string, subView?: number | null): boolean
 src/core/v11_seal_verifier.ts	hasAnyRegisteredV11CertificateForUnit	func	396	403	export function hasAnyRegisteredV11CertificateForUnit(unitId: string): boolean
 src/core/v11_seal_verifier.ts	verifyRegisteredUnitV11Seal	func	410	475	export function verifyRegisteredUnitV11Seal( unitId: string, liveParts?: readonly CanonicalPartInput[], subVi…
-src/core/v11_seal_verifier.ts	verifyPlaygroundV11Seal	func	481	528	export function verifyPlaygroundV11Seal( importedCert: (V11CertificateRecord &
+src/core/v11_seal_verifier.ts	verifyPlaygroundV11Seal	func	481	539	export function verifyPlaygroundV11Seal( importedCert: (V11CertificateRecord &
 src/core/v2_material_catalog.ts	V2MaterialLibrary	type	7	7	export type V2MaterialLibrary = any;
 src/core/v2_material_catalog.ts	MaterialBindingSpec	interface	9	13	export interface MaterialBindingSpec
 src/core/v2_material_catalog.ts	V2MaterialTag	interface	15	20	export interface V2MaterialTag
@@ -776,35 +778,35 @@ src/core/v2_material_catalog.ts	ULTRA_MATERIAL_CATALOG	const	220	515	ULTRA_MATER
 src/core/v2_material_catalog.ts	V2MaterialProxyHandle	interface	521	525	export interface V2MaterialProxyHandle
 src/core/v2_material_catalog.ts	getV2MaterialTag	func	527	541	export function getV2MaterialTag(mat: THREE.Material | null | undefined): V2MaterialTag | null
 src/core/v2_material_catalog.ts	createV2MaterialProxy	func	543	645	export function createV2MaterialProxy( cache: ResourceCache, quality: QualityTier, renderMode: RenderMode, cl…
-src/core/v2_unit_compiler.ts	CompiledUnitRawBuild	interface	262	289	export interface CompiledUnitRawBuild
-src/core/v2_unit_compiler.ts	CompiledV2UnitConfig	interface	291	311	export interface CompiledV2UnitConfig
-src/core/v2_unit_compiler.ts	quantizeGeometryPositionInPlace	func	1195	1243	export function quantizeGeometryPositionInPlace(geo: THREE.BufferGeometry):
-src/core/v2_unit_compiler.ts	decimateMergedGeometryRGBA	func	1250	1481	export function decimateMergedGeometryRGBA( src: THREE.BufferGeometry, gridCells: number, preserveNormalBucke…
-src/core/v2_unit_compiler.ts	createGpuExplodeDataTexture	func	1486	1508	export function createGpuExplodeDataTexture( offsetsXYZ: Float32Array, count: number ):
-src/core/v2_unit_compiler.ts	bindGpuExplodeToMaterial	func	1510	1530	export function bindGpuExplodeToMaterial( mat: THREE.Material, tex: THREE.DataTexture | null, texW: number, e…
-src/core/v2_unit_compiler.ts	buildFlatPartBvh	func	1538	1643	export function buildFlatPartBvh(parts: readonly RaycastPartBounds[]):
-src/core/v2_unit_compiler.ts	adoptOverlaySubtreeToCache	func	1711	1785	export function adoptOverlaySubtreeToCache( root: THREE.Object3D, cache: ResourceCache, unitId: string, clipp…
-src/core/v2_unit_compiler.ts	CompiledV2Unit	class	1854	4467	export class CompiledV2Unit implements OptimizedUnit
-src/core/v2_unit_compiler.ts	CompiledV2Unit.getMeta	method	1920	1922	public getMeta(): UnitMeta
-src/core/v2_unit_compiler.ts	CompiledV2Unit.build	method	1924	3469	public async build( quality: QualityTier, cache: ResourceCache, options: UnitBuildOptions =
-src/core/v2_unit_compiler.ts	CompiledV2Unit.setSubView	method	3471	3495	public setSubView(subView: number): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.getActiveParts	method	3497	3510	public getActiveParts(): CadPart[]
-src/core/v2_unit_compiler.ts	CompiledV2Unit.isPartCulledBySubView	method	3512	3515	public isPartCulledBySubView(partId: string): boolean
-src/core/v2_unit_compiler.ts	CompiledV2Unit.writeBatchEntryMatrix	method	3517	3543	private writeBatchEntryMatrix( mesh: THREE.BatchedMesh, e: CompiledBatchedEntry, tx: number, ty: number, tz: …
-src/core/v2_unit_compiler.ts	CompiledV2Unit.updateExplode	method	3549	3710	public updateExplode(t: number, force = false): boolean
-src/core/v2_unit_compiler.ts	CompiledV2Unit.syncBatchedEdgePositions	method	3712	3752	private syncBatchedEdgePositions(forceAll = true): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.refreshRaycastBounds	method	3754	3785	private refreshRaycastBounds(): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.setVisualState	method	3787	4187	public setVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, i…
-src/core/v2_unit_compiler.ts	CompiledV2Unit.getKineOccluders	method	4189	4191	public getKineOccluders(): readonly KineOccluderSpec[]
-src/core/v2_unit_compiler.ts	CompiledV2Unit.applyKineCulling	method	4198	4276	public applyKineCulling(culledMask: Uint8Array | null): number
-src/core/v2_unit_compiler.ts	CompiledV2Unit.needsContinuousAnimation	method	4278	4281	public needsContinuousAnimation(physicsActive: boolean): boolean
-src/core/v2_unit_compiler.ts	CompiledV2Unit.setPhysicsVisible	method	4283	4293	public setPhysicsVisible(visible: boolean): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.updateExplodeGuides	method	4295	4310	public updateExplodeGuides(explodeFactor: number, visible: boolean): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.updatePhysics	method	4312	4342	public updatePhysics( elapsed: number, explodeFactor: number, active: boolean, delta = 0.016 ): boolean
-src/core/v2_unit_compiler.ts	CompiledV2Unit.syncDynamicRigMatrices	method	4344	4386	private syncDynamicRigMatrices(): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.setClippingPlanes	method	4388	4391	public setClippingPlanes(planes: THREE.Plane[]): void
-src/core/v2_unit_compiler.ts	CompiledV2Unit.dispose	method	4393	4466	public dispose(cache: ResourceCache): void
-src/core/v2_unit_compiler.ts	disposeSharedRawBuildCache	func	4472	4483	export function disposeSharedRawBuildCache( sharedCache: Map<string,
+src/core/v2_unit_compiler.ts	CompiledUnitRawBuild	interface	263	290	export interface CompiledUnitRawBuild
+src/core/v2_unit_compiler.ts	CompiledV2UnitConfig	interface	292	312	export interface CompiledV2UnitConfig
+src/core/v2_unit_compiler.ts	quantizeGeometryPositionInPlace	func	1198	1246	export function quantizeGeometryPositionInPlace(geo: THREE.BufferGeometry):
+src/core/v2_unit_compiler.ts	decimateMergedGeometryRGBA	func	1253	1484	export function decimateMergedGeometryRGBA( src: THREE.BufferGeometry, gridCells: number, preserveNormalBucke…
+src/core/v2_unit_compiler.ts	createGpuExplodeDataTexture	func	1489	1511	export function createGpuExplodeDataTexture( offsetsXYZ: Float32Array, count: number ):
+src/core/v2_unit_compiler.ts	bindGpuExplodeToMaterial	func	1513	1533	export function bindGpuExplodeToMaterial( mat: THREE.Material, tex: THREE.DataTexture | null, texW: number, e…
+src/core/v2_unit_compiler.ts	buildFlatPartBvh	func	1541	1646	export function buildFlatPartBvh(parts: readonly RaycastPartBounds[]):
+src/core/v2_unit_compiler.ts	adoptOverlaySubtreeToCache	func	1714	1788	export function adoptOverlaySubtreeToCache( root: THREE.Object3D, cache: ResourceCache, unitId: string, clipp…
+src/core/v2_unit_compiler.ts	CompiledV2Unit	class	1862	4497	export class CompiledV2Unit implements OptimizedUnit
+src/core/v2_unit_compiler.ts	CompiledV2Unit.getMeta	method	1928	1930	public getMeta(): UnitMeta
+src/core/v2_unit_compiler.ts	CompiledV2Unit.build	method	1932	3476	public async build( quality: QualityTier, cache: ResourceCache, options: UnitBuildOptions =
+src/core/v2_unit_compiler.ts	CompiledV2Unit.setSubView	method	3478	3502	public setSubView(subView: number): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.getActiveParts	method	3504	3517	public getActiveParts(): CadPart[]
+src/core/v2_unit_compiler.ts	CompiledV2Unit.isPartCulledBySubView	method	3519	3522	public isPartCulledBySubView(partId: string): boolean
+src/core/v2_unit_compiler.ts	CompiledV2Unit.writeBatchEntryMatrix	method	3524	3550	private writeBatchEntryMatrix( mesh: THREE.BatchedMesh, e: CompiledBatchedEntry, tx: number, ty: number, tz: …
+src/core/v2_unit_compiler.ts	CompiledV2Unit.updateExplode	method	3556	3717	public updateExplode(t: number, force = false): boolean
+src/core/v2_unit_compiler.ts	CompiledV2Unit.syncBatchedEdgePositions	method	3719	3759	private syncBatchedEdgePositions(forceAll = true): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.refreshRaycastBounds	method	3761	3792	private refreshRaycastBounds(): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.setVisualState	method	3794	4217	public setVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, i…
+src/core/v2_unit_compiler.ts	CompiledV2Unit.getKineOccluders	method	4219	4221	public getKineOccluders(): readonly KineOccluderSpec[]
+src/core/v2_unit_compiler.ts	CompiledV2Unit.applyKineCulling	method	4228	4306	public applyKineCulling(culledMask: Uint8Array | null): number
+src/core/v2_unit_compiler.ts	CompiledV2Unit.needsContinuousAnimation	method	4308	4311	public needsContinuousAnimation(physicsActive: boolean): boolean
+src/core/v2_unit_compiler.ts	CompiledV2Unit.setPhysicsVisible	method	4313	4323	public setPhysicsVisible(visible: boolean): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.updateExplodeGuides	method	4325	4340	public updateExplodeGuides(explodeFactor: number, visible: boolean): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.updatePhysics	method	4342	4372	public updatePhysics( elapsed: number, explodeFactor: number, active: boolean, delta = 0.016 ): boolean
+src/core/v2_unit_compiler.ts	CompiledV2Unit.syncDynamicRigMatrices	method	4374	4416	private syncDynamicRigMatrices(): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.setClippingPlanes	method	4418	4421	public setClippingPlanes(planes: THREE.Plane[]): void
+src/core/v2_unit_compiler.ts	CompiledV2Unit.dispose	method	4423	4496	public dispose(cache: ResourceCache): void
+src/core/v2_unit_compiler.ts	disposeSharedRawBuildCache	func	4502	4513	export function disposeSharedRawBuildCache( sharedCache: Map<string,
 src/engine/CadHelpers.ts	createRoundedRectShape	func	13	30	export function createRoundedRectShape(width: number, height: number, radius: number): THREE.Shape
 src/engine/CadHelpers.ts	createFrameShape	func	35	63	export function createFrameShape( outerW: number, outerH: number, outerR: number, innerW: number, innerH: num…
 src/engine/CadHelpers.ts	addCircleHoles	func	68	74	export function addCircleHoles(shape: THREE.Shape, positions: Array<[number, number, number]>): void
@@ -826,100 +828,101 @@ src/engine/CadHelpers.ts	RadialTrajectoryGuides	interface	511	523	export interfa
 src/engine/CadHelpers.ts	createRadialTrajectoryGuides	func	528	637	export function createRadialTrajectoryGuides( clippingPlanes: THREE.Plane[], color = 0x64748b, maxLines = 48 …
 src/engine/CadHelpers.ts	updateLinePointsInPlace	func	642	664	export function updateLinePointsInPlace( line: THREE.Line, pts: ReadonlyArray<THREE.Vector3>, computeDistance…
 src/engine/CadHelpers.ts	updateLine2PtsInPlace	func	669	693	export function updateLine2PtsInPlace( line: THREE.Line, ax: number, ay: number, az: number, bx: number, by: …
-src/engine/CadViewport.ts	ViewportCallbacks	interface	23	29	export interface ViewportCallbacks
-src/engine/CadViewport.ts	CadViewport	class	63	2580	export class CadViewport
-src/engine/CadViewport.ts	CadViewport.isSectionActive	method	261	263	private isSectionActive(): boolean
-src/engine/CadViewport.ts	CadViewport.resetMetadataView	method	265	270	private resetMetadataView(mode: ScaleMode | null): number
-src/engine/CadViewport.ts	CadViewport.activateCurrentMode	method	272	288	private activateCurrentMode(): void
-src/engine/CadViewport.ts	CadViewport.setCaptureControlled	method	294	304	public setCaptureControlled(enabled: boolean): void
-src/engine/CadViewport.ts	CadViewport.activateAtomic	method	310	398	public async activateAtomic( nextMode: ScaleMode, quality: GraphicsQuality, opts?:
-src/engine/CadViewport.ts	CadViewport.hydrateMetaOnly	method	404	509	public async hydrateMetaOnly( nextMode: ScaleMode, quality?: GraphicsQuality, subView?: number ): Promise<voi…
-src/engine/CadViewport.ts	CadViewport.isMetaOnlyActive	method	511	516	public isMetaOnlyActive(): boolean
-src/engine/CadViewport.ts	CadViewport.renderCaptureFrameNow	method	521	536	public renderCaptureFrameNow(): void
-src/engine/CadViewport.ts	CadViewport.isV2Mode	method	538	540	public isV2Mode(mode: ScaleMode = this.mode): boolean
-src/engine/CadViewport.ts	CadViewport.getV2Runtime	method	542	544	public getV2Runtime(): UnitV2Runtime
-src/engine/CadViewport.ts	CadViewport.getMiShoeV2Runtime	method	547	549	public getMiShoeV2Runtime(): UnitV2Runtime
-src/engine/CadViewport.ts	CadViewport.setOpticsStudioOpen	method	551	553	public setOpticsStudioOpen(open: boolean): void
-src/engine/CadViewport.ts	CadViewport.getActiveSubViewForMode	method	555	561	private getActiveSubViewForMode(mode: ScaleMode): number
-src/engine/CadViewport.ts	CadViewport.getTotalPartCount	method	564	572	public getTotalPartCount(): number
-src/engine/CadViewport.ts	CadViewport.ensureAllHydrated	method	574	576	public async ensureAllHydrated(): Promise<number>
-src/engine/CadViewport.ts	CadViewport.getPartsForCurrentMode	method	578	583	public getPartsForCurrentMode(): CadPart[]
-src/engine/CadViewport.ts	CadViewport.getSelectedPart	method	585	591	public getSelectedPart(): CadPart | null
-src/engine/CadViewport.ts	CadViewport.isPartHidden	method	593	596	public isPartHidden(partId: string): boolean
-src/engine/CadViewport.ts	CadViewport.isIsolated	method	598	600	public isIsolated(): boolean
-src/engine/CadViewport.ts	CadViewport.hasAnyHidden	method	602	604	public hasAnyHidden(): boolean
-src/engine/CadViewport.ts	CadViewport.getMode	method	606	608	public getMode(): ScaleMode
-src/engine/CadViewport.ts	CadViewport.getLensSection	method	610	612	public getLensSection(): LensSection
-src/engine/CadViewport.ts	CadViewport.refreshVisibility	method	614	625	public refreshVisibility(): void
-src/engine/CadViewport.ts	CadViewport.setLensSection	method	627	631	public setLensSection(section: LensSection, immediateCamera = false): void
-src/engine/CadViewport.ts	CadViewport.getSensorFabVolume	method	633	635	public getSensorFabVolume(): SensorFabVolume
-src/engine/CadViewport.ts	CadViewport.setSensorFabVolume	method	637	641	public setSensorFabVolume(vol: SensorFabVolume, immediateCamera = false): void
-src/engine/CadViewport.ts	CadViewport.getMiraiSubView	method	643	645	public getMiraiSubView(): number
-src/engine/CadViewport.ts	CadViewport.setMiraiSubView	method	647	652	public setMiraiSubView(subView: number, immediateCamera = false): void
-src/engine/CadViewport.ts	CadViewport.getOriginalSubView	method	654	656	public getOriginalSubView(): number
-src/engine/CadViewport.ts	CadViewport.getV11Seal	method	658	665	public getV11Seal(): V11SealVerification
-src/engine/CadViewport.ts	CadViewport.setOriginalSubView	method	667	672	public setOriginalSubView(subView: number, immediateCamera = false): void
-src/engine/CadViewport.ts	CadViewport.applySubView	method	674	693	private applySubView(subView: number, changed: boolean, immediateCamera: boolean): void
-src/engine/CadViewport.ts	CadViewport.setMode	method	695	725	public setMode(nextMode: ScaleMode, immediateCamera = false): void
-src/engine/CadViewport.ts	CadViewport.setExplode	method	727	735	public setExplode(value: number, immediate = false): void
-src/engine/CadViewport.ts	CadViewport.getExplode	method	737	739	public getExplode(): number
-src/engine/CadViewport.ts	CadViewport.setKineMode	method	741	745	public setKineMode(enabled: boolean): boolean
-src/engine/CadViewport.ts	CadViewport.isKineMode	method	747	749	public isKineMode(): boolean
-src/engine/CadViewport.ts	CadViewport.getKineStats	method	751	753	public getKineStats()
-src/engine/CadViewport.ts	CadViewport.getCameraZoomBounds	method	755	769	public getCameraZoomBounds():
-src/engine/CadViewport.ts	CadViewport.setRenderMode	method	771	774	public setRenderMode(mode: RenderMode): void
-src/engine/CadViewport.ts	CadViewport.setQuality	method	776	784	public setQuality(quality: GraphicsQuality): void
-src/engine/CadViewport.ts	CadViewport.getQuality	method	786	788	public getQuality(): GraphicsQuality
-src/engine/CadViewport.ts	CadViewport.setSection	method	790	797	public setSection(axis: SectionAxis, normalizedValue?: number): void
-src/engine/CadViewport.ts	CadViewport.setArbitraryClipPlane	method	799	810	public setArbitraryClipPlane(normal: [number, number, number], constant: number): void
-src/engine/CadViewport.ts	CadViewport.clearArbitraryClipPlane	method	812	816	public clearArbitraryClipPlane(): void
-src/engine/CadViewport.ts	CadViewport.setStudioBackground	method	818	821	public setStudioBackground(colorHex: number | null): void
-src/engine/CadViewport.ts	CadViewport.stepPhysicsAtTime	method	823	826	public stepPhysicsAtTime(sec: number): void
-src/engine/CadViewport.ts	CadViewport.setPhysicsActive	method	828	834	public setPhysicsActive(active: boolean): void
-src/engine/CadViewport.ts	CadViewport.selectPart	method	836	873	public selectPart(partId: string | null, _focusCamera = false): void
-src/engine/CadViewport.ts	CadViewport.setHoveredPartFromUI	method	875	879	public setHoveredPartFromUI(partId: string | null): void
-src/engine/CadViewport.ts	CadViewport.setVisibleOnlyParts	method	881	895	public setVisibleOnlyParts(partIds: string[] | null): void
-src/engine/CadViewport.ts	CadViewport.setHiddenParts	method	897	905	public setHiddenParts(partIds: string[]): void
-src/engine/CadViewport.ts	CadViewport.setIsolatedPart	method	907	914	public setIsolatedPart(partId: string | null): void
-src/engine/CadViewport.ts	CadViewport.togglePartHidden	method	916	932	public togglePartHidden(partId: string): void
-src/engine/CadViewport.ts	CadViewport.toggleIsolateSelected	method	934	944	public toggleIsolateSelected(): void
-src/engine/CadViewport.ts	CadViewport.resetAllVisibility	method	946	951	public resetAllVisibility(): void
-src/engine/CadViewport.ts	CadViewport.stepSelectedPart	method	953	960	public stepSelectedPart(delta: -1 | 1): void
-src/engine/CadViewport.ts	CadViewport.exportActiveScene	method	962	968	public async exportActiveScene(format: 'stl' | 'glb' = 'stl'): Promise<void>
-src/engine/CadViewport.ts	CadViewport.updateTightMaxDistance	method	970	982	private updateTightMaxDistance(heroDistOverride?: number): void
-src/engine/CadViewport.ts	CadViewport.updateDynamicClipPlanes	method	984	996	private updateDynamicClipPlanes(): void
-src/engine/CadViewport.ts	CadViewport.setCameraPreset	method	998	1323	public setCameraPreset(preset: CameraPreset, immediate = false): void
-src/engine/CadViewport.ts	CadViewport.resetCameraUpAndFov	method	1325	1331	public resetCameraUpAndFov(fov = 32): void
-src/engine/CadViewport.ts	CadViewport.commitCameraImmediate	method	1333	1369	private commitCameraImmediate( pos: THREE.Vector3, target: THREE.Vector3, up?: THREE.Vector3, fov?: number, r…
-src/engine/CadViewport.ts	CadViewport.setExtendedCameraPreset	method	1375	1421	public setExtendedCameraPreset(preset: ExtendedCameraPreset, immediate = true): void
-src/engine/CadViewport.ts	CadViewport.setCameraSpherical	method	1432	1500	public setCameraSpherical(opts:
-src/engine/CadViewport.ts	CadViewport.setCameraPose	method	1505	1516	public setCameraPose(opts:
-src/engine/CadViewport.ts	CadViewport.focusOnParts	method	1523	1614	public focusOnParts( partIds: string[], opts?:
-src/engine/CadViewport.ts	CadViewport.getCameraState	method	1616	1643	public getCameraState():
-src/engine/CadViewport.ts	CadViewport.getUnitWorldBoxTuple	method	1645	1660	public getUnitWorldBoxTuple():
-src/engine/CadViewport.ts	CadViewport.getPartScreenAnnotations	method	1665	1712	public getPartScreenAnnotations( maxLabels = 12 ): Array<
-src/engine/CadViewport.ts	CadViewport.focusSensorFabStage	method	1715	1839	public focusSensorFabStage(stage: SensorFabStage, immediate = false): void
-src/engine/CadViewport.ts	CadViewport.focusOnPart	method	1841	1888	public focusOnPart(part: CadPart): void
-src/engine/CadViewport.ts	CadViewport.wakeLoop	method	1890	1902	private wakeLoop(): void
-src/engine/CadViewport.ts	CadViewport.animateCameraTo	method	1904	1912	private animateCameraTo(pos: THREE.Vector3, target: THREE.Vector3): void
-src/engine/CadViewport.ts	CadViewport.markDirty	method	1914	1917	private markDirty(frames = 3): void
-src/engine/CadViewport.ts	CadViewport.rememberCameraPose	method	1919	1925	private rememberCameraPose(): void
-src/engine/CadViewport.ts	CadViewport.requestRenderFrame	method	1927	1929	public requestRenderFrame(): void
-src/engine/CadViewport.ts	CadViewport.frameLensForOpticsStudio	method	1931	1944	public frameLensForOpticsStudio(immediate = false): void
-src/engine/CadViewport.ts	CadViewport.handleResize	method	1946	1954	public handleResize(): void
-src/engine/CadViewport.ts	CadViewport.updateClippingPlane	method	1956	2159	private updateClippingPlane(): void
-src/engine/CadViewport.ts	CadViewport.applyVisibilityAndStyles	method	2161	2170	private applyVisibilityAndStyles(): void
-src/engine/CadViewport.ts	CadViewport.bindEvents	method	2172	2264	private bindEvents(): void
-src/engine/CadViewport.ts	CadViewport.getRenderer	method	2266	2268	public getRenderer(): THREE.WebGLRenderer
-src/engine/CadViewport.ts	CadViewport.getContainer	method	2270	2272	public getContainer(): HTMLElement
-src/engine/CadViewport.ts	CadViewport.setCustomSceneRenderer	method	2274	2312	public setCustomSceneRenderer( fn: ((renderer: THREE.WebGLRenderer, dt: number) => boolean | void) | null ): …
-src/engine/CadViewport.ts	CadViewport.handleContextLost	method	2314	2320	private handleContextLost(event: Event): void
-src/engine/CadViewport.ts	CadViewport.handleContextRestored	method	2322	2330	private handleContextRestored(): void
-src/engine/CadViewport.ts	CadViewport.handleVisibilityChange	method	2332	2346	private handleVisibilityChange(): void
-src/engine/CadViewport.ts	CadViewport.getGpuStats	method	2348	2386	public getGpuStats():
-src/engine/CadViewport.ts	CadViewport.updateHoverFromRaycast	method	2388	2403	private updateHoverFromRaycast(): void
-src/engine/CadViewport.ts	CadViewport.drawAnimationFrame	method	2420	2554	private drawAnimationFrame(): boolean
-src/engine/CadViewport.ts	CadViewport.dispose	method	2556	2579	public dispose(): void
+src/engine/CadViewport.ts	ViewportCallbacks	interface	24	30	export interface ViewportCallbacks
+src/engine/CadViewport.ts	CadViewport	class	64	2667	export class CadViewport
+src/engine/CadViewport.ts	CadViewport.isSectionActive	method	266	268	private isSectionActive(): boolean
+src/engine/CadViewport.ts	CadViewport.resetMetadataView	method	270	275	private resetMetadataView(mode: ScaleMode | null): number
+src/engine/CadViewport.ts	CadViewport.activateCurrentMode	method	277	293	private activateCurrentMode(): void
+src/engine/CadViewport.ts	CadViewport.setCaptureControlled	method	299	309	public setCaptureControlled(enabled: boolean): void
+src/engine/CadViewport.ts	CadViewport.activateAtomic	method	315	403	public async activateAtomic( nextMode: ScaleMode, quality: GraphicsQuality, opts?:
+src/engine/CadViewport.ts	CadViewport.hydrateMetaOnly	method	409	514	public async hydrateMetaOnly( nextMode: ScaleMode, quality?: GraphicsQuality, subView?: number ): Promise<voi…
+src/engine/CadViewport.ts	CadViewport.isMetaOnlyActive	method	516	521	public isMetaOnlyActive(): boolean
+src/engine/CadViewport.ts	CadViewport.renderCaptureFrameNow	method	526	541	public renderCaptureFrameNow(): void
+src/engine/CadViewport.ts	CadViewport.isV2Mode	method	543	545	public isV2Mode(mode: ScaleMode = this.mode): boolean
+src/engine/CadViewport.ts	CadViewport.getV2Runtime	method	547	549	public getV2Runtime(): UnitV2Runtime
+src/engine/CadViewport.ts	CadViewport.getMiShoeV2Runtime	method	552	554	public getMiShoeV2Runtime(): UnitV2Runtime
+src/engine/CadViewport.ts	CadViewport.setOpticsStudioOpen	method	556	558	public setOpticsStudioOpen(open: boolean): void
+src/engine/CadViewport.ts	CadViewport.getActiveSubViewForMode	method	560	566	private getActiveSubViewForMode(mode: ScaleMode): number
+src/engine/CadViewport.ts	CadViewport.getTotalPartCount	method	569	577	public getTotalPartCount(): number
+src/engine/CadViewport.ts	CadViewport.ensureAllHydrated	method	579	581	public async ensureAllHydrated(): Promise<number>
+src/engine/CadViewport.ts	CadViewport.getPartsForCurrentMode	method	583	588	public getPartsForCurrentMode(): CadPart[]
+src/engine/CadViewport.ts	CadViewport.getSelectedPart	method	590	596	public getSelectedPart(): CadPart | null
+src/engine/CadViewport.ts	CadViewport.isPartHidden	method	598	601	public isPartHidden(partId: string): boolean
+src/engine/CadViewport.ts	CadViewport.isIsolated	method	603	605	public isIsolated(): boolean
+src/engine/CadViewport.ts	CadViewport.hasAnyHidden	method	607	609	public hasAnyHidden(): boolean
+src/engine/CadViewport.ts	CadViewport.getMode	method	611	613	public getMode(): ScaleMode
+src/engine/CadViewport.ts	CadViewport.getLensSection	method	615	617	public getLensSection(): LensSection
+src/engine/CadViewport.ts	CadViewport.refreshVisibility	method	619	630	public refreshVisibility(): void
+src/engine/CadViewport.ts	CadViewport.setLensSection	method	632	636	public setLensSection(section: LensSection, immediateCamera = false): void
+src/engine/CadViewport.ts	CadViewport.getSensorFabVolume	method	638	640	public getSensorFabVolume(): SensorFabVolume
+src/engine/CadViewport.ts	CadViewport.setSensorFabVolume	method	642	646	public setSensorFabVolume(vol: SensorFabVolume, immediateCamera = false): void
+src/engine/CadViewport.ts	CadViewport.getMiraiSubView	method	648	650	public getMiraiSubView(): number
+src/engine/CadViewport.ts	CadViewport.setMiraiSubView	method	652	657	public setMiraiSubView(subView: number, immediateCamera = false): void
+src/engine/CadViewport.ts	CadViewport.getOriginalSubView	method	659	661	public getOriginalSubView(): number
+src/engine/CadViewport.ts	CadViewport.getV11Seal	method	663	670	public getV11Seal(): V11SealVerification
+src/engine/CadViewport.ts	CadViewport.setOriginalSubView	method	672	677	public setOriginalSubView(subView: number, immediateCamera = false): void
+src/engine/CadViewport.ts	CadViewport.applySubView	method	679	698	private applySubView(subView: number, changed: boolean, immediateCamera: boolean): void
+src/engine/CadViewport.ts	CadViewport.setMode	method	700	730	public setMode(nextMode: ScaleMode, immediateCamera = false): void
+src/engine/CadViewport.ts	CadViewport.setExplode	method	732	740	public setExplode(value: number, immediate = false): void
+src/engine/CadViewport.ts	CadViewport.getExplode	method	742	744	public getExplode(): number
+src/engine/CadViewport.ts	CadViewport.setKineMode	method	746	750	public setKineMode(enabled: boolean): boolean
+src/engine/CadViewport.ts	CadViewport.isKineMode	method	752	754	public isKineMode(): boolean
+src/engine/CadViewport.ts	CadViewport.getKineStats	method	756	758	public getKineStats()
+src/engine/CadViewport.ts	CadViewport.getCameraZoomBounds	method	760	774	public getCameraZoomBounds():
+src/engine/CadViewport.ts	CadViewport.setRenderMode	method	776	779	public setRenderMode(mode: RenderMode): void
+src/engine/CadViewport.ts	CadViewport.setQuality	method	781	789	public setQuality(quality: GraphicsQuality): void
+src/engine/CadViewport.ts	CadViewport.getQuality	method	791	793	public getQuality(): GraphicsQuality
+src/engine/CadViewport.ts	CadViewport.setSection	method	795	802	public setSection(axis: SectionAxis, normalizedValue?: number): void
+src/engine/CadViewport.ts	CadViewport.setArbitraryClipPlane	method	804	815	public setArbitraryClipPlane(normal: [number, number, number], constant: number): void
+src/engine/CadViewport.ts	CadViewport.clearArbitraryClipPlane	method	817	821	public clearArbitraryClipPlane(): void
+src/engine/CadViewport.ts	CadViewport.setStudioBackground	method	823	826	public setStudioBackground(colorHex: number | null): void
+src/engine/CadViewport.ts	CadViewport.stepPhysicsAtTime	method	828	831	public stepPhysicsAtTime(sec: number): void
+src/engine/CadViewport.ts	CadViewport.isPhysicsActive	method	833	835	public isPhysicsActive(): boolean
+src/engine/CadViewport.ts	CadViewport.setPhysicsActive	method	837	843	public setPhysicsActive(active: boolean): void
+src/engine/CadViewport.ts	CadViewport.selectPart	method	845	882	public selectPart(partId: string | null, _focusCamera = false): void
+src/engine/CadViewport.ts	CadViewport.setHoveredPartFromUI	method	884	888	public setHoveredPartFromUI(partId: string | null): void
+src/engine/CadViewport.ts	CadViewport.setVisibleOnlyParts	method	890	904	public setVisibleOnlyParts(partIds: string[] | null): void
+src/engine/CadViewport.ts	CadViewport.setHiddenParts	method	906	914	public setHiddenParts(partIds: string[]): void
+src/engine/CadViewport.ts	CadViewport.setIsolatedPart	method	916	923	public setIsolatedPart(partId: string | null): void
+src/engine/CadViewport.ts	CadViewport.togglePartHidden	method	925	941	public togglePartHidden(partId: string): void
+src/engine/CadViewport.ts	CadViewport.toggleIsolateSelected	method	943	953	public toggleIsolateSelected(): void
+src/engine/CadViewport.ts	CadViewport.resetAllVisibility	method	955	960	public resetAllVisibility(): void
+src/engine/CadViewport.ts	CadViewport.stepSelectedPart	method	962	969	public stepSelectedPart(delta: -1 | 1): void
+src/engine/CadViewport.ts	CadViewport.exportActiveScene	method	971	977	public async exportActiveScene(format: 'stl' | 'glb' = 'stl'): Promise<void>
+src/engine/CadViewport.ts	CadViewport.updateTightMaxDistance	method	979	991	private updateTightMaxDistance(heroDistOverride?: number): void
+src/engine/CadViewport.ts	CadViewport.updateDynamicClipPlanes	method	993	1005	private updateDynamicClipPlanes(): void
+src/engine/CadViewport.ts	CadViewport.setCameraPreset	method	1007	1332	public setCameraPreset(preset: CameraPreset, immediate = false): void
+src/engine/CadViewport.ts	CadViewport.resetCameraUpAndFov	method	1334	1340	public resetCameraUpAndFov(fov = 32): void
+src/engine/CadViewport.ts	CadViewport.commitCameraImmediate	method	1342	1404	private commitCameraImmediate( pos: THREE.Vector3, target: THREE.Vector3, up?: THREE.Vector3, fov?: number, r…
+src/engine/CadViewport.ts	CadViewport.setExtendedCameraPreset	method	1410	1467	public setExtendedCameraPreset(preset: ExtendedCameraPreset, immediate = true): void
+src/engine/CadViewport.ts	CadViewport.setCameraSpherical	method	1478	1550	public setCameraSpherical(opts:
+src/engine/CadViewport.ts	CadViewport.setCameraPose	method	1555	1566	public setCameraPose(opts:
+src/engine/CadViewport.ts	CadViewport.focusOnParts	method	1573	1664	public focusOnParts( partIds: string[], opts?:
+src/engine/CadViewport.ts	CadViewport.getCameraState	method	1666	1693	public getCameraState():
+src/engine/CadViewport.ts	CadViewport.getUnitWorldBoxTuple	method	1695	1710	public getUnitWorldBoxTuple():
+src/engine/CadViewport.ts	CadViewport.getPartScreenAnnotations	method	1715	1762	public getPartScreenAnnotations( maxLabels = 12 ): Array<
+src/engine/CadViewport.ts	CadViewport.focusSensorFabStage	method	1765	1889	public focusSensorFabStage(stage: SensorFabStage, immediate = false): void
+src/engine/CadViewport.ts	CadViewport.focusOnPart	method	1891	1949	public focusOnPart(part: CadPart): void
+src/engine/CadViewport.ts	CadViewport.wakeLoop	method	1951	1963	private wakeLoop(): void
+src/engine/CadViewport.ts	CadViewport.animateCameraTo	method	1965	1973	private animateCameraTo(pos: THREE.Vector3, target: THREE.Vector3): void
+src/engine/CadViewport.ts	CadViewport.markDirty	method	1975	1978	private markDirty(frames = 3): void
+src/engine/CadViewport.ts	CadViewport.rememberCameraPose	method	1980	1986	private rememberCameraPose(): void
+src/engine/CadViewport.ts	CadViewport.requestRenderFrame	method	1988	1990	public requestRenderFrame(): void
+src/engine/CadViewport.ts	CadViewport.frameLensForOpticsStudio	method	1992	2005	public frameLensForOpticsStudio(immediate = false): void
+src/engine/CadViewport.ts	CadViewport.handleResize	method	2007	2015	public handleResize(): void
+src/engine/CadViewport.ts	CadViewport.updateClippingPlane	method	2017	2221	private updateClippingPlane(): void
+src/engine/CadViewport.ts	CadViewport.applyVisibilityAndStyles	method	2223	2232	private applyVisibilityAndStyles(): void
+src/engine/CadViewport.ts	CadViewport.bindEvents	method	2234	2350	private bindEvents(): void
+src/engine/CadViewport.ts	CadViewport.getRenderer	method	2352	2354	public getRenderer(): THREE.WebGLRenderer
+src/engine/CadViewport.ts	CadViewport.getContainer	method	2356	2358	public getContainer(): HTMLElement
+src/engine/CadViewport.ts	CadViewport.setCustomSceneRenderer	method	2360	2398	public setCustomSceneRenderer( fn: ((renderer: THREE.WebGLRenderer, dt: number) => boolean | void) | null ): …
+src/engine/CadViewport.ts	CadViewport.handleContextLost	method	2400	2406	private handleContextLost(event: Event): void
+src/engine/CadViewport.ts	CadViewport.handleContextRestored	method	2408	2416	private handleContextRestored(): void
+src/engine/CadViewport.ts	CadViewport.handleVisibilityChange	method	2418	2432	private handleVisibilityChange(): void
+src/engine/CadViewport.ts	CadViewport.getGpuStats	method	2434	2472	public getGpuStats():
+src/engine/CadViewport.ts	CadViewport.updateHoverFromRaycast	method	2474	2489	private updateHoverFromRaycast(): void
+src/engine/CadViewport.ts	CadViewport.drawAnimationFrame	method	2506	2640	private drawAnimationFrame(): boolean
+src/engine/CadViewport.ts	CadViewport.dispose	method	2642	2666	public dispose(): void
 src/engine/FastCadGeometry.ts	QUANT_POS_INV_SCALE	const	16	16	QUANT_POS_INV_SCALE = 64.0
 src/engine/FastCadGeometry.ts	QUANT_POS_SCALE	const	17	17	QUANT_POS_SCALE = 1.0 / QUANT_POS_INV_SCALE
 src/engine/FastCadGeometry.ts	MESH_I16_STRIDE	const	18	18	MESH_I16_STRIDE = 8
@@ -930,23 +933,25 @@ src/engine/FastCadGeometry.ts	resampleShapeSagitta	func	110	153	export function 
 src/engine/FastCadGeometry.ts	nextPow2	func	159	164	function nextPow2(n: number): number
 src/engine/FastCadGeometry.ts	ensureEdgeVertScratch	func	192	205	function ensureEdgeVertScratch(vTableSize: number, vertCount: number): void
 src/engine/FastCadGeometry.ts	ensureEdgeHashScratch	func	207	220	function ensureEdgeHashScratch(eTableSize: number): void
-src/engine/FastCadGeometry.ts	extractPooledCadEdgesArray	func	226	455	export function extractPooledCadEdgesArray( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLe…
-src/engine/FastCadGeometry.ts	extractFastCadEdges	func	457	466	export function extractFastCadEdges( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLengthMm …
-src/engine/FastCadGeometry.ts	qKey	func	474	476	function qKey(n: number): string
-src/engine/FastCadGeometry.ts	maxRadialAtAxisExtreme	func	478	506	function maxRadialAtAxisExtreme( posAttr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, axis: 'x'…
-src/engine/FastCadGeometry.ts	retessellatePrimitiveSagitta	func	508	1151	export function retessellatePrimitiveSagitta( geo: THREE.BufferGeometry, toleranceMm: number ): THREE.BufferG…
-src/engine/FastCadGeometry.ts	isGeometryLikelyOpen	func	1157	1191	export function isGeometryLikelyOpen(geo: THREE.BufferGeometry): boolean
-src/engine/FastCadGeometry.ts	encodeOctahedralNormal16	func	1197	1215	export function encodeOctahedralNormal16( nx: number, ny: number, nz: number, out: Int16Array, offset: number…
-src/engine/FastCadGeometry.ts	smoothCreaseNormals	func	1230	1323	export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 38): void
-src/engine/FastCadGeometry.ts	CompactEntryInput	interface	1329	1337	export interface CompactEntryInput
-src/engine/FastCadGeometry.ts	WeldedPageEntrySpan	interface	1339	1343	export interface WeldedPageEntrySpan
-src/engine/FastCadGeometry.ts	CompactWeldedPage	interface	1345	1350	export interface CompactWeldedPage
-src/engine/FastCadGeometry.ts	clampI16	func	1352	1354	function clampI16(v: number): number
-src/engine/FastCadGeometry.ts	weldEntriesRangeToPage	func	1356	1555	function weldEntriesRangeToPage( entries: ReadonlyArray<CompactEntryInput>, startEntry: number, endEntry: num…
-src/engine/FastCadGeometry.ts	buildCompactWeldedPagesFromEntries	func	1561	1585	export function buildCompactWeldedPagesFromEntries( entries: ReadonlyArray<CompactEntryInput>, omitUv = false…
-src/engine/FastCadGeometry.ts	RawEdgeChunk	interface	1591	1596	export interface RawEdgeChunk
-src/engine/FastCadGeometry.ts	IndexedEdgeBuildResult	interface	1598	1602	export interface IndexedEdgeBuildResult
-src/engine/FastCadGeometry.ts	buildIndexedEdgeGeometry	func	1604	1728	export function buildIndexedEdgeGeometry( chunks: ReadonlyArray<RawEdgeChunk> ): IndexedEdgeBuildResult | null
+src/engine/FastCadGeometry.ts	extractPooledCadEdgesArray	func	226	472	export function extractPooledCadEdgesArray( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLe…
+src/engine/FastCadGeometry.ts	extractFastCadEdges	func	474	483	export function extractFastCadEdges( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLengthMm …
+src/engine/FastCadGeometry.ts	qKey	func	491	493	function qKey(n: number): string
+src/engine/FastCadGeometry.ts	maxRadialAtAxisExtreme	func	495	523	function maxRadialAtAxisExtreme( posAttr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, axis: 'x'…
+src/engine/FastCadGeometry.ts	computeAreaOrientationSignature	func	533	585	function computeAreaOrientationSignature( geo: THREE.BufferGeometry, cx: number, cy: number, cz: number, sx: …
+src/engine/FastCadGeometry.ts	orientationSignatureError	func	587	593	function orientationSignatureError(a: Float32Array, b: Float32Array): number
+src/engine/FastCadGeometry.ts	retessellatePrimitiveSagitta	func	595	1279	export function retessellatePrimitiveSagitta( geo: THREE.BufferGeometry, toleranceMm: number ): THREE.BufferG…
+src/engine/FastCadGeometry.ts	isGeometryLikelyOpen	func	1285	1319	export function isGeometryLikelyOpen(geo: THREE.BufferGeometry): boolean
+src/engine/FastCadGeometry.ts	encodeOctahedralNormal16	func	1325	1343	export function encodeOctahedralNormal16( nx: number, ny: number, nz: number, out: Int16Array, offset: number…
+src/engine/FastCadGeometry.ts	smoothCreaseNormals	func	1358	1474	export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 38): void
+src/engine/FastCadGeometry.ts	CompactEntryInput	interface	1480	1488	export interface CompactEntryInput
+src/engine/FastCadGeometry.ts	WeldedPageEntrySpan	interface	1490	1494	export interface WeldedPageEntrySpan
+src/engine/FastCadGeometry.ts	CompactWeldedPage	interface	1496	1501	export interface CompactWeldedPage
+src/engine/FastCadGeometry.ts	clampI16	func	1503	1505	function clampI16(v: number): number
+src/engine/FastCadGeometry.ts	weldEntriesRangeToPage	func	1507	1706	function weldEntriesRangeToPage( entries: ReadonlyArray<CompactEntryInput>, startEntry: number, endEntry: num…
+src/engine/FastCadGeometry.ts	buildCompactWeldedPagesFromEntries	func	1712	1738	export function buildCompactWeldedPagesFromEntries( entries: ReadonlyArray<CompactEntryInput>, omitUv = false…
+src/engine/FastCadGeometry.ts	RawEdgeChunk	interface	1744	1749	export interface RawEdgeChunk
+src/engine/FastCadGeometry.ts	IndexedEdgeBuildResult	interface	1751	1755	export interface IndexedEdgeBuildResult
+src/engine/FastCadGeometry.ts	buildIndexedEdgeGeometry	func	1757	1881	export function buildIndexedEdgeGeometry( chunks: ReadonlyArray<RawEdgeChunk> ): IndexedEdgeBuildResult | null
 src/engine/GpuOptimizer.ts	GpuProfile	interface	3	22	export interface GpuProfile
 src/engine/GpuOptimizer.ts	GPU_PROFILE	const	79	79	GPU_PROFILE: GpuProfile = detectGpuProfile()
 src/engine/GpuOptimizer.ts	NATIVE_HI_TEX_W	const	83	83	NATIVE_HI_TEX_W = 512
@@ -979,101 +984,101 @@ src/playground/CadPlaygroundStudio.ts	PlaygroundTemplateId	type	53	53	export typ
 src/playground/CadPlaygroundStudio.ts	PlaygroundCameraView	type	54	54	export type PlaygroundCameraView = 'iso' | 'front' | 'side' | 'top' | 'back';
 src/playground/CadPlaygroundStudio.ts	PlaygroundShadingMode	type	55	55	export type PlaygroundShadingMode = 'solid' | 'xray' | 'wireframe';
 src/playground/CadPlaygroundStudio.ts	PlaygroundMotionStage	type	56	56	export type PlaygroundMotionStage = 'sharp' | 'lite' | 'fast';
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio	class	318	4234	export class CadPlaygroundStudio
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.markSceneDirty	method	631	636	private markSceneDirty(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.scheduleDeferredRender	method	638	646	private scheduleDeferredRender(delayMs = 12): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.pushOverlaySeg	method	651	680	private pushOverlaySeg( x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, g:…
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.pushOverlayBox	method	682	700	private pushOverlayBox(box: THREE.Box3, r: number, g: number, b: number): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.rebuildStaticOverlayPrefix	method	702	784	private rebuildStaticOverlayPrefix(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.rebuildOverlayLines	method	786	896	private rebuildOverlayLines(forceStatic = false): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.disposeMegaBatches	method	901	926	private disposeMegaBatches(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getCurrentBatchMaterial	method	928	933	private getCurrentBatchMaterial(isGlass: boolean): THREE.Material
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncInstanceMatrix	method	935	959	private syncInstanceMatrix(inst: PlacedInstance): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncInstanceVisibility	method	961	969	private syncInstanceVisibility(inst: PlacedInstance): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.rebuildMegaBatches	method	971	1088	private rebuildMegaBatches(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.attachInstanceToMegaBatches	method	1091	1162	private attachInstanceToMegaBatches(inst: PlacedInstance): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.buildDom	method	1164	1557	private buildDom(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.initVirtualCatalog	method	1559	1620	private initVirtualCatalog(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.isOpen	method	1622	1624	public isOpen(): boolean
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getPlaygroundMotionStage	method	1626	1628	public getPlaygroundMotionStage(): PlaygroundMotionStage
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getCameraZoomBounds	method	1630	1636	public getCameraZoomBounds():
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setPlaygroundMotionStage	method	1638	1656	public setPlaygroundMotionStage(stage: PlaygroundMotionStage): boolean
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.ensurePgFastBlitResources	method	1658	1698	private ensurePgFastBlitResources(cssW: number, cssH: number): boolean
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.disposePgFastBlitResources	method	1700	1718	private disposePgFastBlitResources(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.updatePgDynamicClipPlanes	method	1720	1727	private updatePgDynamicClipPlanes(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.open	method	1729	1846	public async open(): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.close	method	1848	1895	public close(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.handleResize	method	1897	1904	private handleResize(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setDesignProfile	method	1906	1917	public setDesignProfile(profile: CameraDesignProfile): CameraEngineeringReport
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setExamStrictness	method	1919	1932	public setExamStrictness(mode: ExamStrictnessMode): CameraEngineeringReport
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyExamAutoRepair	method	1934	1975	public applyExamAutoRepair(): number
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.initExamWorker	method	1977	2002	private initExamWorker(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.scheduleWorkerEvaluation	method	2004	2027	private scheduleWorkerEvaluation(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setShadingMode	method	2029	2036	public setShadingMode(mode: PlaygroundShadingMode): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyAllVisualMaterials	method	2044	2094	private applyAllVisualMaterials(forceColor = false): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.computeWorkspaceBounds	method	2096	2110	private computeWorkspaceBounds(outBox: THREE.Box3): THREE.Box3
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setCameraView	method	2112	2137	public setCameraView(view: PlaygroundCameraView): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.populateUnitFilter	method	2139	2154	private populateUnitFilter( units: readonly
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderCatalogList	method	2159	2201	private renderCatalogList(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderVisibleCatalogRows	method	2203	2241	private renderVisibleCatalogRows(overrideScrollTop?: number): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.showToast	method	2243	2251	private showToast(msg: string): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.beginLoading	method	2253	2261	private beginLoading(): () => void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.nextInstanceUid	method	2263	2269	private nextInstanceUid(): string
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.createPlacedInstanceSync	method	2271	2325	private createPlacedInstanceSync(
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.spawnPart	method	2327	2369	public async spawnPart(
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.loadTemplate	method	2371	2532	public async loadTemplate(templateId: PlaygroundTemplateId): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.loadStarterCameraKit	method	2534	2536	public async loadStarterCameraKit(): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncTransformAttachment	method	2538	2551	private syncTransformAttachment(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.clearAllPartsInternal	method	2553	2566	private clearAllPartsInternal(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.clearAllParts	method	2568	2580	public clearAllParts(recordHistory = true): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getSelectedInstance	method	2582	2588	private getSelectedInstance(): PlacedInstance | null
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.selectInstance	method	2590	2599	public selectInstance(uid: string | null): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.toggleHidePart	method	2601	2614	private toggleHidePart(uid: string): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.toggleLockPart	method	2616	2627	private toggleLockPart(uid: string): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.autoAlignOpticalChain	method	2630	2674	private autoAlignOpticalChain(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.snapSelectedAdjacent	method	2677	2737	private snapSelectedAdjacent(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setTransformMode	method	2739	2745	private setTransformMode(mode: 'translate' | 'rotate' | 'scale'): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.toggleSpace	method	2747	2752	private toggleSpace(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderLiveTelemetryStrip	method	2754	2803	private renderLiveTelemetryStrip(r: CameraEngineeringReport): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncPlacedSelection	method	2805	2814	private syncPlacedSelection(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderPlacedList	method	2816	2881	private renderPlacedList(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderInspector	method	2883	3087	private renderInspector(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.refreshInspectorValues	method	3089	3104	private refreshInspectorValues(includeFocusedInput = false): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.duplicateSelected	method	3106	3117	private async duplicateSelected(): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.deleteSelected	method	3119	3139	private deleteSelected(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.focusOnInstance	method	3141	3156	private focusOnInstance(inst: PlacedInstance): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.fitCameraToWorkspace	method	3158	3160	public fitCameraToWorkspace(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.buildSnapshots	method	3165	3191	private buildSnapshots(): PlacedPartSnapshot[]
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.estimateSceneTriangles	method	3193	3199	private estimateSceneTriangles(): number
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getPlacedSummary	method	3201	3208	public getPlacedSummary(): Array<
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.movePartByUid	method	3210	3220	public movePartByUid(uid: string, x: number, y: number, z: number): boolean
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyPlyaReport	method	3222	3299	private applyPlyaReport( plya: PlyaPipelineReport, snaps: readonly PlacedPartSnapshot[], deferRender: boolean…
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getV11SealStatus	method	3301	3306	public getV11SealStatus(): V11SealVerification
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.importV11Certificate	method	3308	3322	public importV11Certificate( cert: V11CertificateRecord &
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.importV11CertificateFile	method	3324	3339	private async importV11CertificateFile(file: File): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.refreshPlaygroundV11Seal	method	3341	3393	private refreshPlaygroundV11Seal( snaps: readonly PlacedPartSnapshot[], notifyOnRevoke = true, precomputedSha…
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.runEngineeringEvaluation	method	3395	3419	public runEngineeringEvaluation(force = false, deferRender = false): CameraEngineeringReport
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.runPlyaPipeline	method	3421	3433	public runPlyaPipeline(openModal = true): PlyaPipelineReport
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.refreshLiveBadge	method	3435	3438	private refreshLiveBadge(openModal: boolean, deferRender = false): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.openEvaluationReport	method	3440	3442	public openEvaluationReport(): CameraEngineeringReport
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.closeEvaluationReport	method	3444	3447	public closeEvaluationReport(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderReportModal	method	3449	3684	private renderReportModal( r: CameraEngineeringReport, plya: PlyaPipelineReport | null = this.lastPlyaReport …
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.serializeWorkspace	method	3689	3704	private serializeWorkspace(): SerializedPartState[]
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.pushHistorySnapshot	method	3706	3711	private pushHistorySnapshot(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncUndoRedoButtons	method	3713	3716	private syncUndoRedoButtons(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.findMissingBlueprintKeys	method	3718	3721	private findMissingBlueprintKeys(state: SerializedPartState[]): string[]
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.restoreSnapshotSync	method	3723	3820	private restoreSnapshotSync(snapshot: WorkspaceSnapshot, deferRender = false): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.undo	method	3822	3824	public async undo(): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.redo	method	3826	3828	public async redo(): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyHistory	method	3830	3863	private async applyHistory(redo: boolean): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.downloadTextFile	method	3865	3876	private downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.exportBlueprintJson	method	3878	3891	private exportBlueprintJson(): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.sanitizeImportedParts	method	3893	3935	private sanitizeImportedParts(rawParts: unknown[]): SerializedPartState[]
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.importBlueprintFile	method	3937	3978	private async importBlueprintFile(file: File): Promise<void>
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.onCanvasPointerDown	method	3983	3985	private onCanvasPointerDown(e: PointerEvent): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.onCanvasPointerUp	method	3987	4143	private onCanvasPointerUp(e: PointerEvent): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.onKeyDown	method	4145	4203	private onKeyDown(e: KeyboardEvent): void
-src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.dispose	method	4205	4233	public dispose(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio	class	318	4285	export class CadPlaygroundStudio
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.markSceneDirty	method	639	645	private markSceneDirty(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.scheduleDeferredRender	method	647	655	private scheduleDeferredRender(delayMs = 12): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.pushOverlaySeg	method	660	689	private pushOverlaySeg( x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, g:…
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.pushOverlayBox	method	691	709	private pushOverlayBox(box: THREE.Box3, r: number, g: number, b: number): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.rebuildStaticOverlayPrefix	method	711	794	private rebuildStaticOverlayPrefix(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.rebuildOverlayLines	method	796	906	private rebuildOverlayLines(forceStatic = false): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.disposeMegaBatches	method	911	936	private disposeMegaBatches(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getCurrentBatchMaterial	method	938	943	private getCurrentBatchMaterial(isGlass: boolean): THREE.Material
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncInstanceMatrix	method	945	969	private syncInstanceMatrix(inst: PlacedInstance): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncInstanceVisibility	method	971	979	private syncInstanceVisibility(inst: PlacedInstance): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.rebuildMegaBatches	method	981	1098	private rebuildMegaBatches(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.attachInstanceToMegaBatches	method	1101	1172	private attachInstanceToMegaBatches(inst: PlacedInstance): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.buildDom	method	1174	1567	private buildDom(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.initVirtualCatalog	method	1569	1630	private initVirtualCatalog(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.isOpen	method	1632	1634	public isOpen(): boolean
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getPlaygroundMotionStage	method	1636	1638	public getPlaygroundMotionStage(): PlaygroundMotionStage
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getCameraZoomBounds	method	1640	1646	public getCameraZoomBounds():
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setPlaygroundMotionStage	method	1648	1666	public setPlaygroundMotionStage(stage: PlaygroundMotionStage): boolean
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.ensurePgFastBlitResources	method	1668	1708	private ensurePgFastBlitResources(cssW: number, cssH: number): boolean
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.disposePgFastBlitResources	method	1710	1728	private disposePgFastBlitResources(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.updatePgDynamicClipPlanes	method	1730	1737	private updatePgDynamicClipPlanes(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.open	method	1739	1858	public async open(): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.close	method	1860	1912	public close(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.handleResize	method	1914	1921	private handleResize(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setDesignProfile	method	1923	1934	public setDesignProfile(profile: CameraDesignProfile): CameraEngineeringReport
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setExamStrictness	method	1936	1950	public setExamStrictness(mode: ExamStrictnessMode): CameraEngineeringReport
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyExamAutoRepair	method	1952	1993	public applyExamAutoRepair(): number
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.initExamWorker	method	1995	2039	private initExamWorker(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.scheduleWorkerEvaluation	method	2041	2066	private scheduleWorkerEvaluation(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setShadingMode	method	2068	2075	public setShadingMode(mode: PlaygroundShadingMode): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyAllVisualMaterials	method	2083	2133	private applyAllVisualMaterials(forceColor = false): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.computeWorkspaceBounds	method	2135	2149	private computeWorkspaceBounds(outBox: THREE.Box3): THREE.Box3
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setCameraView	method	2151	2176	public setCameraView(view: PlaygroundCameraView): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.populateUnitFilter	method	2178	2193	private populateUnitFilter( units: readonly
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderCatalogList	method	2198	2240	private renderCatalogList(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderVisibleCatalogRows	method	2242	2280	private renderVisibleCatalogRows(overrideScrollTop?: number): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.showToast	method	2282	2290	private showToast(msg: string): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.beginLoading	method	2292	2300	private beginLoading(): () => void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.nextInstanceUid	method	2302	2308	private nextInstanceUid(): string
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.createPlacedInstanceSync	method	2310	2364	private createPlacedInstanceSync(
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.spawnPart	method	2366	2408	public async spawnPart(
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.loadTemplate	method	2410	2571	public async loadTemplate(templateId: PlaygroundTemplateId): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.loadStarterCameraKit	method	2573	2575	public async loadStarterCameraKit(): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncTransformAttachment	method	2577	2590	private syncTransformAttachment(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.clearAllPartsInternal	method	2592	2605	private clearAllPartsInternal(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.clearAllParts	method	2607	2619	public clearAllParts(recordHistory = true): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getSelectedInstance	method	2621	2627	private getSelectedInstance(): PlacedInstance | null
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.selectInstance	method	2629	2638	public selectInstance(uid: string | null): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.toggleHidePart	method	2640	2653	private toggleHidePart(uid: string): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.toggleLockPart	method	2655	2666	private toggleLockPart(uid: string): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.autoAlignOpticalChain	method	2669	2713	private autoAlignOpticalChain(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.snapSelectedAdjacent	method	2716	2776	private snapSelectedAdjacent(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.setTransformMode	method	2778	2784	private setTransformMode(mode: 'translate' | 'rotate' | 'scale'): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.toggleSpace	method	2786	2791	private toggleSpace(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderLiveTelemetryStrip	method	2793	2842	private renderLiveTelemetryStrip(r: CameraEngineeringReport): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncPlacedSelection	method	2844	2853	private syncPlacedSelection(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderPlacedList	method	2855	2920	private renderPlacedList(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderInspector	method	2922	3126	private renderInspector(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.refreshInspectorValues	method	3128	3143	private refreshInspectorValues(includeFocusedInput = false): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.duplicateSelected	method	3145	3156	private async duplicateSelected(): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.deleteSelected	method	3158	3178	private deleteSelected(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.focusOnInstance	method	3180	3195	private focusOnInstance(inst: PlacedInstance): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.fitCameraToWorkspace	method	3197	3199	public fitCameraToWorkspace(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.buildSnapshots	method	3204	3230	private buildSnapshots(): PlacedPartSnapshot[]
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.estimateSceneTriangles	method	3232	3238	private estimateSceneTriangles(): number
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getPlacedSummary	method	3240	3247	public getPlacedSummary(): Array<
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.movePartByUid	method	3249	3259	public movePartByUid(uid: string, x: number, y: number, z: number): boolean
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyPlyaReport	method	3261	3338	private applyPlyaReport( plya: PlyaPipelineReport, snaps: readonly PlacedPartSnapshot[], deferRender: boolean…
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.getV11SealStatus	method	3340	3345	public getV11SealStatus(): V11SealVerification
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.importV11Certificate	method	3347	3361	public importV11Certificate( cert: V11CertificateRecord &
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.importV11CertificateFile	method	3363	3378	private async importV11CertificateFile(file: File): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.refreshPlaygroundV11Seal	method	3380	3432	private refreshPlaygroundV11Seal( snaps: readonly PlacedPartSnapshot[], notifyOnRevoke = true, precomputedSha…
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.runEngineeringEvaluation	method	3434	3458	public runEngineeringEvaluation(force = false, deferRender = false): CameraEngineeringReport
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.runPlyaPipeline	method	3460	3472	public runPlyaPipeline(openModal = true): PlyaPipelineReport
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.refreshLiveBadge	method	3474	3477	private refreshLiveBadge(openModal: boolean, deferRender = false): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.openEvaluationReport	method	3479	3481	public openEvaluationReport(): CameraEngineeringReport
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.closeEvaluationReport	method	3483	3486	public closeEvaluationReport(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.renderReportModal	method	3488	3723	private renderReportModal( r: CameraEngineeringReport, plya: PlyaPipelineReport | null = this.lastPlyaReport …
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.serializeWorkspace	method	3728	3743	private serializeWorkspace(): SerializedPartState[]
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.pushHistorySnapshot	method	3745	3750	private pushHistorySnapshot(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.syncUndoRedoButtons	method	3752	3755	private syncUndoRedoButtons(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.findMissingBlueprintKeys	method	3757	3760	private findMissingBlueprintKeys(state: SerializedPartState[]): string[]
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.restoreSnapshotSync	method	3762	3859	private restoreSnapshotSync(snapshot: WorkspaceSnapshot, deferRender = false): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.undo	method	3861	3863	public async undo(): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.redo	method	3865	3867	public async redo(): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.applyHistory	method	3869	3902	private async applyHistory(redo: boolean): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.downloadTextFile	method	3904	3915	private downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.exportBlueprintJson	method	3917	3930	private exportBlueprintJson(): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.sanitizeImportedParts	method	3932	3985	private sanitizeImportedParts(rawParts: unknown[]): SerializedPartState[]
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.importBlueprintFile	method	3987	4028	private async importBlueprintFile(file: File): Promise<void>
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.onCanvasPointerDown	method	4033	4035	private onCanvasPointerDown(e: PointerEvent): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.onCanvasPointerUp	method	4037	4194	private onCanvasPointerUp(e: PointerEvent): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.onKeyDown	method	4196	4254	private onKeyDown(e: KeyboardEvent): void
+src/playground/CadPlaygroundStudio.ts	CadPlaygroundStudio.dispose	method	4256	4284	public dispose(): void
 src/playground/CameraEngineeringGrader.ts	CameraDesignProfile	type	4	10	export type CameraDesignProfile =
 src/playground/CameraEngineeringGrader.ts	CAMERA_PROFILE_LABELS	const	12	19	CAMERA_PROFILE_LABELS: Record<CameraDesignProfile, string> =
 src/playground/CameraEngineeringGrader.ts	PlacedPartSnapshot	interface	21	33	export interface PlacedPartSnapshot
@@ -1081,8 +1086,8 @@ src/playground/CameraEngineeringGrader.ts	GraderCategoryResult	interface	35	44	e
 src/playground/CameraEngineeringGrader.ts	PartDiagnosticFlag	interface	46	50	export interface PartDiagnosticFlag
 src/playground/CameraEngineeringGrader.ts	CameraPhysicalTelemetry	interface	52	60	export interface CameraPhysicalTelemetry
 src/playground/CameraEngineeringGrader.ts	CameraEngineeringReport	interface	62	91	export interface CameraEngineeringReport
-src/playground/CameraEngineeringGrader.ts	evaluateCustomCamera	func	225	1102	export function evaluateCustomCamera( parts: readonly PlacedPartSnapshot[], requestedProfile: CameraDesignPro…
-src/playground/CameraEngineeringGrader.ts	renderEngineeringRadarSvg	func	1108	1162	export function renderEngineeringRadarSvg(report: CameraEngineeringReport): string
+src/playground/CameraEngineeringGrader.ts	evaluateCustomCamera	func	228	1105	export function evaluateCustomCamera( parts: readonly PlacedPartSnapshot[], requestedProfile: CameraDesignPro…
+src/playground/CameraEngineeringGrader.ts	renderEngineeringRadarSvg	func	1111	1165	export function renderEngineeringRadarSvg(report: CameraEngineeringReport): string
 src/playground/PartGeometryExtractor.ts	EngineeringRole	type	30	46	type EngineeringRole = union(16 members)
 src/playground/PartGeometryExtractor.ts	PG_ROLE_CHIP_BITS	const	48	60	PG_ROLE_CHIP_BITS =
 src/playground/PartGeometryExtractor.ts	CatalogPartEntry	interface	62	73	export interface CatalogPartEntry
@@ -1090,60 +1095,60 @@ src/playground/PartGeometryExtractor.ts	CatalogUnitSummary	interface	75	80	expor
 src/playground/PartGeometryExtractor.ts	QuantizedGeoPack	interface	82	90	export interface QuantizedGeoPack
 src/playground/PartGeometryExtractor.ts	ExtractedPartBlueprint	interface	92	100	export interface ExtractedPartBlueprint
 src/playground/PartGeometryExtractor.ts	classifyEngineeringRole	func	123	175	export function classifyEngineeringRole(unitId: string, part: UnitPartMeta): EngineeringRole
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor	class	392	861	export class PartGeometryExtractor
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.ensureCatalogLoaded	method	407	512	public async ensureCatalogLoaded(): Promise<
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getEntry	method	514	516	public getEntry(key: string): CatalogPartEntry | undefined
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getAllEntries	method	518	520	public getAllEntries(): readonly CatalogPartEntry[]
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getUnitSummaries	method	522	524	public getUnitSummaries(): readonly CatalogUnitSummary[]
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getUnitIndex	method	526	528	public getUnitIndex(unitId: string): number
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getBlueprintSync	method	530	532	public getBlueprintSync(key: string): ExtractedPartBlueprint | null
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.decodeBase64Bytes	method	547	559	private static decodeBase64Bytes(b64: string): Uint8Array
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.decodeQuantizedPack	method	561	601	private static decodeQuantizedPack(raw:
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.ensurePrebakedLoaded	method	603	619	private ensurePrebakedLoaded(): Promise<void>
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.extractPartsBatch	method	628	692	public async extractPartsBatch(keys: readonly string[], bypassPrebaked = false): Promise<void>
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.extractUnitSubset	method	694	845	private async extractUnitSubset(unitId: string, onlyPartIds: ReadonlySet<string>): Promise<void>
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getBlueprint	method	847	852	public async getBlueprint(key: string): Promise<ExtractedPartBlueprint | null>
-src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.dispose	method	854	860	public dispose(): void
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor	class	392	893	export class PartGeometryExtractor
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.ensureCatalogLoaded	method	411	544	public async ensureCatalogLoaded(): Promise<
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getEntry	method	546	548	public getEntry(key: string): CatalogPartEntry | undefined
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getAllEntries	method	550	552	public getAllEntries(): readonly CatalogPartEntry[]
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getUnitSummaries	method	554	556	public getUnitSummaries(): readonly CatalogUnitSummary[]
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getUnitIndex	method	558	560	public getUnitIndex(unitId: string): number
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getBlueprintSync	method	562	564	public getBlueprintSync(key: string): ExtractedPartBlueprint | null
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.decodeBase64Bytes	method	579	591	private static decodeBase64Bytes(b64: string): Uint8Array
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.decodeQuantizedPack	method	593	633	private static decodeQuantizedPack(raw:
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.ensurePrebakedLoaded	method	635	651	private ensurePrebakedLoaded(): Promise<void>
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.extractPartsBatch	method	660	724	public async extractPartsBatch(keys: readonly string[], bypassPrebaked = false): Promise<void>
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.extractUnitSubset	method	726	877	private async extractUnitSubset(unitId: string, onlyPartIds: ReadonlySet<string>): Promise<void>
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.getBlueprint	method	879	884	public async getBlueprint(key: string): Promise<ExtractedPartBlueprint | null>
+src/playground/PartGeometryExtractor.ts	PartGeometryExtractor.dispose	method	886	892	public dispose(): void
 src/playground/PlyaVerificationPipeline.ts	PlyaToolId	type	44	44	export type PlyaToolId = PlyaV2SolverId;
 src/playground/PlyaVerificationPipeline.ts	PlyaToolResult	interface	46	59	export interface PlyaToolResult
 src/playground/PlyaVerificationPipeline.ts	PlyaWebContext	interface	61	65	export interface PlyaWebContext
 src/playground/PlyaVerificationPipeline.ts	PlyaIndustrialMetrics	interface	67	84	export interface PlyaIndustrialMetrics
 src/playground/PlyaVerificationPipeline.ts	PlyaPipelineReport	interface	86	105	export interface PlyaPipelineReport
-src/playground/PlyaVerificationPipeline.ts	serializeSnapshotsForExamEngine	func	110	164	export function serializeSnapshotsForExamEngine(parts: readonly PlacedPartSnapshot[]): SerializedPgPart[]
-src/playground/PlyaVerificationPipeline.ts	buildPlyaReportFromDeepPhysics	func	169	291	export function buildPlyaReportFromDeepPhysics( parts: readonly PlacedPartSnapshot[], profile: CameraDesignPr…
-src/playground/PlyaVerificationPipeline.ts	runPlyaVerificationPipeline	func	296	305	export function runPlyaVerificationPipeline( parts: readonly PlacedPartSnapshot[], profile: CameraDesignProfi…
-src/playground/PlyaVerificationPipeline.ts	generatePlaygroundKiCadSchematic	func	310	393	export function generatePlaygroundKiCadSchematic( parts: readonly PlacedPartSnapshot[], plya: PlyaPipelineRep…
-src/playground/PlyaVerificationPipeline.ts	generatePlaygroundNgspiceNetlist	func	398	445	export function generatePlaygroundNgspiceNetlist( parts: readonly PlacedPartSnapshot[], plya: PlyaPipelineRep…
-src/playground/PlyaVerificationPipeline.ts	generatePlaygroundCalculiXDeck	func	450	483	export function generatePlaygroundCalculiXDeck( parts: readonly PlacedPartSnapshot[], plya: PlyaPipelineRepor…
-src/playground/PlyaVerificationPipeline.ts	generatePlaygroundExamWorkspaceJson	func	491	530	export function generatePlaygroundExamWorkspaceJson( parts: readonly PlacedPartSnapshot[], plya: PlyaPipeline…
+src/playground/PlyaVerificationPipeline.ts	serializeSnapshotsForExamEngine	func	110	167	export function serializeSnapshotsForExamEngine(parts: readonly PlacedPartSnapshot[]): SerializedPgPart[]
+src/playground/PlyaVerificationPipeline.ts	buildPlyaReportFromDeepPhysics	func	172	294	export function buildPlyaReportFromDeepPhysics( parts: readonly PlacedPartSnapshot[], profile: CameraDesignPr…
+src/playground/PlyaVerificationPipeline.ts	runPlyaVerificationPipeline	func	299	308	export function runPlyaVerificationPipeline( parts: readonly PlacedPartSnapshot[], profile: CameraDesignProfi…
+src/playground/PlyaVerificationPipeline.ts	generatePlaygroundKiCadSchematic	func	313	396	export function generatePlaygroundKiCadSchematic( parts: readonly PlacedPartSnapshot[], plya: PlyaPipelineRep…
+src/playground/PlyaVerificationPipeline.ts	generatePlaygroundNgspiceNetlist	func	401	449	export function generatePlaygroundNgspiceNetlist( parts: readonly PlacedPartSnapshot[], plya: PlyaPipelineRep…
+src/playground/PlyaVerificationPipeline.ts	generatePlaygroundCalculiXDeck	func	454	487	export function generatePlaygroundCalculiXDeck( parts: readonly PlacedPartSnapshot[], plya: PlyaPipelineRepor…
+src/playground/PlyaVerificationPipeline.ts	generatePlaygroundExamWorkspaceJson	func	495	534	export function generatePlaygroundExamWorkspaceJson( parts: readonly PlacedPartSnapshot[], plya: PlyaPipeline…
 src/playground/exam_core/BrowserPhysicsSolvers.ts	ExamStrictnessMode	type	27	27	export type ExamStrictnessMode = 'design' | 'exam_strict';
 src/playground/exam_core/BrowserPhysicsSolvers.ts	PlyaV2SolverId	type	29	54	type PlyaV2SolverId = union(24 members)
-src/playground/exam_core/BrowserPhysicsSolvers.ts	SerializedPgPart	interface	56	69	export interface SerializedPgPart
-src/playground/exam_core/BrowserPhysicsSolvers.ts	PgAssertionRecord	interface	71	80	export interface PgAssertionRecord
-src/playground/exam_core/BrowserPhysicsSolvers.ts	PgSolverSummary	interface	82	95	export interface PgSolverSummary
-src/playground/exam_core/BrowserPhysicsSolvers.ts	PgPartVisualDiagnostic	interface	97	102	export interface PgPartVisualDiagnostic
-src/playground/exam_core/BrowserPhysicsSolvers.ts	PgDeepPhysicsReport	interface	104	164	export interface PgDeepPhysicsReport
-src/playground/exam_core/BrowserPhysicsSolvers.ts	runExamInheritedPlaygroundGrader	func	269	1443	export function runExamInheritedPlaygroundGrader( parts: readonly SerializedPgPart[], strictness: ExamStrictn…
-src/playground/exam_core/ExactMeshBvh.ts	LocalMeshSummary	interface	12	21	export interface LocalMeshSummary
-src/playground/exam_core/ExactMeshBvh.ts	WorldMeshBvh	interface	23	34	export interface WorldMeshBvh
-src/playground/exam_core/ExactMeshBvh.ts	getLocalMeshSummary	func	109	131	export function getLocalMeshSummary(bp: ExtractedPartBlueprint): LocalMeshSummary
-src/playground/exam_core/ExactMeshBvh.ts	transformLocalTrisToWorld	func	136	152	export function transformLocalTrisToWorld(localTris: Float32Array, matElems: ArrayLike<number>): Float32Array
-src/playground/exam_core/ExactMeshBvh.ts	buildWorldMeshBvh	func	157	259	export function buildWorldMeshBvh(tris: Float32Array, fallbackBox: readonly [number, number, number, number, …
-src/playground/exam_core/ExactMeshBvh.ts	MeshPairDistanceResult	interface	383	389	export interface MeshPairDistanceResult
-src/playground/exam_core/ExactMeshBvh.ts	queryMeshPairExact	func	394	545	export function queryMeshPairExact( A: WorldMeshBvh, B: WorldMeshBvh, maxSearchDistMm = 40.0 ): MeshPairDista…
-src/playground/exam_core/ExactMeshBvh.ts	rayHitMeshBvh	func	616	677	export function rayHitMeshBvh( bvh: WorldMeshBvh, ox: number, oy: number, oz: number, dx: number, dy: number,…
-src/playground/exam_core/ExamPlaygroundWorker.ts	ExamWorkerRequest	interface	13	18	export interface ExamWorkerRequest
-src/playground/exam_core/ExamPlaygroundWorker.ts	ExamWorkerResponse	interface	20	23	export interface ExamWorkerResponse
+src/playground/exam_core/BrowserPhysicsSolvers.ts	SerializedPgPart	interface	56	70	export interface SerializedPgPart
+src/playground/exam_core/BrowserPhysicsSolvers.ts	PgAssertionRecord	interface	72	81	export interface PgAssertionRecord
+src/playground/exam_core/BrowserPhysicsSolvers.ts	PgSolverSummary	interface	83	96	export interface PgSolverSummary
+src/playground/exam_core/BrowserPhysicsSolvers.ts	PgPartVisualDiagnostic	interface	98	103	export interface PgPartVisualDiagnostic
+src/playground/exam_core/BrowserPhysicsSolvers.ts	PgDeepPhysicsReport	interface	105	165	export interface PgDeepPhysicsReport
+src/playground/exam_core/BrowserPhysicsSolvers.ts	runExamInheritedPlaygroundGrader	func	356	1545	export function runExamInheritedPlaygroundGrader( parts: readonly SerializedPgPart[], strictness: ExamStrictn…
+src/playground/exam_core/ExactMeshBvh.ts	LocalMeshSummary	interface	12	22	export interface LocalMeshSummary
+src/playground/exam_core/ExactMeshBvh.ts	WorldMeshBvh	interface	24	36	export interface WorldMeshBvh
+src/playground/exam_core/ExactMeshBvh.ts	getLocalMeshSummary	func	112	135	export function getLocalMeshSummary(bp: ExtractedPartBlueprint): LocalMeshSummary
+src/playground/exam_core/ExactMeshBvh.ts	transformLocalTrisToWorld	func	140	156	export function transformLocalTrisToWorld(localTris: Float32Array, matElems: ArrayLike<number>): Float32Array
+src/playground/exam_core/ExactMeshBvh.ts	buildWorldMeshBvh	func	161	269	export function buildWorldMeshBvh( tris: Float32Array, fallbackBox: readonly [number, number, number, number,…
+src/playground/exam_core/ExactMeshBvh.ts	MeshPairDistanceResult	interface	460	466	export interface MeshPairDistanceResult
+src/playground/exam_core/ExactMeshBvh.ts	queryMeshPairExact	func	471	688	export function queryMeshPairExact( A: WorldMeshBvh, B: WorldMeshBvh, maxSearchDistMm = 40.0 ): MeshPairDista…
+src/playground/exam_core/ExactMeshBvh.ts	rayHitMeshBvh	func	773	859	export function rayHitMeshBvh( bvh: WorldMeshBvh, ox: number, oy: number, oz: number, dx: number, dy: number,…
+src/playground/exam_core/ExamPlaygroundWorker.ts	ExamWorkerRequest	interface	13	19	export interface ExamWorkerRequest
+src/playground/exam_core/ExamPlaygroundWorker.ts	ExamWorkerResponse	interface	21	25	export interface ExamWorkerResponse
 src/playground/exam_core/MaterialPhysicsDb.ts	MaterialPhysicsRecord	interface	8	30	export interface MaterialPhysicsRecord
 src/playground/exam_core/MaterialPhysicsDb.ts	PG_MATERIAL_PRESETS	const	32	121	PG_MATERIAL_PRESETS: Readonly<Record<string, MaterialPhysicsRecord>> = Object.freeze(
-src/playground/exam_core/MaterialPhysicsDb.ts	resolvePlaygroundMaterial	func	123	161	export function resolvePlaygroundMaterial(entry: Pick<CatalogPartEntry, 'partId' | 'title' | 'subtitle' | 'ca…
-src/playground/exam_core/MaterialPhysicsDb.ts	computeGalvanicDeltaV	func	163	166	export function computeGalvanicDeltaV(a: MaterialPhysicsRecord, b: MaterialPhysicsRecord): number | null
+src/playground/exam_core/MaterialPhysicsDb.ts	resolvePlaygroundMaterial	func	123	162	export function resolvePlaygroundMaterial(entry: Pick<CatalogPartEntry, 'partId' | 'title' | 'subtitle' | 'ca…
+src/playground/exam_core/MaterialPhysicsDb.ts	computeGalvanicDeltaV	func	164	167	export function computeGalvanicDeltaV(a: MaterialPhysicsRecord, b: MaterialPhysicsRecord): number | null
 src/playground/exam_core/V11BrowserSolversExt.ts	V11ExtInputs	interface	20	38	export interface V11ExtInputs
 src/playground/exam_core/V11BrowserSolversExt.ts	V11ExtResult	interface	40	46	export interface V11ExtResult
 src/playground/exam_core/V11BrowserSolversExt.ts	runV11BrowserSolversExtension	func	51	417	export function runV11BrowserSolversExtension(inp: V11ExtInputs): V11ExtResult
 src/ui/ExplanationDrawer.ts	DrawerViewTab	type	6	6	export type DrawerViewTab = 'all' | 'diagram' | 'explanation';
 src/ui/ExplanationDrawer.ts	ExplanationDrawerHandlers	interface	8	20	export interface ExplanationDrawerHandlers
-src/ui/ExplanationDrawer.ts	ExplanationDrawer	class	187	1156	export class ExplanationDrawer
+src/ui/ExplanationDrawer.ts	ExplanationDrawer	class	187	1181	export class ExplanationDrawer
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.bindLightboxGestures	method	412	486	private bindLightboxGestures(): void
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.stepLightboxZoom	method	488	495	private stepLightboxZoom(delta: number): void
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.resetLightboxTransform	method	497	502	private resetLightboxTransform(): void
@@ -1153,91 +1158,98 @@ src/ui/ExplanationDrawer.ts	ExplanationDrawer.setViewTab	method	519	527	public s
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.setLightboxOpen	method	529	537	public setLightboxOpen(open: boolean, rotated = false): void
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.openLightbox	method	539	555	private openLightbox(title: string, svgMarkup: string, startRotated = false): void
 src/ui/ExplanationDrawer.ts	ExplanationDrawer.closeLightbox	method	557	562	private closeLightbox(): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.renderPopulatedPart	method	564	1066	private renderPopulatedPart(part: CadPart, exp: PartExplanation, seq: number): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.getMiraiEdition	method	1068	1070	public getMiraiEdition(): 'beginner' | 'expert'
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.setMiraiEdition	method	1072	1085	public setMiraiEdition(edition: 'beginner' | 'expert', notify = false): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.isLightboxOpen	method	1087	1089	public isLightboxOpen(): boolean
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.clearPartState	method	1091	1098	private clearPartState(): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.show	method	1100	1124	public show(part: CadPart, isIsolated: boolean): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.setIsolatedState	method	1126	1128	public setIsolatedState(isIsolated: boolean): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.hide	method	1130	1142	public hide(): void
-src/ui/ExplanationDrawer.ts	ExplanationDrawer.dispose	method	1144	1155	public dispose(): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.renderPopulatedPart	method	564	1083	private renderPopulatedPart(part: CadPart, exp: PartExplanation, seq: number): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.getMiraiEdition	method	1085	1087	public getMiraiEdition(): 'beginner' | 'expert'
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.setMiraiEdition	method	1089	1102	public setMiraiEdition(edition: 'beginner' | 'expert', notify = false): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.isLightboxOpen	method	1104	1106	public isLightboxOpen(): boolean
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.clearPartState	method	1108	1115	private clearPartState(): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.show	method	1117	1149	public show(part: CadPart, isIsolated: boolean): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.setIsolatedState	method	1151	1153	public setIsolatedState(isIsolated: boolean): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.hide	method	1155	1167	public hide(): void
+src/ui/ExplanationDrawer.ts	ExplanationDrawer.dispose	method	1169	1180	public dispose(): void
 src/ui/LensOpticsStudio.ts	LensOpticsStudioHandlers	interface	13	18	export interface LensOpticsStudioHandlers
-src/ui/LensOpticsStudio.ts	LensOpticsStudio	class	37	1442	export class LensOpticsStudio
+src/ui/LensOpticsStudio.ts	LensOpticsStudio	class	37	1493	export class LensOpticsStudio
 src/ui/LensOpticsStudio.ts	LensOpticsStudio.getIsOpen	method	96	98	public getIsOpen(): boolean
 src/ui/LensOpticsStudio.ts	LensOpticsStudio.setHoveredPart	method	100	102	public setHoveredPart(partId: string | null): void
 src/ui/LensOpticsStudio.ts	LensOpticsStudio.open	method	104	128	public open(scenario?: OpticalScenarioId, highlightPartId?: string | null): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.close	method	130	158	public close(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggle	method	160	163	public toggle(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggleExpanded	method	165	172	private toggleExpanded(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.buildDom	method	174	376	private buildDom(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.bindBenchInteractions	method	378	441	private bindBenchInteractions(canvas: HTMLCanvasElement): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.applyDragFromCanvasPos	method	443	457	private applyDragFromCanvasPos(x: number, y: number): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.hitTestElement	method	459	466	private hitTestElement(x: number, y: number): OpticalElementSpec | null
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.syncControlsUi	method	468	500	private syncControlsUi(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.updateLiveReadouts	method	502	588	private updateLiveReadouts(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.startLoop	method	590	605	private startLoop(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderOpticalBench	method	610	1024	private renderOpticalBench(): void
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBenchScientificInset	method	1030	1243	private renderBenchScientificInset( ctx: CanvasRenderingContext2D, w: number, h: number, tracedRays: ReturnTy…
-src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBokehAndIrisSimulator	method	1248	1441	private renderBokehAndIrisSimulator(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.close	method	130	156	public close(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.clearDynamicRefs	method	158	175	private clearDynamicRefs(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.dispose	method	177	190	public dispose(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggle	method	192	195	public toggle(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.toggleExpanded	method	197	204	private toggleExpanded(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.buildDom	method	206	408	private buildDom(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.bindBenchInteractions	method	410	473	private bindBenchInteractions(canvas: HTMLCanvasElement): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.applyDragFromCanvasPos	method	475	489	private applyDragFromCanvasPos(x: number, y: number): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.hitTestElement	method	491	498	private hitTestElement(x: number, y: number): OpticalElementSpec | null
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.syncControlsUi	method	500	532	private syncControlsUi(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.updateLiveReadouts	method	534	620	private updateLiveReadouts(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.startLoop	method	622	652	private startLoop(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderOpticalBench	method	657	1071	private renderOpticalBench(): void
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBenchScientificInset	method	1077	1294	private renderBenchScientificInset( ctx: CanvasRenderingContext2D, w: number, h: number, tracedRays: ReturnTy…
+src/ui/LensOpticsStudio.ts	LensOpticsStudio.renderBokehAndIrisSimulator	method	1299	1492	private renderBokehAndIrisSimulator(): void
 src/ui/MiraiLibraryStudio.ts	MiraiStudioTab	type	3	3	export type MiraiStudioTab = 'reports' | 'matrix' | 'glossary';
 src/ui/MiraiLibraryStudio.ts	MiraiEdition	type	4	4	export type MiraiEdition = 'beginner' | 'expert';
 src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudioCallbacks	interface	6	10	export interface MiraiLibraryStudioCallbacks
-src/ui/MiraiLibraryStudio.ts	loadSavedMiraiEdition	func	144	152	export function loadSavedMiraiEdition(): MiraiEdition
-src/ui/MiraiLibraryStudio.ts	saveMiraiEdition	func	154	160	export function saveMiraiEdition(ed: MiraiEdition): void
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio	class	166	773	export class MiraiLibraryStudio
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.isOpen	method	202	204	public isOpen(): boolean
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.getEdition	method	206	208	public getEdition(): MiraiEdition
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.setEdition	method	210	215	public setEdition(ed: MiraiEdition, notify = true): void
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.open	method	217	249	public async open(opts?:
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.close	method	251	263	public close(): void
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureMounted	method	265	278	private ensureMounted(): void
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureMatrix	method	280	288	private async ensureMatrix(): Promise<MatrixPayload>
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureGlossary	method	290	298	private async ensureGlossary(): Promise<GlossaryPayload>
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureVolume	method	300	307	private async ensureVolume(vol: number): Promise<VolumePayload>
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureDataForCurrentTab	method	309	317	private async ensureDataForCurrentTab(): Promise<void>
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.scrollToFocusedTarget	method	319	340	private scrollToFocusedTarget(): void
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.render	method	342	379	private render(): void
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.renderReportsTab	method	381	535	private renderReportsTab(): string
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.renderMatrixTab	method	537	608	private renderMatrixTab(): string
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.renderGlossaryTab	method	610	666	private renderGlossaryTab(): string
-src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.bindEvents	method	668	772	private bindEvents(): void
+src/ui/MiraiLibraryStudio.ts	loadSavedMiraiEdition	func	150	158	export function loadSavedMiraiEdition(): MiraiEdition
+src/ui/MiraiLibraryStudio.ts	saveMiraiEdition	func	160	166	export function saveMiraiEdition(ed: MiraiEdition): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio	class	172	852	export class MiraiLibraryStudio
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.isOpen	method	208	210	public isOpen(): boolean
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.getEdition	method	212	214	public getEdition(): MiraiEdition
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.setEdition	method	216	221	public setEdition(ed: MiraiEdition, notify = true): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.open	method	223	255	public async open(opts?:
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.close	method	257	269	public close(): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureMounted	method	271	284	private ensureMounted(): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureMatrix	method	286	294	private async ensureMatrix(): Promise<MatrixPayload>
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureGlossary	method	296	304	private async ensureGlossary(): Promise<GlossaryPayload>
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureVolume	method	306	313	private async ensureVolume(vol: number): Promise<VolumePayload>
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.ensureDataForCurrentTab	method	315	323	private async ensureDataForCurrentTab(): Promise<void>
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.scrollToFocusedTarget	method	325	346	private scrollToFocusedTarget(): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.render	method	348	385	private render(): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.renderReportsTab	method	387	541	private renderReportsTab(): string
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.computeMatrixResults	method	543	591	private computeMatrixResults():
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.renderMatrixTab	method	593	625	private renderMatrixTab(): string
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.computeGlossaryCardsHtml	method	627	671	private computeGlossaryCardsHtml(): string | null
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.renderGlossaryTab	method	673	689	private renderGlossaryTab(): string
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.bindActionButtons	method	691	723	private bindActionButtons(scope: ParentNode): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.updateMatrixResultsInPlace	method	725	738	private updateMatrixResultsInPlace(): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.updateGlossaryResultsInPlace	method	740	749	private updateGlossaryResultsInPlace(): void
+src/ui/MiraiLibraryStudio.ts	MiraiLibraryStudio.bindEvents	method	751	851	private bindEvents(): void
 src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudioCallbacks	interface	11	14	export interface OriginalBlueprintStudioCallbacks
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio	class	16	204	export class OriginalBlueprintStudio
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio	class	16	212	export class OriginalBlueprintStudio
 src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.isOpen	method	35	37	public isOpen(): boolean
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.open	method	47	72	public open(tab: OriginalStudioTab = 'principles', subView = 1): void
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.close	method	74	80	public close(): void
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.dispose	method	82	96	public dispose(): void
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.ensureDom	method	98	169	private ensureDom(): void
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.syncHeaderAndTabs	method	171	179	private syncHeaderAndTabs(def: OriginalStudioDefinition): void
-src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.renderTab	method	181	203	private renderTab(): void
-src/ui/ZeroTextControls.ts	ZeroTextUIHandlers	interface	25	50	export interface ZeroTextUIHandlers
-src/ui/ZeroTextControls.ts	ZeroTextControls	class	204	1140	export class ZeroTextControls
-src/ui/ZeroTextControls.ts	ZeroTextControls.isPaletteOpen	method	820	822	public isPaletteOpen(): boolean
-src/ui/ZeroTextControls.ts	ZeroTextControls.closePalette	method	824	828	public closePalette(): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.positionPalette	method	830	842	private positionPalette(): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.setPaletteOpen	method	844	856	private setPaletteOpen(open: boolean, focusSearch = false): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.rebuildFabStages	method	858	875	private rebuildFabStages(vol: SensorFabVolume): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabVolume	method	877	883	public syncFabVolume(vol: SensorFabVolume): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabStage	method	885	889	public syncFabStage(stage: SensorFabStage): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncLensSection	method	891	895	public syncLensSection(section: LensSection): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncMiraiSubView	method	897	904	public syncMiraiSubView(subView: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.scrollActiveMiraiBtnIntoView	method	906	920	private scrollActiveMiraiBtnIntoView(active: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncOriginalSubView	method	922	931	public syncOriginalSubView(subView: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncQuality	method	933	938	public syncQuality(quality: GraphicsQuality): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncKineMode	method	940	944	public syncKineMode(enabled: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.setExplodeValue	method	946	950	public setExplodeValue(v: number): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncMode	method	952	995	public syncMode(mode: ScaleMode): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncV11Seal	method	997	1011	public syncV11Seal(seal: V11SealVerification): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.openV11WarrantyModal	method	1013	1064	private openV11WarrantyModal(): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncSectionAxis	method	1066	1072	public syncSectionAxis(axis: SectionAxis, value = 0.5): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncPhysics	method	1074	1078	public syncPhysics(active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncOpticsStudio	method	1080	1082	public syncOpticsStudio(_active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncPlaygroundActive	method	1084	1086	public syncPlaygroundActive(active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncFullscreen	method	1088	1090	public syncFullscreen(_active: boolean): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.renderLayerRail	method	1097	1112	public renderLayerRail( parts: CadPart[], _selectedId: string | null, _hoveredId: string | null, _isHidden: (…
-src/ui/ZeroTextControls.ts	ZeroTextControls.syncHighlight	method	1114	1116	public syncHighlight(_selectedId: string | null, _hoveredId: string | null): void
-src/ui/ZeroTextControls.ts	ZeroTextControls.dispose	method	1118	1139	public dispose(): void
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.open	method	47	79	public open(tab: OriginalStudioTab = 'principles', subView = 1): void
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.close	method	81	88	public close(): void
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.dispose	method	90	104	public dispose(): void
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.ensureDom	method	106	177	private ensureDom(): void
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.syncHeaderAndTabs	method	179	187	private syncHeaderAndTabs(def: OriginalStudioDefinition): void
+src/ui/OriginalBlueprintStudio.ts	OriginalBlueprintStudio.renderTab	method	189	211	private renderTab(): void
+src/ui/ZeroTextControls.ts	ZeroTextUIHandlers	interface	38	63	export interface ZeroTextUIHandlers
+src/ui/ZeroTextControls.ts	ZeroTextControls	class	217	1192	export class ZeroTextControls
+src/ui/ZeroTextControls.ts	ZeroTextControls.isPaletteOpen	method	852	854	public isPaletteOpen(): boolean
+src/ui/ZeroTextControls.ts	ZeroTextControls.closePalette	method	856	860	public closePalette(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.positionPalette	method	862	874	private positionPalette(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.setPaletteOpen	method	876	888	private setPaletteOpen(open: boolean, focusSearch = false): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.rebuildFabStages	method	890	907	private rebuildFabStages(vol: SensorFabVolume): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabVolume	method	909	915	public syncFabVolume(vol: SensorFabVolume): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncFabStage	method	917	921	public syncFabStage(stage: SensorFabStage): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncLensSection	method	923	927	public syncLensSection(section: LensSection): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncMiraiSubView	method	929	936	public syncMiraiSubView(subView: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.scrollActiveMiraiBtnIntoView	method	938	952	private scrollActiveMiraiBtnIntoView(active: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncOriginalSubView	method	954	983	public syncOriginalSubView(subView: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncQuality	method	985	990	public syncQuality(quality: GraphicsQuality): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncKineMode	method	992	996	public syncKineMode(enabled: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.setExplodeValue	method	998	1002	public setExplodeValue(v: number): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncMode	method	1004	1044	public syncMode(mode: ScaleMode): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncV11Seal	method	1046	1060	public syncV11Seal(seal: V11SealVerification): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.openV11WarrantyModal	method	1062	1114	private openV11WarrantyModal(): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncSectionAxis	method	1116	1122	public syncSectionAxis(axis: SectionAxis, value = 0.5): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncPhysics	method	1124	1128	public syncPhysics(active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncOpticsStudio	method	1130	1132	public syncOpticsStudio(_active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncPlaygroundActive	method	1134	1136	public syncPlaygroundActive(active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncFullscreen	method	1138	1140	public syncFullscreen(_active: boolean): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.renderLayerRail	method	1147	1162	public renderLayerRail( parts: CadPart[], _selectedId: string | null, _hoveredId: string | null, _isHidden: (…
+src/ui/ZeroTextControls.ts	ZeroTextControls.syncHighlight	method	1164	1166	public syncHighlight(_selectedId: string | null, _hoveredId: string | null): void
+src/ui/ZeroTextControls.ts	ZeroTextControls.dispose	method	1168	1191	public dispose(): void
 src/ui/bionzSchematicsExtra.ts	renderBionzExtraSvg	func	8	1223	export function renderBionzExtraSvg( type: PartExplanation['diagramType'] ): string | null
 src/ui/bionzSchematicsLower.ts	renderBionzLowerSvg	func	13	1120	export function renderBionzLowerSvg(type: PartExplanation['diagramType']): string | null
 src/ui/bionzSchematicsMid.ts	renderBionzMidSvg	func	12	1190	export function renderBionzMidSvg(type: PartExplanation['diagramType']): string | null
@@ -1447,44 +1459,44 @@ src/ui/welcomeHdSchematics.ts	renderWelcomeHdSchematicSvg	func	130	969	export fu
 src/units/battery.ts	createBatteryUnit	func	59	83	export function createBatteryUnit(): OptimizedUnit
 src/units/bionz.ts	createBionzUnit	func	63	87	export function createBionzUnit(): OptimizedUnit
 src/units/bionz_v2.ts	createBionzV2Unit	func	19	47	export function createBionzV2Unit(): OptimizedUnit
-src/units/body.ts	createBodyUnit	func	45	81	export function createBodyUnit(): OptimizedUnit
+src/units/body.ts	createBodyUnit	func	45	84	export function createBodyUnit(): OptimizedUnit
 src/units/camera_body.ts	createCameraBodyUnit	func	15	24	export function createCameraBodyUnit(): OptimizedUnit
 src/units/camera_macro_shared.ts	CAMERA_MACRO_HERO_SPECS	const	29	186	CAMERA_MACRO_HERO_SPECS: Readonly<Record<string, HeroMaterialSpec>> =
-src/units/camera_macro_shared.ts	buildCameraMacroRaw	func	209	458	export async function buildCameraMacroRaw( mats: V2MaterialLibrary, clippingPlanes: THREE.Plane[], includeLen…
+src/units/camera_macro_shared.ts	buildCameraMacroRaw	func	211	464	export async function buildCameraMacroRaw( mats: V2MaterialLibrary, clippingPlanes: THREE.Plane[], includeLen…
 src/units/cfexpress.ts	createCfexpressUnit	func	59	83	export function createCfexpressUnit(): OptimizedUnit
 src/units/drybox.ts	createDryboxUnit	func	25	65	export function createDryboxUnit(): OptimizedUnit
-src/units/evf.ts	createEvfUnit	func	49	85	export function createEvfUnit(): OptimizedUnit
+src/units/evf.ts	createEvfUnit	func	49	88	export function createEvfUnit(): OptimizedUnit
 src/units/flow_poses.gen.ts	FlowPoseEntry	interface	7	13	export interface FlowPoseEntry
 src/units/flow_poses.gen.ts	FLOW_UNIT_POSES	const	15	15	FLOW_UNIT_POSES: Readonly<Record<string, Readonly<Record<string, FlowPoseEntry>>>> = Object.freeze(
 src/units/integrated.ts	createIntegratedUnit	func	15	24	export function createIntegratedUnit(): OptimizedUnit
-src/units/lcd.ts	createLcdUnit	func	60	103	export function createLcdUnit(): OptimizedUnit
-src/units/lens.ts	createLensUnit	func	18	73	export function createLensUnit(): OptimizedUnit
-src/units/mainboard.ts	createMainboardUnit	func	61	96	export function createMainboardUnit(): OptimizedUnit
-src/units/mi_shoe.ts	MiShoeUnit	class	411	2893	export class MiShoeUnit implements OptimizedUnit
+src/units/lcd.ts	createLcdUnit	func	60	106	export function createLcdUnit(): OptimizedUnit
+src/units/lens.ts	createLensUnit	func	18	76	export function createLensUnit(): OptimizedUnit
+src/units/mainboard.ts	createMainboardUnit	func	61	99	export function createMainboardUnit(): OptimizedUnit
+src/units/mi_shoe.ts	MiShoeUnit	class	411	2906	export class MiShoeUnit implements OptimizedUnit
 src/units/mi_shoe.ts	MiShoeUnit.getMeta	method	466	468	public getMeta(): UnitMeta
 src/units/mi_shoe.ts	MiShoeUnit.build	method	470	1983	public async build( quality: QualityTier, cache: ResourceCache, options: UnitBuildOptions =
 src/units/mi_shoe.ts	MiShoeUnit.buildPhysicsOverlay	method	1985	2271	private buildPhysicsOverlay( cache: ResourceCache, sphereSegs: number ): PhysicsOverlayState
 src/units/mi_shoe.ts	MiShoeUnit.isPartHiddenInternal	method	2273	2276	private isPartHiddenInternal(partId: string): boolean
 src/units/mi_shoe.ts	MiShoeUnit.syncWorldMatricesOnce	method	2278	2281	private syncWorldMatricesOnce(): void
 src/units/mi_shoe.ts	MiShoeUnit.refreshMiShoeRaycastBounds	method	2283	2324	private refreshMiShoeRaycastBounds(): void
-src/units/mi_shoe.ts	MiShoeUnit.updateExplode	method	2330	2463	public updateExplode(t: number, force = false): boolean
-src/units/mi_shoe.ts	MiShoeUnit.setVisualState	method	2469	2652	public setVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, i…
-src/units/mi_shoe.ts	MiShoeUnit.getKineOccluders	method	2654	2656	public getKineOccluders(): readonly KineOccluderSpec[]
-src/units/mi_shoe.ts	MiShoeUnit.applyKineCulling	method	2658	2717	public applyKineCulling(culledMask: Uint8Array | null): number
-src/units/mi_shoe.ts	MiShoeUnit.setClippingPlanes	method	2719	2724	public setClippingPlanes(planes: THREE.Plane[]): void
-src/units/mi_shoe.ts	MiShoeUnit.setPhysicsVisible	method	2726	2729	public setPhysicsVisible(visible: boolean): void
-src/units/mi_shoe.ts	MiShoeUnit.updateExplodeGuides	method	2734	2796	public updateExplodeGuides(explodeFactor: number, visible: boolean): void
-src/units/mi_shoe.ts	MiShoeUnit.updatePhysics	method	2801	2860	public updatePhysics(elapsed: number, _explodeFactor: number, active: boolean): void
-src/units/mi_shoe.ts	MiShoeUnit.dispose	method	2865	2892	public dispose(cache: ResourceCache): void
-src/units/mi_shoe.ts	createMiShoeUnit	func	2895	2897	export function createMiShoeUnit(): OptimizedUnit
+src/units/mi_shoe.ts	MiShoeUnit.updateExplode	method	2330	2465	public updateExplode(t: number, force = false): boolean
+src/units/mi_shoe.ts	MiShoeUnit.setVisualState	method	2471	2654	public setVisualState( selectedId: string | null, hoveredId: string | null, hiddenIds: ReadonlySet<string>, i…
+src/units/mi_shoe.ts	MiShoeUnit.getKineOccluders	method	2656	2658	public getKineOccluders(): readonly KineOccluderSpec[]
+src/units/mi_shoe.ts	MiShoeUnit.applyKineCulling	method	2660	2728	public applyKineCulling(culledMask: Uint8Array | null): number
+src/units/mi_shoe.ts	MiShoeUnit.setClippingPlanes	method	2730	2735	public setClippingPlanes(planes: THREE.Plane[]): void
+src/units/mi_shoe.ts	MiShoeUnit.setPhysicsVisible	method	2737	2740	public setPhysicsVisible(visible: boolean): void
+src/units/mi_shoe.ts	MiShoeUnit.updateExplodeGuides	method	2745	2808	public updateExplodeGuides(explodeFactor: number, visible: boolean): void
+src/units/mi_shoe.ts	MiShoeUnit.updatePhysics	method	2813	2873	public updatePhysics(elapsed: number, _explodeFactor: number, active: boolean): void
+src/units/mi_shoe.ts	MiShoeUnit.dispose	method	2878	2905	public dispose(cache: ResourceCache): void
+src/units/mi_shoe.ts	createMiShoeUnit	func	2908	2910	export function createMiShoeUnit(): OptimizedUnit
 src/units/mic.ts	createMicUnit	func	16	39	export function createMicUnit(): OptimizedUnit
-src/units/micro.ts	createMicroUnit	func	34	64	export function createMicroUnit(): OptimizedUnit
+src/units/micro.ts	createMicroUnit	func	36	69	export function createMicroUnit(): OptimizedUnit
 src/units/micro_v2.ts	createMicroV2Unit	func	17	40	export function createMicroV2Unit(): OptimizedUnit
 src/units/mirai_2028.ts	createMirai2028Unit	func	40	62	export function createMirai2028Unit(): OptimizedUnit
 src/units/mirai_volumes.ts	MiraiVolumeSpec	interface	7	13	export interface MiraiVolumeSpec
 src/units/mirai_volumes.ts	MIRAI_VOLUMES	const	15	66	MIRAI_VOLUMES: readonly MiraiVolumeSpec[] = [
 src/units/mirai_volumes.ts	getMaxMiraiSubView	func	68	70	export function getMaxMiraiSubView(): number
-src/units/mount.ts	createMountUnit	func	17	51	export function createMountUnit(): OptimizedUnit
+src/units/mount.ts	createMountUnit	func	17	54	export function createMountUnit(): OptimizedUnit
 src/units/original.ts	createOriginalUnit	func	33	64	export function createOriginalUnit(): OptimizedUnit
 src/units/original_exhibits.ts	OriginalExhibitExamConfig	interface	7	12	export interface OriginalExhibitExamConfig
 src/units/original_exhibits.ts	OriginalExhibitSpec	interface	14	26	export interface OriginalExhibitSpec
@@ -1496,12 +1508,12 @@ src/units/registry.ts	hasRegisteredUnit	func	201	203	export function hasRegister
 src/units/registry.ts	listRegisteredUnits	func	205	207	export function listRegisteredUnits(): readonly RegisteredUnitEntry[]
 src/units/registry.ts	loadRegisteredUnitMeta	func	209	212	export async function loadRegisteredUnitMeta(unitId: string): Promise<UnitMeta | null>
 src/units/registry.ts	loadRegisteredUnit	func	214	220	export async function loadRegisteredUnit(unitId: string): Promise<OptimizedUnit>
-src/units/sensor.ts	createSensorUnit	func	82	133	export function createSensorUnit(): OptimizedUnit
+src/units/sensor.ts	createSensorUnit	func	84	138	export function createSensorUnit(): OptimizedUnit
 src/units/sensor_fab.ts	createSensorFabUnit	func	87	185	export function createSensorFabUnit(): OptimizedUnit
 src/units/sensor_fab_volumes.ts	SensorFabVolumeSpec	interface	9	14	export interface SensorFabVolumeSpec
 src/units/sensor_fab_volumes.ts	SENSOR_FAB_VOLUMES	const	16	89	SENSOR_FAB_VOLUMES: readonly SensorFabVolumeSpec[] = [
 src/units/sensor_fab_volumes.ts	getMaxSensorFabVolume	func	91	93	export function getMaxSensorFabVolume(): number
-src/units/shutter.ts	createShutterUnit	func	17	63	export function createShutterUnit(): OptimizedUnit
+src/units/shutter.ts	createShutterUnit	func	17	66	export function createShutterUnit(): OptimizedUnit
 src/units/v1_1_certificates.gen.ts	V11CertificateRecord	interface	4	26	export interface V11CertificateRecord
 src/units/v1_1_certificates.gen.ts	V11_EXAM_KERNEL_SHA256	const	28	28	V11_EXAM_KERNEL_SHA256 = "9d73f9e450cbb4c1c68e5213f3a6680ab8c38eb595fc8bc101879ebdca6f249c"
 src/units/v1_1_certificates.gen.ts	V11_CERTIFICATES	const	30	30	V11_CERTIFICATES: Readonly<Record<string, V11CertificateRecord>> = Object.freeze(

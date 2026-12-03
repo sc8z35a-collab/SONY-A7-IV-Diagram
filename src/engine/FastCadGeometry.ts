@@ -281,13 +281,30 @@ export function extractPooledCadEdgesArray(
     effectiveMinLen = 0;
   }
 
-  const posArr = posAttr.array as Float32Array;
-  const posStride = posAttr.itemSize;
+  const vertCount = posAttr.count;
+  const isDirectF32 =
+    !(posAttr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute &&
+    posAttr.array instanceof Float32Array &&
+    !posAttr.normalized &&
+    posAttr.itemSize >= 3;
+  let posArr: Float32Array;
+  let posStride: number;
+  if (isDirectF32) {
+    posArr = posAttr.array as Float32Array;
+    posStride = posAttr.itemSize;
+  } else {
+    posArr = new Float32Array(vertCount * 3);
+    for (let i = 0; i < vertCount; i++) {
+      const o = i * 3;
+      posArr[o] = posAttr.getX(i);
+      posArr[o + 1] = posAttr.getY(i);
+      posArr[o + 2] = posAttr.getZ(i);
+    }
+    posStride = 3;
+  }
   const idxArr = index ? index.array : null;
   const thresholdDot = Math.cos(THREE.MathUtils.DEG2RAD * thresholdAngleDeg);
   const minLenSq = effectiveMinLen * effectiveMinLen;
-
-  const vertCount = posAttr.count;
   const vTableSize = nextPow2(Math.max(32, vertCount * 2));
   const vMask = vTableSize - 1;
   ensureEdgeVertScratch(vTableSize, vertCount);
@@ -505,6 +522,76 @@ function maxRadialAtAxisExtreme(
   return maxR;
 }
 
+const _oriSigA = new Float32Array(11);
+const _oriSigB = new Float32Array(11);
+
+/**
+ * Compute tessellation-invariant surface-area-weighted centroid + 8-octant area distribution
+ * relative to the geometry's AABB center/size. Distinguishes +PI/2 vs -PI/2 rotations cleanly
+ * even when curve segment counts differ between ULTRA and STD LITE.
+ */
+function computeAreaOrientationSignature(
+  geo: THREE.BufferGeometry,
+  cx: number,
+  cy: number,
+  cz: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  out: Float32Array
+): boolean {
+  const pos = geo.getAttribute('position');
+  if (!pos || pos.count < 3) return false;
+  const idx = geo.index;
+  const triCount = Math.floor((idx ? idx.count : pos.count) / 3);
+  if (triCount <= 0) return false;
+
+  out.fill(0);
+  const invSx = sx > 1e-4 ? 1 / sx : 0;
+  const invSy = sy > 1e-4 ? 1 / sy : 0;
+  const invSz = sz > 1e-4 ? 1 / sz : 0;
+  let totalArea = 0;
+
+  for (let t = 0; t < triCount; t++) {
+    const b = t * 3;
+    const i0 = idx ? idx.getX(b) : b;
+    const i1 = idx ? idx.getX(b + 1) : b + 1;
+    const i2 = idx ? idx.getX(b + 2) : b + 2;
+    const ax = pos.getX(i0), ay = pos.getY(i0), az = pos.getZ(i0);
+    const bx = pos.getX(i1), by = pos.getY(i1), bz = pos.getZ(i1);
+    const ex = pos.getX(i2), ey = pos.getY(i2), ez = pos.getZ(i2);
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = ex - ax, vy = ey - ay, vz = ez - az;
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const area2 = Math.hypot(nx, ny, nz);
+    if (!(area2 > 1e-12)) continue;
+
+    const tx = ((ax + bx + ex) / 3 - cx) * invSx;
+    const ty = ((ay + by + ey) / 3 - cy) * invSy;
+    const tz = ((az + bz + ez) / 3 - cz) * invSz;
+    out[0] += tx * area2;
+    out[1] += ty * area2;
+    out[2] += tz * area2;
+    const oct = (tx >= 0 ? 1 : 0) | (ty >= 0 ? 2 : 0) | (tz >= 0 ? 4 : 0);
+    out[3 + oct] += area2;
+    totalArea += area2;
+  }
+  if (!(totalArea > 1e-12)) return false;
+  const invA = 1 / totalArea;
+  for (let k = 0; k < 11; k++) out[k] *= invA;
+  return true;
+}
+
+function orientationSignatureError(a: Float32Array, b: Float32Array): number {
+  const centroidErr =
+    Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  let octErr = 0;
+  for (let k = 3; k < 11; k++) octErr += Math.abs(a[k] - b[k]);
+  return centroidErr * 2.0 + octErr * 0.5;
+}
+
 export function retessellatePrimitiveSagitta(
   geo: THREE.BufferGeometry,
   toleranceMm: number
@@ -655,6 +742,10 @@ export function retessellatePrimitiveSagitta(
     if (Math.abs(thetaLen - Math.PI * 2) > 0.01 || thetaStart !== 0) {
       const targetArcSegs = sagittaSegmentsForArc(rMax, thetaLen, toleranceMm * 1.4, 4, 14);
       if (targetArcSegs >= rs - 1 && hSegs <= 1) return geo;
+      const hasOrigSig = computeAreaOrientationSignature(geo, cx, cy, cz, sx, sy, sz, _oriSigA);
+      if (!hasOrigSig) return geo;
+      let bestCand: THREE.BufferGeometry | null = null;
+      let bestErr = 0.25;
       for (const rotMode of [0, 1, -1] as const) {
         const cand = new THREE.CylinderGeometry(rTop, rBot, h, targetArcSegs, 1, openEnded, thetaStart, thetaLen);
         if (rotMode === 1) cand.rotateX(Math.PI / 2);
@@ -675,11 +766,18 @@ export function retessellatePrimitiveSagitta(
           if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4 || Math.abs(dz) > 1e-4) {
             cand.translate(dx, dy, dz);
           }
-          return cand;
+          const hasCandSig = computeAreaOrientationSignature(cand, cx, cy, cz, sx, sy, sz, _oriSigB);
+          const err = hasCandSig ? orientationSignatureError(_oriSigA, _oriSigB) : Infinity;
+          if (err < bestErr) {
+            bestCand?.dispose();
+            bestCand = cand;
+            bestErr = err;
+            continue;
+          }
         }
         cand.dispose();
       }
-      return geo;
+      return bestCand ?? geo;
     }
 
     const d = rMax * 2;
@@ -1030,16 +1128,30 @@ export function retessellatePrimitiveSagitta(
 
     const latheTol = Math.max(0.18, maxR * 0.08);
     if (axis === 'z') {
+      const hasOrigSig = computeAreaOrientationSignature(geo, cx, cy, cz, sx, sy, sz, _oriSigA);
+      if (!hasOrigSig) return geo;
+      let bestLathe: THREE.BufferGeometry | null = null;
+      let bestErr = 0.25;
       for (const sgn of [1, -1] as const) {
         const rebuilt = new THREE.LatheGeometry(pts, targetSegs);
         rebuilt.rotateX((sgn * Math.PI) / 2);
         rebuilt.computeBoundingBox();
         const rbb = rebuilt.boundingBox!;
         if (Math.abs(rbb.min.z - bb.min.z) <= latheTol && Math.abs(rbb.max.z - bb.max.z) <= latheTol) {
-          rebuilt.computeVertexNormals();
-          return rebuilt;
+          const hasCandSig = computeAreaOrientationSignature(rebuilt, cx, cy, cz, sx, sy, sz, _oriSigB);
+          const err = hasCandSig ? orientationSignatureError(_oriSigA, _oriSigB) : Infinity;
+          if (err < bestErr) {
+            bestLathe?.dispose();
+            bestLathe = rebuilt;
+            bestErr = err;
+            continue;
+          }
         }
         rebuilt.dispose();
+      }
+      if (bestLathe) {
+        bestLathe.computeVertexNormals();
+        return bestLathe;
       }
       return geo;
     }
@@ -1105,9 +1217,12 @@ export function retessellatePrimitiveSagitta(
         const rotModes: ReadonlyArray<0 | 1 | 2 | 3 | 4> = isLiteTol ? [0, 1, 2, 3, 4] : [0];
         const tol = Math.max(0.28, bSize * 2.2 + 0.14);
         const tolZ = Math.max(tol, bThick * 2.2 + 0.18);
+        const hasOrigSig = computeAreaOrientationSignature(geo, cx, cy, cz, sx, sy, sz, _oriSigA);
+        let bestCand: THREE.BufferGeometry | null = null;
+        let bestErr = 0.28;
         for (let rm = 0; rm < rotModes.length; rm++) {
           const mode = rotModes[rm];
-          const cand = mode === 0 ? baseCand : baseCand.clone();
+          const cand = baseCand.clone();
           if (mode === 1) cand.rotateX(Math.PI * 0.5);
           else if (mode === 2) cand.rotateX(-Math.PI * 0.5);
           else if (mode === 3) cand.rotateY(Math.PI * 0.5);
@@ -1123,26 +1238,39 @@ export function retessellatePrimitiveSagitta(
             Math.abs(cSy - sy) <= (mode === 1 || mode === 2 ? tolZ : tol) &&
             Math.abs(cSz - sz) <= (mode === 0 ? tolZ : tol);
           if (ok) {
-            if (mode !== 0) baseCand.dispose();
             const candTris = Math.floor((cand.index ? cand.index.count : cand.getAttribute('position').count) / 3);
-            if (candTris >= rawTriCount) {
-              cand.dispose();
-              return geo;
+            if (candTris < rawTriCount) {
+              const dx = cx - (cbb.min.x + cbb.max.x) * 0.5;
+              const dy = cy - (cbb.min.y + cbb.max.y) * 0.5;
+              const dz = cz - (cbb.min.z + cbb.max.z) * 0.5;
+              if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4 || Math.abs(dz) > 1e-4) {
+                cand.translate(dx, dy, dz);
+              }
+              if (rotModes.length === 1) {
+                bestCand = cand;
+                break;
+              }
+              if (hasOrigSig) {
+                const hasCandSig = computeAreaOrientationSignature(cand, cx, cy, cz, sx, sy, sz, _oriSigB);
+                const err = hasCandSig ? orientationSignatureError(_oriSigA, _oriSigB) : Infinity;
+                if (err < bestErr) {
+                  bestCand?.dispose();
+                  bestCand = cand;
+                  bestErr = err;
+                  continue;
+                }
+              }
             }
-            const dx = cx - (cbb.min.x + cbb.max.x) * 0.5;
-            const dy = cy - (cbb.min.y + cbb.max.y) * 0.5;
-            const dz = cz - (cbb.min.z + cbb.max.z) * 0.5;
-            if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4 || Math.abs(dz) > 1e-4) {
-              cand.translate(dx, dy, dz);
-            }
-            if (!isLiteTol && (adapted as THREE.Shape & { __hasCurves?: boolean }).__hasCurves) {
-              smoothCreaseNormals(cand, 38);
-            }
-            return cand;
           }
-          if (mode !== 0) cand.dispose();
+          cand.dispose();
         }
         baseCand.dispose();
+        if (bestCand) {
+          if (!isLiteTol && (adapted as THREE.Shape & { __hasCurves?: boolean }).__hasCurves) {
+            smoothCreaseNormals(bestCand, 38);
+          }
+          return bestCand;
+        }
       }
     }
   }
@@ -1228,13 +1356,23 @@ let _scQz = new Int32Array(0);
 let _scOutNorm = new Float32Array(0);
 
 export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 38): void {
-  const posAttr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
-  const normAttr = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const posAttr = geo.getAttribute('position') as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
+  const normAttr = geo.getAttribute('normal') as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
   if (!posAttr || !normAttr || posAttr.count < 6) return;
 
   const vCount = posAttr.count;
-  const pos = posAttr.array as Float32Array;
-  const norm = normAttr.array as Float32Array;
+  const isDirectPos =
+    !(posAttr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute &&
+    posAttr.array instanceof Float32Array &&
+    !posAttr.normalized &&
+    posAttr.itemSize === 3;
+  const isDirectNorm =
+    !(normAttr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute &&
+    normAttr.array instanceof Float32Array &&
+    !normAttr.normalized &&
+    normAttr.itemSize === 3;
+  const pos = isDirectPos ? (posAttr.array as Float32Array) : null;
+  const norm = isDirectNorm ? (normAttr.array as Float32Array) : null;
   const cosThresh = Math.cos((creaseAngleDeg * Math.PI) / 180);
 
   const tableSize = nextPow2(Math.max(64, vCount * 2));
@@ -1261,10 +1399,16 @@ export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 
   const outNorm = _scOutNorm;
 
   for (let i = 0; i < vCount; i++) {
-    const o = i * 3;
-    const ix = Math.round(pos[o] * 500) | 0;
-    const iy = Math.round(pos[o + 1] * 500) | 0;
-    const iz = Math.round(pos[o + 2] * 500) | 0;
+    let px: number, py: number, pz: number;
+    if (pos) {
+      const o = i * 3;
+      px = pos[o]; py = pos[o + 1]; pz = pos[o + 2];
+    } else {
+      px = posAttr.getX(i); py = posAttr.getY(i); pz = posAttr.getZ(i);
+    }
+    const ix = Math.round(px * 500) | 0;
+    const iy = Math.round(py * 500) | 0;
+    const iz = Math.round(pz * 500) | 0;
     qx[i] = ix;
     qy[i] = iy;
     qz[i] = iz;
@@ -1276,9 +1420,9 @@ export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 
 
   for (let i = 0; i < vCount; i++) {
     const o = i * 3;
-    const nx = norm[o];
-    const ny = norm[o + 1];
-    const nz = norm[o + 2];
+    const nx = norm ? norm[o] : normAttr.getX(i);
+    const ny = norm ? norm[o + 1] : normAttr.getY(i);
+    const nz = norm ? norm[o + 2] : normAttr.getZ(i);
     const ix = qx[i];
     const iy = qy[i];
     const iz = qz[i];
@@ -1293,9 +1437,9 @@ export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 
       const j = cur - 1;
       if (qx[j] === ix && qy[j] === iy && qz[j] === iz) {
         const jo = j * 3;
-        const jnx = norm[jo];
-        const jny = norm[jo + 1];
-        const jnz = norm[jo + 2];
+        const jnx = norm ? norm[jo] : normAttr.getX(j);
+        const jny = norm ? norm[jo + 1] : normAttr.getY(j);
+        const jnz = norm ? norm[jo + 2] : normAttr.getZ(j);
         if (nx * jnx + ny * jny + nz * jnz >= cosThresh) {
           sx += jnx;
           sy += jny;
@@ -1318,7 +1462,14 @@ export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 
     }
   }
 
-  norm.set(outNorm.subarray(0, vCount * 3));
+  if (norm) {
+    norm.set(outNorm.subarray(0, vCount * 3));
+  } else {
+    for (let i = 0; i < vCount; i++) {
+      const o = i * 3;
+      normAttr.setXYZ(i, outNorm[o], outNorm[o + 1], outNorm[o + 2]);
+    }
+  }
   normAttr.needsUpdate = true;
 }
 
@@ -1565,14 +1716,16 @@ export function buildCompactWeldedPagesFromEntries(
   const pages: CompactWeldedPage[] = [];
   let start = 0;
   while (start < entries.length) {
+    let worstTotal = 0;
     let estUnique = 0;
     let end = start;
     while (end < entries.length) {
       const worstVerts = entries[end].triCount * 3;
       const estAdd = Math.ceil(worstVerts * 0.72);
-      if (end > start && estUnique + worstVerts > MAX_PAGE_UNIQUE_VERTS && estUnique + estAdd > 56000) {
+      if (end > start && worstTotal + worstVerts > MAX_PAGE_UNIQUE_VERTS) {
         break;
       }
+      worstTotal += worstVerts;
       estUnique += estAdd;
       end++;
       if (estUnique >= 56000) break;

@@ -27,6 +27,39 @@ const VALID_QUALITIES = new Set(['standard_lite', 'standard', 'high', 'ultra']);
  * SEC-05 realpath confinement for export destination paths.
  * Blocks `..` segments, null bytes, symlinks escaping allowed roots, and `.git`/`.env*`.
  */
+function resolvePathFollowingSymlinks(absPath, maxDepth = 40) {
+  let current = path.resolve(absPath);
+  for (let depth = 0; depth < maxDepth; depth++) {
+    const parsed = path.parse(current);
+    const relParts = current.slice(parsed.root.length).split(path.sep).filter(Boolean);
+    let prefix = parsed.root;
+    let redirected = false;
+
+    for (let i = 0; i < relParts.length; i++) {
+      const candidate = path.join(prefix, relParts[i]);
+      let st;
+      try {
+        st = fs.lstatSync(candidate);
+      } catch {
+        prefix = path.join(candidate, ...relParts.slice(i + 1));
+        break;
+      }
+      if (st.isSymbolicLink()) {
+        const linkTarget = fs.readlinkSync(candidate);
+        const resolvedTarget = path.isAbsolute(linkTarget)
+          ? linkTarget
+          : path.resolve(path.dirname(candidate), linkTarget);
+        current = path.resolve(resolvedTarget, ...relParts.slice(i + 1));
+        redirected = true;
+        break;
+      }
+      prefix = candidate;
+    }
+    if (!redirected) return path.resolve(prefix);
+  }
+  return null;
+}
+
 export function validateExportOutPath(outPath, repoRoot, agentWs = '/tmp/flow_ws') {
   if (!outPath || typeof outPath !== 'string') {
     return { ok: false, reason: 'MISSING_OUT_PATH' };
@@ -43,54 +76,35 @@ export function validateExportOutPath(outPath, repoRoot, agentWs = '/tmp/flow_ws
     ? path.resolve(outPath)
     : path.resolve(repoRoot, outPath);
 
-  // Walk upward to nearest existing ancestor and resolve symlinks via realpathSync
-  let probe = absTarget;
-  const tailSegments = [];
-  while (!fs.existsSync(probe)) {
-    const parent = path.dirname(probe);
-    if (parent === probe) break;
-    tailSegments.unshift(path.basename(probe));
-    probe = parent;
+  const realTarget = resolvePathFollowingSymlinks(absTarget);
+  if (!realTarget) {
+    return { ok: false, reason: 'SYMLINK_LOOP_OR_UNRESOLVABLE' };
   }
-  let realBase;
-  try {
-    realBase = fs.realpathSync(probe);
-  } catch {
+
+  const repoReal = resolvePathFollowingSymlinks(repoRoot);
+  const flowWsReal = resolvePathFollowingSymlinks('/tmp/flow_ws');
+  if (!repoReal || !flowWsReal) {
     return { ok: false, reason: 'REALPATH_FAILED' };
   }
-  const realTarget = path.join(realBase, ...tailSegments);
 
-  // If target already exists and is a symlink, verify symlink target too
-  if (fs.existsSync(absTarget)) {
-    try {
-      const st = fs.lstatSync(absTarget);
-      if (st.isSymbolicLink()) {
-        const symReal = fs.realpathSync(absTarget);
-        if (symReal !== realTarget) {
-          return { ok: false, reason: 'SYMLINK_ESCAPE' };
-        }
-      }
-    } catch {
-      return { ok: false, reason: 'SYMLINK_STAT_FAILED' };
-    }
-  }
-
-  const allowedRoots = [
-    fs.realpathSync(repoRoot),
-    fs.existsSync('/tmp/flow_ws') ? fs.realpathSync('/tmp/flow_ws') : path.resolve('/tmp/flow_ws'),
-  ];
-  if (agentWs && fs.existsSync(agentWs)) {
-    allowedRoots.push(fs.realpathSync(agentWs));
-  } else if (agentWs) {
-    allowedRoots.push(path.resolve(agentWs));
-  }
-
+  const isSameOrInside = (target, base) => {
+    const rel = path.relative(base, target);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  };
   const isInside = (target, base) => {
     const rel = path.relative(base, target);
     return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
   };
 
-  const repoReal = allowedRoots[0];
+  const allowedRoots = [repoReal, flowWsReal];
+  // Only honor agentWs when it itself is confined within /tmp/flow_ws or repoRoot
+  if (agentWs && typeof agentWs === 'string') {
+    const realWs = resolvePathFollowingSymlinks(agentWs);
+    if (realWs && (isSameOrInside(realWs, flowWsReal) || isSameOrInside(realWs, repoReal))) {
+      allowedRoots.push(realWs);
+    }
+  }
+
   const inAllowed = allowedRoots.some((root) => isInside(realTarget, root));
   if (!inAllowed) {
     return { ok: false, reason: `OUTSIDE_CONFINED_ROOTS(${realTarget})` };
@@ -111,6 +125,18 @@ export function validateExportOutPath(outPath, repoRoot, agentWs = '/tmp/flow_ws
   return { ok: true, resolvedPath: realTarget };
 }
 
+function isFiniteTri(ax, ay, az, bx, by, bz, cx, cy, cz) {
+  return (
+    Number.isFinite(ax) && Number.isFinite(ay) && Number.isFinite(az) &&
+    Number.isFinite(bx) && Number.isFinite(by) && Number.isFinite(bz) &&
+    Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(cz)
+  );
+}
+
+function sanitizeStepStr(raw) {
+  return String(raw ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/'/g, "''");
+}
+
 function computeTriNormal(ax, ay, az, bx, by, bz, cx, cy, cz) {
   const ux = bx - ax, uy = by - ay, uz = bz - az;
   const vx = cx - ax, vy = cy - ay, vz = cz - az;
@@ -118,7 +144,7 @@ function computeTriNormal(ax, ay, az, bx, by, bz, cx, cy, cz) {
   let ny = uz * vx - ux * vz;
   let nz = ux * vy - uy * vx;
   const len = Math.hypot(nx, ny, nz);
-  if (len > 1e-12) {
+  if (len > 1e-12 && Number.isFinite(len)) {
     nx /= len; ny /= len; nz /= len;
   } else {
     nx = 0; ny = 0; nz = 1;
@@ -132,10 +158,21 @@ function computeTriNormal(ax, ay, az, bx, by, bz, cx, cy, cz) {
 export function encodeSceneToBinaryStl(scene) {
   let totalTris = 0;
   for (const m of scene.meshes || []) {
-    if (m?.tris) totalTris += Math.floor(m.tris.length / 9);
+    const tris = m?.tris;
+    if (!tris || tris.length < 9) continue;
+    const nT = Math.floor(tris.length / 9);
+    for (let t = 0; t < nT; t++) {
+      const i = t * 9;
+      if (isFiniteTri(tris[i], tris[i + 1], tris[i + 2], tris[i + 3], tris[i + 4], tris[i + 5], tris[i + 6], tris[i + 7], tris[i + 8])) {
+        totalTris++;
+      }
+    }
   }
   const buf = Buffer.alloc(84 + totalTris * 50);
-  const header = `FLOW_OS_1.1_STL|unit=${scene.unitId}|q=${scene.quality || 'ultra'}|tris=${totalTris}`;
+  const safeUnit = String(scene.unitId || 'unit').replace(/[^\x20-\x7e]/g, '_');
+  const safeQual = String(scene.quality || 'ultra').replace(/[^\x20-\x7e]/g, '_');
+  let header = `FLOW_OS_1.1_STL|unit=${safeUnit}|q=${safeQual}|tris=${totalTris}`;
+  if (/^solid\b/i.test(header)) header = `CAD_${header}`;
   buf.write(header.slice(0, 79), 0, 'ascii');
   buf.writeUInt32LE(totalTris, 80);
 
@@ -149,6 +186,7 @@ export function encodeSceneToBinaryStl(scene) {
       const ax = tris[i], ay = tris[i + 1], az = tris[i + 2];
       const bx = tris[i + 3], by = tris[i + 4], bz = tris[i + 5];
       const cx = tris[i + 6], cy = tris[i + 7], cz = tris[i + 8];
+      if (!isFiniteTri(ax, ay, az, bx, by, bz, cx, cy, cz)) continue;
       const [nx, ny, nz] = computeTriNormal(ax, ay, az, bx, by, bz, cx, cy, cz);
       buf.writeFloatLE(nx, off); off += 4;
       buf.writeFloatLE(ny, off); off += 4;
@@ -189,7 +227,15 @@ export function encodeSceneToBinaryGlb(scene) {
     const mCount = Number(p.meshCount ?? 0);
     let partTris = 0;
     for (let mi = mStart; mi < mStart + mCount && mi < meshes.length; mi++) {
-      if (meshes[mi]?.tris) partTris += Math.floor(meshes[mi].tris.length / 9);
+      const tris = meshes[mi]?.tris;
+      if (!tris || tris.length < 9) continue;
+      const nT = Math.floor(tris.length / 9);
+      for (let t = 0; t < nT; t++) {
+        const i = t * 9;
+        if (isFiniteTri(tris[i], tris[i + 1], tris[i + 2], tris[i + 3], tris[i + 4], tris[i + 5], tris[i + 6], tris[i + 7], tris[i + 8])) {
+          partTris++;
+        }
+      }
     }
     if (partTris === 0) continue;
     totalTris += partTris;
@@ -210,6 +256,7 @@ export function encodeSceneToBinaryGlb(scene) {
         const ax = tris[i], ay = tris[i + 1], az = tris[i + 2];
         const bx = tris[i + 3], by = tris[i + 4], bz = tris[i + 5];
         const cx = tris[i + 6], cy = tris[i + 7], cz = tris[i + 8];
+        if (!isFiniteTri(ax, ay, az, bx, by, bz, cx, cy, cz)) continue;
         const [nx, ny, nz] = computeTriNormal(ax, ay, az, bx, by, bz, cx, cy, cz);
         const verts = [[ax, ay, az], [bx, by, bz], [cx, cy, cz]];
         for (const [vx, vy, vz] of verts) {
@@ -270,17 +317,22 @@ export function encodeSceneToBinaryGlb(scene) {
     binOffset += binPad;
   }
   const binData = Buffer.concat(binChunks, binOffset);
+  const hasBin = binData.length > 0;
 
   const gltf = {
     asset: { version: '2.0', generator: 'FLOW OS 1.1 Universal 3D Exporter (mm)' },
     scene: 0,
     scenes: [{ name: scene.unitId, nodes: rootChildren }],
-    nodes,
-    meshes: gltfMeshes,
-    materials: [{ name: 'cad_default', pbrMetallicRoughness: { baseColorFactor: [0.76, 0.78, 0.82, 1.0], metallicFactor: 0.25, roughnessFactor: 0.45 } }],
-    bufferViews,
-    accessors,
-    buffers: [{ byteLength: binData.length }],
+    ...(nodes.length > 0 ? { nodes } : {}),
+    ...(gltfMeshes.length > 0 ? { meshes: gltfMeshes } : {}),
+    ...(hasBin
+      ? {
+          materials: [{ name: 'cad_default', pbrMetallicRoughness: { baseColorFactor: [0.76, 0.78, 0.82, 1.0], metallicFactor: 0.25, roughnessFactor: 0.45 } }],
+          bufferViews,
+          accessors,
+          buffers: [{ byteLength: binData.length }],
+        }
+      : {}),
   };
 
   let jsonBuf = Buffer.from(JSON.stringify(gltf), 'utf8');
@@ -289,7 +341,7 @@ export function encodeSceneToBinaryGlb(scene) {
     jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(jsonPad, 0x20)]);
   }
 
-  const totalLength = 12 + 8 + jsonBuf.length + 8 + binData.length;
+  const totalLength = 12 + 8 + jsonBuf.length + (hasBin ? 8 + binData.length : 0);
   const out = Buffer.alloc(totalLength);
   out.writeUInt32LE(0x46546c67, 0); // 'glTF'
   out.writeUInt32LE(2, 4);
@@ -298,11 +350,13 @@ export function encodeSceneToBinaryGlb(scene) {
   out.writeUInt32LE(jsonBuf.length, 12);
   out.writeUInt32LE(0x4e4f534a, 16); // 'JSON'
   jsonBuf.copy(out, 20);
-  // BIN chunk
-  const binChunkOff = 20 + jsonBuf.length;
-  out.writeUInt32LE(binData.length, binChunkOff);
-  out.writeUInt32LE(0x004e4942, binChunkOff + 4); // 'BIN\0'
-  binData.copy(out, binChunkOff + 8);
+  // BIN chunk (omitted on empty scene per glTF 2.0 byteLength >= 1 spec)
+  if (hasBin) {
+    const binChunkOff = 20 + jsonBuf.length;
+    out.writeUInt32LE(binData.length, binChunkOff);
+    out.writeUInt32LE(0x004e4942, binChunkOff + 4); // 'BIN\0'
+    binData.copy(out, binChunkOff + 8);
+  }
 
   return { buffer: out, triCount: totalTris, partCount: rootChildren.length };
 }
@@ -311,11 +365,12 @@ export function encodeSceneToBinaryGlb(scene) {
  * Encode Float64 scene meshes to ISO-10303-21 AP214 STEP faceted B-Rep (millimeters).
  */
 export function encodeSceneToStepAp214(scene) {
+  const safeUnit = sanitizeStepStr(scene.unitId || 'unit');
   const lines = [
     'ISO-10303-21;',
     'HEADER;',
-    `FILE_DESCRIPTION(('FLOW OS 1.1 CAD Export: ${scene.unitId}'),'2;1');`,
-    `FILE_NAME('${scene.unitId}.step','${new Date().toISOString()}',('FLOW OS 1.1'),('Universal 3D Studio'),'FLOW_EXPORTER_1.1','FLOW_OS_1.1','');`,
+    `FILE_DESCRIPTION(('FLOW OS 1.1 CAD Export: ${safeUnit}'),'2;1');`,
+    `FILE_NAME('${safeUnit}.step','${new Date().toISOString()}',('FLOW OS 1.1'),('Universal 3D Studio'),'FLOW_EXPORTER_1.1','FLOW_OS_1.1','');`,
     "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
     'ENDSEC;',
     'DATA;',
@@ -333,6 +388,9 @@ export function encodeSceneToStepAp214(scene) {
     const faceRefs = [];
     for (let t = 0; t < nT; t++) {
       const i = t * 9;
+      if (!isFiniteTri(tris[i], tris[i + 1], tris[i + 2], tris[i + 3], tris[i + 4], tris[i + 5], tris[i + 6], tris[i + 7], tris[i + 8])) {
+        continue;
+      }
       const p1 = nextId(); lines.push(`${p1}=CARTESIAN_POINT('',(${fmt(tris[i])},${fmt(tris[i + 1])},${fmt(tris[i + 2])}));`);
       const p2 = nextId(); lines.push(`${p2}=CARTESIAN_POINT('',(${fmt(tris[i + 3])},${fmt(tris[i + 4])},${fmt(tris[i + 5])}));`);
       const p3 = nextId(); lines.push(`${p3}=CARTESIAN_POINT('',(${fmt(tris[i + 6])},${fmt(tris[i + 7])},${fmt(tris[i + 8])}));`);
@@ -347,8 +405,9 @@ export function encodeSceneToStepAp214(scene) {
       totalTris++;
     }
     if (faceRefs.length > 0) {
-      const sh = nextId(); lines.push(`${sh}=CLOSED_SHELL('${m.partId || 'part'}',(${faceRefs.join(',')}));`);
-      const brep = nextId(); lines.push(`${brep}=FACETED_BREP('${m.partId || 'part'}',${sh});`);
+      const safePart = sanitizeStepStr(m.partId || 'part');
+      const sh = nextId(); lines.push(`${sh}=CLOSED_SHELL('${safePart}',(${faceRefs.join(',')}));`);
+      const brep = nextId(); lines.push(`${brep}=FACETED_BREP('${safePart}',${sh});`);
       shellRefs.push(brep);
     }
   }

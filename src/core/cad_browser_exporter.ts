@@ -22,6 +22,20 @@ function triNormal(
   return [nx, ny, nz];
 }
 
+function isExcludedExportHelper(obj: THREE.Object3D): boolean {
+  if (obj.userData?.__isExplodeGuides || obj.userData?.__isPhysicsOverlay) return true;
+  const n = obj.name || '';
+  return n.includes('shadow-catcher') || n.includes('explode-guide') || n.includes('overlay');
+}
+
+function isDegenerateMatrix4(mat4: THREE.Matrix4): boolean {
+  const e = mat4.elements;
+  const sx = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+  const sy = e[4] * e[4] + e[5] * e[5] + e[6] * e[6];
+  const sz = e[8] * e[8] + e[9] * e[9] + e[10] * e[10];
+  return sx < 1e-12 || sy < 1e-12 || sz < 1e-12;
+}
+
 function collectWorldTrianglesFromScene(root: THREE.Object3D): Float32Array[] {
   const chunks: Float32Array[] = [];
   const tmpMat = new THREE.Matrix4();
@@ -38,37 +52,59 @@ function collectWorldTrianglesFromScene(root: THREE.Object3D): Float32Array[] {
   };
 
   const pushGeo = (geo: THREE.BufferGeometry, mat4: THREE.Matrix4, startIdx = 0, countIdx?: number): void => {
+    if (isDegenerateMatrix4(mat4)) return;
     const pos = geo.getAttribute('position');
     if (!pos || pos.count < 3) return;
     const idx = geo.index;
     const total = countIdx ?? (idx ? idx.count : pos.count);
     const nTris = Math.floor(total / 3);
     if (nTris <= 0) return;
+    const flipWinding = mat4.determinant() < 0;
     const out = new Float32Array(nTris * 9);
     const e = mat4.elements;
     const m0 = e[0], m1 = e[1], m2 = e[2];
     const m4 = e[4], m5 = e[5], m6 = e[6];
     const m8 = e[8], m9 = e[9], m10 = e[10];
     const m12 = e[12], m13 = e[13], m14 = e[14];
+    let validTris = 0;
     for (let t = 0; t < nTris; t++) {
       const base = startIdx + t * 3;
-      const o = t * 9;
-      for (let k = 0; k < 3; k++) {
-        const vi = idx ? idx.getX(base + k) : base + k;
-        const x = pos.getX(vi), y = pos.getY(vi), z = pos.getZ(vi);
-        out[o + k * 3] = m0 * x + m4 * y + m8 * z + m12;
-        out[o + k * 3 + 1] = m1 * x + m5 * y + m9 * z + m13;
-        out[o + k * 3 + 2] = m2 * x + m6 * y + m10 * z + m14;
+      const i0 = idx ? idx.getX(base) : base;
+      const i1 = idx ? idx.getX(base + (flipWinding ? 2 : 1)) : base + (flipWinding ? 2 : 1);
+      const i2 = idx ? idx.getX(base + (flipWinding ? 1 : 2)) : base + (flipWinding ? 1 : 2);
+      const x0 = pos.getX(i0), y0 = pos.getY(i0), z0 = pos.getZ(i0);
+      const x1 = pos.getX(i1), y1 = pos.getY(i1), z1 = pos.getZ(i1);
+      const x2 = pos.getX(i2), y2 = pos.getY(i2), z2 = pos.getZ(i2);
+      const wx0 = m0 * x0 + m4 * y0 + m8 * z0 + m12;
+      const wy0 = m1 * x0 + m5 * y0 + m9 * z0 + m13;
+      const wz0 = m2 * x0 + m6 * y0 + m10 * z0 + m14;
+      const wx1 = m0 * x1 + m4 * y1 + m8 * z1 + m12;
+      const wy1 = m1 * x1 + m5 * y1 + m9 * z1 + m13;
+      const wz1 = m2 * x1 + m6 * y1 + m10 * z1 + m14;
+      const wx2 = m0 * x2 + m4 * y2 + m8 * z2 + m12;
+      const wy2 = m1 * x2 + m5 * y2 + m9 * z2 + m13;
+      const wz2 = m2 * x2 + m6 * y2 + m10 * z2 + m14;
+      if (
+        !Number.isFinite(wx0) || !Number.isFinite(wy0) || !Number.isFinite(wz0) ||
+        !Number.isFinite(wx1) || !Number.isFinite(wy1) || !Number.isFinite(wz1) ||
+        !Number.isFinite(wx2) || !Number.isFinite(wy2) || !Number.isFinite(wz2)
+      ) {
+        continue;
       }
+      const o = validTris * 9;
+      out[o] = wx0; out[o + 1] = wy0; out[o + 2] = wz0;
+      out[o + 3] = wx1; out[o + 4] = wy1; out[o + 5] = wz1;
+      out[o + 6] = wx2; out[o + 7] = wy2; out[o + 8] = wz2;
+      validTris++;
     }
-    chunks.push(out);
+    if (validTris > 0) {
+      chunks.push(validTris === nTris ? out : out.subarray(0, validTris * 9));
+    }
   };
 
   root.updateMatrixWorld(true);
-  root.traverse((obj) => {
-    if (!obj.visible) return;
-    // Skip shadow catchers / guides / overlays / lines
-    if (obj.name.includes('shadow-catcher') || obj.name.includes('explode-guide') || obj.name.includes('overlay')) return;
+  const visitVisible = (obj: THREE.Object3D): void => {
+    if (!obj.visible || isExcludedExportHelper(obj)) return;
     const bm = obj as THREE.BatchedMesh;
     if ((bm as unknown as { isBatchedMesh?: boolean }).isBatchedMesh && bm.geometry) {
       const maxCount = bm.maxInstanceCount ?? 0;
@@ -86,26 +122,28 @@ function collectWorldTrianglesFromScene(root: THREE.Object3D): Float32Array[] {
           worldMat.multiplyMatrices(bm.matrixWorld, tmpMat);
           pushGeo(bm.geometry, worldMat, rStart, rCount);
         } catch {
-          break;
+          continue;
         }
       }
-      return;
-    }
-    if ((obj as THREE.InstancedMesh).isInstancedMesh) {
+    } else if ((obj as THREE.InstancedMesh).isInstancedMesh) {
       const im = obj as THREE.InstancedMesh;
-      if (!im.geometry) return;
-      for (let i = 0; i < im.count; i++) {
-        im.getMatrixAt(i, tmpMat);
-        worldMat.multiplyMatrices(im.matrixWorld, tmpMat);
-        pushGeo(im.geometry, worldMat);
+      if (im.geometry) {
+        for (let i = 0; i < im.count; i++) {
+          im.getMatrixAt(i, tmpMat);
+          worldMat.multiplyMatrices(im.matrixWorld, tmpMat);
+          pushGeo(im.geometry, worldMat);
+        }
       }
-      return;
-    }
-    if ((obj as THREE.Mesh).isMesh) {
+    } else if ((obj as THREE.Mesh).isMesh) {
       const m = obj as THREE.Mesh;
       if (m.geometry) pushGeo(m.geometry, m.matrixWorld);
     }
-  });
+
+    for (let i = 0; i < obj.children.length; i++) {
+      visitVisible(obj.children[i]);
+    }
+  };
+  visitVisible(root);
   return chunks;
 }
 
@@ -116,8 +154,9 @@ export function buildBinaryStlBlob(root: THREE.Object3D, label: string): Blob {
   const buf = new ArrayBuffer(84 + totalTris * 50);
   const u8 = new Uint8Array(buf);
   const dv = new DataView(buf);
-  const hdr = `FLOW_OS_1.1_STL|${label}|tris=${totalTris}`;
-  for (let i = 0; i < Math.min(79, hdr.length); i++) u8[i] = hdr.charCodeAt(i);
+  const safeAscii = label.replace(/[^\x20-\x7e]/g, '_');
+  const hdr = `FLOW_OS_1.1_STL|${safeAscii}|tris=${totalTris}`;
+  for (let i = 0; i < Math.min(79, hdr.length); i++) u8[i] = hdr.charCodeAt(i) & 0x7f;
   dv.setUint32(80, totalTris, true);
   let off = 84;
   for (const c of chunks) {
@@ -174,30 +213,33 @@ export function buildBinaryGlbBlob(root: THREE.Object3D, label: string): Blob {
       }
     }
   }
-  const posBytes = posArr.byteLength;
-  const normBytes = normArr.byteLength;
+  const hasGeometry = vertCount > 0 && Number.isFinite(minX) && Number.isFinite(maxX);
+  const posBytes = hasGeometry ? posArr.byteLength : 0;
+  const normBytes = hasGeometry ? normArr.byteLength : 0;
   const binLen = posBytes + normBytes;
-  const gltf = {
+  const gltf: Record<string, unknown> = {
     asset: { version: '2.0', generator: 'FLOW OS 1.1 Browser CAD Exporter (mm)' },
     scene: 0,
-    scenes: [{ name: label, nodes: vertCount > 0 ? [0] : [] }],
-    nodes: vertCount > 0 ? [{ name: label, mesh: 0 }] : [],
-    meshes: vertCount > 0 ? [{ name: label, primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, material: 0, mode: 4 }] }] : [],
-    materials: [{ name: 'cad_metal', pbrMetallicRoughness: { baseColorFactor: [0.76, 0.78, 0.82, 1.0], metallicFactor: 0.25, roughnessFactor: 0.45 } }],
-    bufferViews: vertCount > 0 ? [
+    scenes: [{ name: label, nodes: hasGeometry ? [0] : [] }],
+  };
+  if (hasGeometry) {
+    gltf.nodes = [{ name: label, mesh: 0 }];
+    gltf.meshes = [{ name: label, primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, material: 0, mode: 4 }] }];
+    gltf.materials = [{ name: 'cad_metal', pbrMetallicRoughness: { baseColorFactor: [0.76, 0.78, 0.82, 1.0], metallicFactor: 0.25, roughnessFactor: 0.45 } }];
+    gltf.bufferViews = [
       { buffer: 0, byteOffset: 0, byteLength: posBytes, target: 34962 },
       { buffer: 0, byteOffset: posBytes, byteLength: normBytes, target: 34962 },
-    ] : [],
-    accessors: vertCount > 0 ? [
+    ];
+    gltf.accessors = [
       { bufferView: 0, componentType: 5126, count: vertCount, type: 'VEC3', min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
       { bufferView: 1, componentType: 5126, count: vertCount, type: 'VEC3' },
-    ] : [],
-    buffers: [{ byteLength: binLen }],
-  };
+    ];
+    gltf.buffers = [{ byteLength: binLen }];
+  }
   const enc = new TextEncoder().encode(JSON.stringify(gltf));
   const jsonPad = (4 - (enc.length % 4)) % 4;
   const jsonLen = enc.length + jsonPad;
-  const totalLen = 12 + 8 + jsonLen + 8 + binLen;
+  const totalLen = 12 + 8 + jsonLen + (hasGeometry ? 8 + binLen : 0);
   const out = new Uint8Array(totalLen);
   const dv = new DataView(out.buffer);
   dv.setUint32(0, 0x46546c67, true);
@@ -207,11 +249,13 @@ export function buildBinaryGlbBlob(root: THREE.Object3D, label: string): Blob {
   dv.setUint32(16, 0x4e4f534a, true);
   out.set(enc, 20);
   for (let i = 0; i < jsonPad; i++) out[20 + enc.length + i] = 0x20;
-  const binOff = 20 + jsonLen;
-  dv.setUint32(binOff, binLen, true);
-  dv.setUint32(binOff + 4, 0x004e4942, true);
-  out.set(new Uint8Array(posArr.buffer), binOff + 8);
-  out.set(new Uint8Array(normArr.buffer), binOff + 8 + posBytes);
+  if (hasGeometry) {
+    const binOff = 20 + jsonLen;
+    dv.setUint32(binOff, binLen, true);
+    dv.setUint32(binOff + 4, 0x004e4942, true);
+    out.set(new Uint8Array(posArr.buffer), binOff + 8);
+    out.set(new Uint8Array(normArr.buffer), binOff + 8 + posBytes);
+  }
   return new Blob([out], { type: 'model/gltf-binary' });
 }
 

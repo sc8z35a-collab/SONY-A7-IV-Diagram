@@ -17,9 +17,17 @@ const POSE_HEADER = [
   '# id\tdx,dy,dz\trx,ry,rz\tsx,sy,sz\texp_dx,dy,dz\tmat_override\tconstraints',
 ].join('\n');
 
+const SAFE_UNIT_ID_RX = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const CHASSIS_PART_RX = /chassis|frame|housing|shell|bezel|base|plate|skid|deck|bulkhead/i;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function fmt3(v, def = [0, 0, 0], prec = 4) {
-  const a = Array.isArray(v) && v.length === 3 ? v : def;
-  return `${Number(a[0]).toFixed(prec)},${Number(a[1]).toFixed(prec)},${Number(a[2]).toFixed(prec)}`;
+  const raw = Array.isArray(v) && v.length === 3 ? v : def;
+  const nums = raw.map((x, idx) => {
+    const n = Number(x);
+    return Number.isFinite(n) ? n : Number(def[idx] || 0);
+  });
+  return `${nums[0].toFixed(prec)},${nums[1].toFixed(prec)},${nums[2].toFixed(prec)}`;
 }
 
 function parse3(str, def) {
@@ -29,7 +37,11 @@ function parse3(str, def) {
 }
 
 export function getPoseTsvPath(repoRoot, unitId) {
-  return path.join(repoRoot, 'src/units', `${unitId}.pose.tsv`);
+  const safeUnit = String(unitId || '').trim();
+  if (!SAFE_UNIT_ID_RX.test(safeUnit)) {
+    throw new Error(`Invalid unitId for pose TSV: ${safeUnit}`);
+  }
+  return path.join(repoRoot, 'src/units', `${safeUnit}.pose.tsv`);
 }
 
 export function readUnitPoseTsv(repoRoot, unitId) {
@@ -128,7 +140,7 @@ export function writeUnitPoseTsv(ctx, unitId, entriesMap, opts = {}) {
     patches.push({
       id: e.id,
       delta: e.d || [0, 0, 0],
-      isChassis: Boolean(e.isChassis),
+      isChassis: e.isChassis === undefined ? CHASSIS_PART_RX.test(String(e.id || '')) : Boolean(e.isChassis),
       volumeDeltaPct: e.s ? Math.abs(e.s[0] * e.s[1] * e.s[2] - 1) * 100 : 0,
     });
   }
@@ -178,12 +190,14 @@ export function compileFlowPosesGen(repoRoot) {
     ? fs.readdirSync(unitsDir).filter((f) => f.endsWith('.pose.tsv')).sort()
     : [];
 
-  const allUnits = {};
+  const allUnits = Object.create(null);
   for (const f of poseFiles) {
     const unitId = f.slice(0, -'.pose.tsv'.length);
+    if (!SAFE_UNIT_ID_RX.test(unitId) || FORBIDDEN_KEYS.has(unitId)) continue;
     const map = readUnitPoseTsv(repoRoot, unitId);
-    const unitObj = {};
+    const unitObj = Object.create(null);
     for (const e of map.values()) {
+      if (FORBIDDEN_KEYS.has(e.id)) continue;
       const rec = {};
       if (Math.hypot(e.d[0], e.d[1], e.d[2]) > 1e-5) rec.d = e.d.map((n) => Number(n.toFixed(4)));
       if (Math.hypot(e.r[0], e.r[1], e.r[2]) > 1e-5) rec.r = e.r.map((n) => Number(n.toFixed(4)));

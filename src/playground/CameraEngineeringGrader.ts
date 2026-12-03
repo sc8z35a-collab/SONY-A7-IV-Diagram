@@ -116,7 +116,10 @@ const ROLE_BASE_MASS_G: Record<EngineeringRole, number> = {
 
 function estimatePartMassG(p: PlacedPartSnapshot): number {
   const base = ROLE_BASE_MASS_G[p.entry.role] ?? 30;
-  const scaleAvg = (p.scale.x + p.scale.y + p.scale.z) / 3;
+  const sx = Number.isFinite(p.scale.x) ? Math.abs(p.scale.x) : 1;
+  const sy = Number.isFinite(p.scale.y) ? Math.abs(p.scale.y) : 1;
+  const sz = Number.isFinite(p.scale.z) ? Math.abs(p.scale.z) : 1;
+  const scaleAvg = Math.max(0.01, (sx + sy + sz) / 3);
   const volFactor = clamp(Math.pow(scaleAvg, 2.2), 0.25, 4.0);
   return base * volFactor;
 }
