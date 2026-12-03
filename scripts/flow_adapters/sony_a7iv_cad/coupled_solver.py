@@ -15,6 +15,29 @@ from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
 
 
+def _unit_vec(vec, fallback=None):
+    if not isinstance(vec, (list, tuple)) or len(vec) != 3:
+        return fallback
+    try:
+        x, y, z = float(vec[0]), float(vec[1]), float(vec[2])
+    except (TypeError, ValueError):
+        return fallback
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+        return fallback
+    nrm = math.hypot(x, y, z)
+    if nrm <= 1e-9 or not math.isfinite(nrm):
+        return fallback
+    return (x / nrm, y / nrm, z / nrm)
+
+
+def _finite_nonneg(val, default):
+    try:
+        v = float(val)
+    except (TypeError, ValueError):
+        return default
+    return v if (math.isfinite(v) and v >= 0.0) else default
+
+
 def solve_island(island, part_meta, limits):
     parts = island["parts"]
     clashes = island.get("clashes", [])
@@ -31,14 +54,15 @@ def solve_island(island, part_meta, limits):
     m_s = len(seats)
     m_k = len(cones)
     m_b = len(barriers)
-    n_slacks = m_c + m_s + m_k + m_b
+    # Extra m_s high-cost slacks for seat anti-overpull constraints prevent clash+seat conflicts from turning the whole island infeasible
+    n_slacks = m_c + 2 * m_s + m_k + m_b
 
     n_vars = 6 * n + n_slacks
     c_obj = np.zeros(n_vars, dtype=np.float64)
     bounds = []
 
-    max_std = float(limits.get("maxShiftMm", 3.0))
-    max_chassis = float(limits.get("maxChassisShiftMm", 0.6))
+    max_std = _finite_nonneg(limits.get("maxShiftMm", 3.0), 3.0)
+    max_chassis = _finite_nonneg(limits.get("maxChassisShiftMm", 0.6), 0.6)
 
     for i, pid in enumerate(parts):
         pm = part_meta.get(pid, {})
@@ -46,11 +70,11 @@ def solve_island(island, part_meta, limits):
             cap = 0.0
             w = 10000.0
         elif pm.get("chassis"):
-            cap = min(max_chassis, float(pm.get("maxShift", max_chassis)))
-            w = float(pm.get("weight", 500.0))
+            cap = min(max_chassis, _finite_nonneg(pm.get("maxShift", max_chassis), max_chassis))
+            w = _finite_nonneg(pm.get("weight", 500.0), 500.0)
         else:
-            cap = min(max_std, float(pm.get("maxShift", max_std)))
-            w = float(pm.get("weight", 10.0))
+            cap = min(max_std, _finite_nonneg(pm.get("maxShift", max_std), max_std))
+            w = _finite_nonneg(pm.get("weight", 10.0), 10.0)
         for _ in range(3):
             bounds.append((-cap, cap))
         for axis in range(3):
@@ -59,18 +83,20 @@ def solve_island(island, part_meta, limits):
     for _ in range(3 * n):
         bounds.append((0.0, None))
 
-    # Strict physical priority hierarchy: CLASH (1e7) > BARRIER (5e6) > CONE (2e6) > FLOAT (1e5)
+    # Strict physical priority hierarchy: CLASH (1e7) > BARRIER (5e6) > CONE (2e6) > OVERPULL (1e6) > FLOAT (1e5)
     for k in range(m_c):
         c_obj[6 * n + k] = 1e7
         bounds.append((0.0, None))
     for k in range(m_s):
-        c_obj[6 * n + m_c + k] = 1e5
+        c_obj[6 * n + m_c + 2 * k] = 1e5
+        c_obj[6 * n + m_c + 2 * k + 1] = 1e6
+        bounds.append((0.0, None))
         bounds.append((0.0, None))
     for k in range(m_k):
-        c_obj[6 * n + m_c + m_s + k] = 2e6
+        c_obj[6 * n + m_c + 2 * m_s + k] = 2e6
         bounds.append((0.0, None))
     for k in range(m_b):
-        c_obj[6 * n + m_c + m_s + m_k + k] = 5e6
+        c_obj[6 * n + m_c + 2 * m_s + m_k + k] = 5e6
         bounds.append((0.0, None))
 
     rows_i = []
@@ -81,6 +107,11 @@ def solve_island(island, part_meta, limits):
 
     def add_row(entries, rhs):
         nonlocal row_id
+        if not math.isfinite(rhs):
+            return
+        for col, val in entries:
+            if not math.isfinite(val):
+                return
         for col, val in entries:
             if abs(val) > 1e-12:
                 rows_i.append(row_id)
@@ -102,11 +133,12 @@ def solve_island(island, part_meta, limits):
     for cl in clashes:
         ia = p_idx.get(cl["partA"])
         ib = p_idx.get(cl["partB"])
-        if ia is None or ib is None:
+        nv = _unit_vec(cl.get("normal"), (0.0, 1.0, 0.0))
+        if ia is None or ib is None or nv is None:
             slack_idx += 1
             continue
-        nx, ny, nz = cl["normal"]
-        pen = float(cl.get("penMm", 0.05))
+        nx, ny, nz = nv
+        pen = _finite_nonneg(cl.get("penMm", 0.05), 0.05)
         add_row(
             [
                 (3 * ia + 0, -nx), (3 * ia + 1, -ny), (3 * ia + 2, -nz),
@@ -118,24 +150,27 @@ def solve_island(island, part_meta, limits):
         slack_meta.append((slack_idx, "CLASH", cl["partA"], cl["partB"], pen))
         slack_idx += 1
 
-    # 2. Anti-levitation & TIM/EMI seating constraints
+    # 2. Anti-levitation & TIM/EMI seating constraints (with slack on anti-overpull to avoid spurious infeasibility)
     for st in seats:
         ia = p_idx.get(st["partA"])
         ib = p_idx.get(st["supportB"])
-        if ia is None or ib is None:
-            slack_idx += 1
+        uv = _unit_vec(st.get("dirToSupport"), None)
+        if ia is None or ib is None or uv is None:
+            slack_idx += 2
             continue
-        ux, uy, uz = st["dirToSupport"]
-        gap = float(st.get("gapMm", 0.2))
-        target = float(st.get("targetGapMm", 0.04))
+        ux, uy, uz = uv
+        gap = _finite_nonneg(st.get("gapMm", 0.2), 0.2)
+        target = _finite_nonneg(st.get("targetGapMm", 0.04), 0.04)
         need = max(0.0, gap - target)
         max_pull = max(need + 0.002, gap - 0.004)
+        s_gap = slack_idx
+        s_over = slack_idx + 1
 
         add_row(
             [
                 (3 * ia + 0, -ux), (3 * ia + 1, -uy), (3 * ia + 2, -uz),
                 (3 * ib + 0, ux), (3 * ib + 1, uy), (3 * ib + 2, uz),
-                (slack_idx, -1.0),
+                (s_gap, -1.0),
             ],
             -need,
         )
@@ -143,20 +178,22 @@ def solve_island(island, part_meta, limits):
             [
                 (3 * ia + 0, ux), (3 * ia + 1, uy), (3 * ia + 2, uz),
                 (3 * ib + 0, -ux), (3 * ib + 1, -uy), (3 * ib + 2, -uz),
+                (s_over, -1.0),
             ],
             max_pull,
         )
-        slack_meta.append((slack_idx, st.get("kind", "FLOAT"), st["partA"], st["supportB"], gap))
-        slack_idx += 1
+        slack_meta.append((s_gap, st.get("kind", "FLOAT"), st["partA"], st["supportB"], gap))
+        slack_idx += 2
 
     # 3. Sightline cone keep-out constraints
     for co in cones:
         ia = p_idx.get(co["partA"])
-        if ia is None:
+        pv = _unit_vec(co.get("pushDir"), None)
+        if ia is None or pv is None:
             slack_idx += 1
             continue
-        px, py, pz = co["pushDir"]
-        push_mm = float(co.get("pushMm", 0.2))
+        px, py, pz = pv
+        push_mm = _finite_nonneg(co.get("pushMm", 0.2), 0.2)
         add_row(
             [(3 * ia + 0, -px), (3 * ia + 1, -py), (3 * ia + 2, -pz), (slack_idx, -1.0)],
             -push_mm,
@@ -169,11 +206,12 @@ def solve_island(island, part_meta, limits):
     for br in barriers:
         ia = p_idx.get(br["partA"])
         ib = p_idx.get(br["partB"]) if br.get("partB") else None
-        if ia is None:
+        bv = _unit_vec(br.get("dirAToB"), None)
+        if ia is None or bv is None:
             slack_idx += 1
             continue
-        ux, uy, uz = br["dirAToB"]
-        allow = max(0.0, float(br.get("distMm", 0.02)) - BARRIER_CLEARANCE)
+        ux, uy, uz = bv
+        allow = max(0.0, _finite_nonneg(br.get("distMm", 0.02), 0.02) - BARRIER_CLEARANCE)
         entries = [(3 * ia + 0, ux), (3 * ia + 1, uy), (3 * ia + 2, uz), (slack_idx, -1.0)]
         if ib is not None:
             entries.extend([(3 * ib + 0, -ux), (3 * ib + 1, -uy), (3 * ib + 2, -uz)])
@@ -197,13 +235,13 @@ def solve_island(island, part_meta, limits):
         dx = float(x[3 * i + 0])
         dy = float(x[3 * i + 1])
         dz = float(x[3 * i + 2])
-        if math.hypot(dx, dy, dz) > 1e-5:
+        if math.isfinite(dx) and math.isfinite(dy) and math.isfinite(dz) and math.hypot(dx, dy, dz) > 1e-5:
             deltas[pid] = [round(dx, 4), round(dy, 4), round(dz, 4)]
 
     tier_b = []
     for s_idx, kind, p_a, p_b, val in slack_meta:
         s_val = float(x[s_idx])
-        if s_val > 1e-3:
+        if math.isfinite(s_val) and s_val > 1e-3:
             tier_b.append({
                 "partId": p_a,
                 "otherId": p_b,
@@ -237,11 +275,11 @@ def main():
         m_b = part_meta.get(p_b, {})
         cog_a = m_a.get("cog", [0, 0, 0])
         cog_b = m_b.get("cog", [0, 0, 0])
-        vx = cog_a[0] - cog_b[0]
-        vy = cog_a[1] - cog_b[1]
-        vz = cog_a[2] - cog_b[2]
-        nrm = math.hypot(vx, vy, vz) or 1.0
-        explode_deltas[p_a] = [round((vx / nrm) * 8.0, 2), round((vy / nrm) * 8.0, 2), round((vz / nrm) * 8.0, 2)]
+        vx = float(cog_a[0]) - float(cog_b[0])
+        vy = float(cog_a[1]) - float(cog_b[1])
+        vz = float(cog_a[2]) - float(cog_b[2])
+        uv = _unit_vec((vx, vy, vz), (0.0, 1.0, 0.0))
+        explode_deltas[p_a] = [round(uv[0] * 8.0, 2), round(uv[1] * 8.0, 2), round(uv[2] * 8.0, 2)]
 
     print(json.dumps({
         "ok": True,
