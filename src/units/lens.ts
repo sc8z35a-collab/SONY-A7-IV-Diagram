@@ -48,6 +48,8 @@ export function createLensUnit(): OptimizedUnit {
         rig.apertureHallRotor,
       ]);
 
+      let wasActive = false;
+
       return {
         parts: allParts,
         animatedNodes,
@@ -61,7 +63,8 @@ export function createLensUnit(): OptimizedUnit {
           overlay.updateGuides(explodeFactor, visible, activeParts),
         stepRigAndOverlay: (elapsed, delta, explodeFactor, physicsActive, integrated, activeParts) => {
           const active = physicsActive || sharedLensOpticalSim.studioOpen;
-          if (!active) return false;
+          if (!active && !wasActive) return false;
+          wasActive = active;
           sharedLensOpticalSim.step(elapsed, delta, physicsActive);
           rig.applyDynamics(sharedLensOpticalSim, explodeFactor, integrated);
           overlay.update(elapsed, active, activeParts, integrated, sharedLensOpticalSim);

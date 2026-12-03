@@ -47,6 +47,7 @@ export class OriginalBlueprintStudio {
   public open(tab: OriginalStudioTab = 'principles', subView = 1): void {
     this.ensureDom();
     const sv = Math.max(1, Math.trunc(subView || 1));
+    const seq = ++this.loadSeq;
     this.activeTab = tab;
     this.activeSubView = sv;
     this.openState = true;
@@ -59,19 +60,26 @@ export class OriginalBlueprintStudio {
       return;
     }
 
-    const seq = ++this.loadSeq;
+    this.activeDef = null;
     if (this.bodyEl) {
       this.bodyEl.innerHTML = '<div class="orig-card"><p class="orig-muted">設計書を読み込み中...</p></div>';
     }
-    void loadOriginalStudioDef(sv).then((def) => {
-      if (seq !== this.loadSeq || !this.openState) return;
-      this.activeDef = def;
-      this.syncHeaderAndTabs(def);
-      this.renderTab();
-    });
+    void loadOriginalStudioDef(sv)
+      .then((def) => {
+        if (seq !== this.loadSeq || !this.openState) return;
+        this.activeDef = def;
+        this.syncHeaderAndTabs(def);
+        this.renderTab();
+      })
+      .catch(() => {
+        if (seq !== this.loadSeq || !this.openState || !this.bodyEl) return;
+        this.bodyEl.innerHTML =
+          '<div class="orig-card"><p class="orig-muted">設計書の読み込みに失敗しました。再度お試しください。</p></div>';
+      });
   }
 
   public close(): void {
+    this.loadSeq++;
     this.openState = false;
     if (this.backdrop) {
       this.backdrop.classList.remove('is-open');

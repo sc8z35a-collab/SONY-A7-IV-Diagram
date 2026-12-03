@@ -57,6 +57,7 @@ export class FastProxyBundle {
   private readonly entries: FastEntry[];
   private readonly partIndexToEntry: Int32Array;
   private readonly userHidden: Uint8Array;
+  private readonly subViewCulled: Uint8Array;
   private readonly kineCulled: Uint8Array;
   private gpuExplodeTex: THREE.DataTexture | null;
   private selectedId: string | null = null;
@@ -79,6 +80,7 @@ export class FastProxyBundle {
       this.partIndexToEntry[entries[i].partIndex] = i;
     }
     this.userHidden = new Uint8Array(partCount);
+    this.subViewCulled = new Uint8Array(partCount);
     this.kineCulled = new Uint8Array(partCount);
     this.gpuExplodeTex = gpuExplodeTex;
     this.triangleCount = triangleCount;
@@ -95,6 +97,22 @@ export class FastProxyBundle {
       | undefined;
     if (u) {
       u.uExplode.value = clamped;
+    }
+  }
+
+  public setSubViewCulled(isCulled: (partId: string) => boolean): void {
+    const bm = this.batchedMesh;
+    if (!bm) return;
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i];
+      const culled = isCulled(e.partId) ? 1 : 0;
+      this.subViewCulled[e.partIndex] = culled;
+      const forceKeep = e.partId === this.selectedId || e.partId === this.hoveredId;
+      const vis =
+        culled === 0 &&
+        this.userHidden[e.partIndex] === 0 &&
+        (forceKeep || (e.isMacro && this.kineCulled[e.partIndex] === 0));
+      bm.setVisibleAt(e.batchId, vis);
     }
   }
 
@@ -116,7 +134,10 @@ export class FastProxyBundle {
         hiddenIds.has(e.partId) || (isolatedId !== null && isolatedId !== e.partId);
       this.userHidden[e.partIndex] = isHidden ? 1 : 0;
       const forceKeep = e.partId === selectedId || e.partId === hoveredId;
-      const vis = !isHidden && (forceKeep || (e.isMacro && this.kineCulled[e.partIndex] === 0));
+      const vis =
+        this.subViewCulled[e.partIndex] === 0 &&
+        !isHidden &&
+        (forceKeep || (e.isMacro && this.kineCulled[e.partIndex] === 0));
       bm.setVisibleAt(e.batchId, vis);
 
       if (e.partId === selectedId) {
@@ -153,6 +174,7 @@ export class FastProxyBundle {
       this.kineCulled[e.partIndex] = next;
       const forceKeep = e.partId === this.selectedId || e.partId === this.hoveredId;
       const vis =
+        this.subViewCulled[e.partIndex] === 0 &&
         this.userHidden[e.partIndex] === 0 &&
         (forceKeep || (e.isMacro && next === 0));
       bm.setVisibleAt(e.batchId, vis);
@@ -208,6 +230,7 @@ function sliceBatchedInstanceToLocalGeo(
   _fastMat.elements[12] -= assembledPos.x;
   _fastMat.elements[13] -= assembledPos.y;
   _fastMat.elements[14] -= assembledPos.z;
+  const flipWinding = _fastMat.determinant() < 0;
   _fastNormMat.getNormalMatrix(_fastMat);
 
   const me = _fastMat.elements;
@@ -270,6 +293,13 @@ function sliceBatchedInstanceToLocalGeo(
     }
   } else {
     for (let i = 0; i < iCount; i++) outIdx[i] = i;
+  }
+  if (flipWinding) {
+    for (let i = 0; i + 2 < iCount; i += 3) {
+      const tmp = outIdx[i + 1];
+      outIdx[i + 1] = outIdx[i + 2];
+      outIdx[i + 2] = tmp;
+    }
   }
 
   const g = new THREE.BufferGeometry();
@@ -346,7 +376,6 @@ export function buildFastProxyFromLiteResult(
       if (!partId) continue;
       const pIdx = partIdxById.get(partId);
       if (pIdx === undefined || seenParts[pIdx]) continue;
-      seenParts[pIdx] = 1;
 
       const part = parts[pIdx];
       const pb = liteResult.raycastIndex.partBoundsById.get(partId);
@@ -362,6 +391,7 @@ export function buildFastProxyFromLiteResult(
       const isMacro = partDiag >= macroDiagThresh || partCount <= 28;
       if (!isMacro && items.length >= 24) {
         // Keep a cheap 12-tri bounding-box proxy only for small parts when selected, or skip tiny non-macro parts
+        seenParts[pIdx] = 1;
         continue;
       }
 
@@ -388,6 +418,7 @@ export function buildFastProxyFromLiteResult(
         continue;
       }
 
+      seenParts[pIdx] = 1;
       totalVerts += vCount;
       totalIndices += iCount;
       items.push({

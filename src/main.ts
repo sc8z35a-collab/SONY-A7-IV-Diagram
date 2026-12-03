@@ -40,10 +40,17 @@ const runAsyncUiAction = (label: string, fn: () => Promise<void>): void => {
   });
 };
 
+let prevPhysicsBeforeOptics = false;
+let opticsSavedPhysics = false;
+
 const handleOpticsOpenChange = (open: boolean) => {
   viewport.setOpticsStudioOpen(open);
   controls.syncOpticsStudio(open);
   if (open) {
+    if (!opticsSavedPhysics) {
+      prevPhysicsBeforeOptics = viewport.isPhysicsActive();
+      opticsSavedPhysics = true;
+    }
     viewport.setMode('lens', true);
     controls.syncMode('lens');
     controls.syncOpticsStudio(true);
@@ -54,6 +61,11 @@ const handleOpticsOpenChange = (open: boolean) => {
     viewport.frameLensForOpticsStudio(false);
     syncRail();
   } else {
+    if (opticsSavedPhysics) {
+      viewport.setPhysicsActive(prevPhysicsBeforeOptics);
+      controls.syncPhysics(prevPhysicsBeforeOptics);
+      opticsSavedPhysics = false;
+    }
     if (viewport.getMode() === 'lens') {
       viewport.refreshVisibility();
       controls.syncLensSection(viewport.getLensSection());
@@ -227,6 +239,9 @@ controls = new ZeroTextControls(appRoot, {
     if (mode !== 'lens' && mode !== 'integrated' && opticsStudio.getIsOpen()) {
       opticsStudio.close();
     }
+    if (miraiStudioApi.isOpen()) miraiStudioApi.close();
+    if (originalStudioApi.isOpen()) originalStudioApi.close();
+    if (playgroundApi.isOpen()) playgroundApi.close();
     viewport.setMode(mode);
     controls.syncLensSection(viewport.getLensSection());
     controls.setExplodeValue(viewport.getExplode());
@@ -504,9 +519,11 @@ const ensureOriginalStudio = (): Promise<OriginalBlueprintStudio> => {
       .then((mod) => {
         realOriginalStudio = new mod.OriginalBlueprintStudio({
           onJumpToPart: (partId, subView) => {
-            viewport.setOriginalSubView(subView ?? viewport.getOriginalSubView(), false);
+            const targetSv = subView ?? viewport.getOriginalSubView();
+            viewport.setOriginalSubView(targetSv, false);
             viewport.setMode('original', false);
             controls.syncMode('original');
+            controls.syncOriginalSubView(viewport.getOriginalSubView());
             viewport.selectPart(partId, false);
             syncRail();
           },
@@ -559,6 +576,9 @@ drawer = new ExplanationDrawer(appRoot, {
     if (opticsStudio.getIsOpen()) {
       opticsStudio.close();
     }
+    if (miraiStudioApi.isOpen()) miraiStudioApi.close();
+    if (originalStudioApi.isOpen()) originalStudioApi.close();
+    if (playgroundApi.isOpen()) playgroundApi.close();
     viewport.setMode(nextMode);
     controls.syncMode(nextMode);
     controls.setExplodeValue(viewport.getExplode());

@@ -65,8 +65,6 @@ const _bgColor = new THREE.Color(0xffffff);
 const PMREM_LUT_MAGIC = 0x504d5231; // 'PMR1'
 const _renderFocusBox = new THREE.Box3();
 const _renderFocusCenter = new THREE.Vector3();
-const _lastUltraCamMat = new Float32Array(16);
-let _hasLastUltraCamMat = false;
 const _kineEvalOpts: {
   explodeFactor: number;
   renderMode: RenderMode;
@@ -75,6 +73,8 @@ const _kineEvalOpts: {
   clippingPlane: THREE.Plane | null;
   viewportHeight: number;
   forceReeval: boolean;
+  isPartHidden: ((partId: string) => boolean) | undefined;
+  visibilityVersion: number;
 } = {
   explodeFactor: 0,
   renderMode: 'solid',
@@ -83,6 +83,8 @@ const _kineEvalOpts: {
   clippingPlane: null,
   viewportHeight: 720,
   forceReeval: false,
+  isPartHidden: undefined,
+  visibilityVersion: 0,
 };
 
 /**
@@ -112,6 +114,14 @@ export class UnitV2Runtime {
   private readonly perfHud: UnitPerfHud;
   private readonly kineEngine = new KineCullingEngine();
   private readonly ultraPost: UltraPostPipeline;
+  private readonly lastUltraCamMat = new Float32Array(16);
+  private readonly lastUltraProjMat = new Float32Array(16);
+  private hasLastUltraCamMat = false;
+  private visibilityVersion = 0;
+  private readonly kineIsPartHidden = (partId: string): boolean =>
+    this.hiddenIds.has(partId) ||
+    (this.isolatedId !== null && this.isolatedId !== partId) ||
+    this.isPartCulledBySubView(partId);
 
   private active = false;
   private ready = false;
@@ -150,7 +160,7 @@ export class UnitV2Runtime {
   private integratedMode = false;
   private selectedId: string | null = null;
   private hoveredId: string | null = null;
-  private hiddenIds: ReadonlySet<string> = new Set();
+  private hiddenIds: Set<string> = new Set();
   private isolatedId: string | null = null;
 
   private lastDrawCalls = 0;
@@ -344,6 +354,7 @@ export class UnitV2Runtime {
             this.fastProxyBundle = lazyFast;
             this.scene.add(lazyFast.rootGroup);
             lazyFast.setClippingPlanes(planes);
+            lazyFast.setSubViewCulled((id) => this.isPartCulledBySubView(id));
             lazyFast.updateExplode(this.explodeFactor);
             lazyFast.setVisualState(
               this.selectedId,
@@ -854,7 +865,7 @@ export class UnitV2Runtime {
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h);
     this.ultraPost.resetAccumulation();
-    _hasLastUltraCamMat = false;
+    this.hasLastUltraCamMat = false;
   }
 
   private cancelPendingBackgroundProxy(): void {
@@ -937,6 +948,7 @@ export class UnitV2Runtime {
           if (fastProxy) {
             this.scene.add(fastProxy.rootGroup);
             fastProxy.setClippingPlanes(currentPlanes);
+            fastProxy.setSubViewCulled((id) => this.isPartCulledBySubView(id));
             fastProxy.updateExplode(this.explodeFactor);
             fastProxy.setVisualState(
               this.selectedId,
@@ -951,11 +963,14 @@ export class UnitV2Runtime {
           if (!this.contextLost && !isCancelled()) {
             const prevLiteVis = candidateProxyBuilt.rootGroup.visible;
             const prevFastVis = fastProxy ? fastProxy.rootGroup.visible : false;
-            candidateProxyBuilt.rootGroup.visible = true;
-            if (fastProxy) fastProxy.rootGroup.visible = true;
-            this.cache.warmupShaders(this.renderer, this.scene, camera);
-            candidateProxyBuilt.rootGroup.visible = prevLiteVis;
-            if (fastProxy) fastProxy.rootGroup.visible = prevFastVis;
+            try {
+              candidateProxyBuilt.rootGroup.visible = true;
+              if (fastProxy) fastProxy.rootGroup.visible = true;
+              this.cache.warmupShaders(this.renderer, this.scene, camera);
+            } finally {
+              candidateProxyBuilt.rootGroup.visible = prevLiteVis;
+              if (fastProxy) fastProxy.rootGroup.visible = prevFastVis;
+            }
           }
           this.syncUltraMotionStage();
           this.kineEngine.invalidate();
@@ -982,7 +997,7 @@ export class UnitV2Runtime {
     this.motionStage = 'ultra';
     this.shadersWarmed = false;
     this.kineEngine.invalidate();
-    _hasLastUltraCamMat = false;
+    this.hasLastUltraCamMat = false;
     if (this.fastProxyBundle) {
       this.fastProxyBundle.dispose(this.cache);
       this.fastProxyBundle = null;
@@ -1088,7 +1103,8 @@ export class UnitV2Runtime {
       this.avgFrameTimeMs = 0;
       this.kineEngine.invalidate();
       this.ultraPost.resetAccumulation();
-      _hasLastUltraCamMat = false;
+      this.hasLastUltraCamMat = false;
+      this.visibilityVersion++;
 
       this.perfHud.setModeVisible(true);
       this.applyQualityRendererCaps(quality);
@@ -1219,6 +1235,7 @@ export class UnitV2Runtime {
         if (fastProxy) {
           this.scene.add(fastProxy.rootGroup);
           fastProxy.setClippingPlanes(activePlanes);
+          fastProxy.setSubViewCulled((id) => this.isPartCulledBySubView(id));
           fastProxy.updateExplode(this.explodeFactor);
           fastProxy.setVisualState(
             this.selectedId,
@@ -1240,16 +1257,18 @@ export class UnitV2Runtime {
           }
         }
 
-        if (!this.contextLost && !initialState.deferShaderWarmup) {
-          this.shaderWarmupMs = this.cache.warmupShaders(this.renderer, this.scene, camera);
-          this.shadersWarmed = true;
-        }
-
-        if (proxyBuilt) {
-          proxyBuilt.rootGroup.visible = false;
-        }
-        if (fastProxy) {
-          fastProxy.rootGroup.visible = false;
+        try {
+          if (!this.contextLost && !initialState.deferShaderWarmup) {
+            this.shaderWarmupMs = this.cache.warmupShaders(this.renderer, this.scene, camera);
+            this.shadersWarmed = true;
+          }
+        } finally {
+          if (proxyBuilt) {
+            proxyBuilt.rootGroup.visible = false;
+          }
+          if (fastProxy) {
+            fastProxy.rootGroup.visible = false;
+          }
         }
 
         this.ready = true;
@@ -1328,12 +1347,16 @@ export class UnitV2Runtime {
 
   public setSubView(subView: number): void {
     this.subView = subView;
+    this.visibilityVersion++;
     if (!this.activeUnit || !this.ready) return;
     this.activeUnit.setSubView?.(subView);
     this.activeUnit.updateExplodeGuides?.(this.explodeFactor, true);
     if (this.liteProxyUnit) {
       this.liteProxyUnit.setSubView?.(subView);
       this.liteProxyUnit.updateExplodeGuides?.(this.explodeFactor, true);
+    }
+    if (this.fastProxyBundle) {
+      this.fastProxyBundle.setSubViewCulled((id) => this.isPartCulledBySubView(id));
     }
     this.kineEngine.invalidate();
     this.ultraPost.resetAccumulation();
@@ -1373,24 +1396,36 @@ export class UnitV2Runtime {
     isolatedId: string | null,
     renderMode: RenderMode
   ): void {
-    const guidesNeedSync =
-      this.isolatedId !== isolatedId ||
-      this.renderMode !== renderMode ||
-      this.hiddenIds.size !== hiddenIds.size ||
-      this.hiddenIds !== hiddenIds;
+    let hiddenChanged = this.hiddenIds.size !== hiddenIds.size;
+    if (!hiddenChanged) {
+      for (const id of hiddenIds) {
+        if (!this.hiddenIds.has(id)) {
+          hiddenChanged = true;
+          break;
+        }
+      }
+    }
+    const visChanged = hiddenChanged || this.isolatedId !== isolatedId;
+    const guidesNeedSync = visChanged || this.renderMode !== renderMode;
 
     this.selectedId = selectedId;
     this.hoveredId = hoveredId;
-    this.hiddenIds = hiddenIds;
+    if (hiddenChanged) {
+      this.hiddenIds = new Set(hiddenIds);
+    }
     this.isolatedId = isolatedId;
     this.renderMode = renderMode;
+    if (visChanged) {
+      this.visibilityVersion++;
+      this.kineEngine.invalidate();
+    }
     if (!this.activeUnit || !this.ready) return;
-    this.activeUnit.setVisualState(selectedId, hoveredId, hiddenIds, isolatedId, renderMode);
+    this.activeUnit.setVisualState(selectedId, hoveredId, this.hiddenIds, isolatedId, renderMode);
     if (this.liteProxyUnit) {
-      this.liteProxyUnit.setVisualState(selectedId, hoveredId, hiddenIds, isolatedId, renderMode);
+      this.liteProxyUnit.setVisualState(selectedId, hoveredId, this.hiddenIds, isolatedId, renderMode);
     }
     if (this.fastProxyBundle) {
-      this.fastProxyBundle.setVisualState(selectedId, hoveredId, hiddenIds, isolatedId, renderMode);
+      this.fastProxyBundle.setVisualState(selectedId, hoveredId, this.hiddenIds, isolatedId, renderMode);
     }
     this.ultraPost.resetAccumulation();
     if (guidesNeedSync) {
@@ -1503,6 +1538,8 @@ export class UnitV2Runtime {
       _kineEvalOpts.clippingPlane = this.sectionActive ? this.clippingPlane : null;
       _kineEvalOpts.viewportHeight = cssH;
       _kineEvalOpts.forceReeval = false;
+      _kineEvalOpts.isPartHidden = this.kineIsPartHidden;
+      _kineEvalOpts.visibilityVersion = this.visibilityVersion;
 
       const occluders =
         this.activeUnit?.getKineOccluders?.() ?? this.liteProxyUnit?.getKineOccluders?.();
@@ -1525,19 +1562,26 @@ export class UnitV2Runtime {
       perspCam &&
       this.ultraPost.isEnabled()
     ) {
-      // Detect any programmatic camera shift (e.g., direct camera.position.set) so Halton resets cleanly
+      // Detect any programmatic camera or projection shift (position/fov/zoom/near/far) so Halton resets cleanly
       perspCam.updateMatrixWorld();
       const cm = perspCam.matrixWorld.elements;
-      if (_hasLastUltraCamMat) {
+      const pm = perspCam.projectionMatrix.elements;
+      if (this.hasLastUltraCamMat) {
         for (let i = 0; i < 16; i++) {
-          if (Math.abs(_lastUltraCamMat[i] - cm[i]) > 1e-5) {
+          if (
+            Math.abs(this.lastUltraCamMat[i] - cm[i]) > 1e-5 ||
+            Math.abs(this.lastUltraProjMat[i] - pm[i]) > 1e-5
+          ) {
             this.ultraPost.resetAccumulation();
             break;
           }
         }
       }
-      for (let i = 0; i < 16; i++) _lastUltraCamMat[i] = cm[i];
-      _hasLastUltraCamMat = true;
+      for (let i = 0; i < 16; i++) {
+        this.lastUltraCamMat[i] = cm[i];
+        this.lastUltraProjMat[i] = pm[i];
+      }
+      this.hasLastUltraCamMat = true;
 
       // Compute exact optical focal distance (selected part center -> focusTarget -> unit center)
       let focusDist = 0;
@@ -1560,7 +1604,16 @@ export class UnitV2Runtime {
         focusDist
       );
     } else if (this.motionStage === 'fast') {
-      usedPost = this.ultraPost.renderFastHalfResBlit(this.scene, camera, this.cache, cssW, cssH);
+      const renderingPrimaryPbr =
+        this.quality === 'ultra' && !this.fastProxyBundle?.batchedMesh;
+      usedPost = this.ultraPost.renderFastHalfResBlit(
+        this.scene,
+        camera,
+        this.cache,
+        cssW,
+        cssH,
+        renderingPrimaryPbr
+      );
     }
 
     if (!usedPost) {

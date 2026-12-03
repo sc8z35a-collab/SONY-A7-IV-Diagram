@@ -505,6 +505,17 @@ export function verifyPlaygroundV11Seal(
       cert: importedCert,
     };
   }
+  if (importedCert.examKernelSha256 !== V11_EXAM_KERNEL_SHA256) {
+    return {
+      status: 'REVOKED_KERNEL_CHANGED',
+      valid: false,
+      unitId: importedCert.unitId || 'playground',
+      badgeLabel: 'V1.1証明 失効(基準更新)',
+      reason: 'EXAM V1.1 検査カーネル更新のため再検査が必要です',
+      livePrimarySha256: liveSha,
+      cert: importedCert,
+    };
+  }
   if (liveSha !== importedCert.primarySha256) {
     return {
       status: 'REVOKED_GEOMETRY_DRIFT',

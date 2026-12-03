@@ -65,6 +65,8 @@ export function createEvfUnit(): OptimizedUnit {
         rig.diopterDialGroup,
       ]);
 
+      let wasPhysicsActive = false;
+
       return {
         parts: allParts,
         animatedNodes,
@@ -74,7 +76,8 @@ export function createEvfUnit(): OptimizedUnit {
         updateGuides: (explodeFactor, visible, activeParts) =>
           overlay.updateGuides(explodeFactor, visible, activeParts),
         stepRigAndOverlay: (elapsed, _delta, explodeFactor, physicsActive, integrated, activeParts) => {
-          if (!physicsActive) return false;
+          if (!physicsActive && !wasPhysicsActive) return false;
+          wasPhysicsActive = physicsActive;
           rig.applyDynamics(elapsed, physicsActive, explodeFactor, integrated);
           overlay.update(elapsed, physicsActive, activeParts);
           return true;

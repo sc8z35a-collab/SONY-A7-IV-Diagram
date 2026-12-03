@@ -10,13 +10,26 @@ import {
   SensorFabVolume,
 } from '../assemblies/types';
 import { listRegisteredUnits } from '../units/registry';
-import { ORIGINAL_EXHIBITS } from '../units/original_exhibits';
+import {
+  ORIGINAL_EXHIBITS,
+  getMaxOriginalSubView,
+  getOriginalExhibitBySubView,
+} from '../units/original_exhibits';
 import { MIRAI_VOLUMES, getMaxMiraiSubView } from '../units/mirai_volumes';
 import { SENSOR_FAB_VOLUMES } from '../units/sensor_fab_volumes';
 import {
   V11SealVerification,
   verifyRegisteredUnitV11Seal,
 } from '../core/v11_seal_verifier';
+
+function escapeHtml(text: string): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const DECLARED_PART_COUNT_BY_MODE = new Map<string, number>(
   listRegisteredUnits().map((u) => [u.unitId, u.declaredPartCount])
@@ -215,6 +228,10 @@ export class ZeroTextControls {
   private boundKeyDown: ((e: KeyboardEvent) => void) | null = null;
   private boundWindowReposition: (() => void) | null = null;
 
+  // Top Bar & Dock root refs (for clean dispose())
+  private topBarEl: HTMLElement;
+  private bottomDockEl: HTMLElement;
+
   // Top Bar Elements
   private assemblyTriggerBtn: HTMLButtonElement;
   private paletteSearchInput: HTMLInputElement;
@@ -243,6 +260,7 @@ export class ZeroTextControls {
   private miraiSubBtns = new Map<number, HTMLButtonElement>();
   private originalSubBar: HTMLElement;
   private originalExhibitBtns = new Map<number, HTMLButtonElement>();
+  private originalStudioBtns: Record<'principles' | 'bom' | 'power_rl', HTMLButtonElement>;
   private originalDemoBtn: HTMLButtonElement;
   private originalPhysicsActive = false;
 
@@ -266,6 +284,7 @@ export class ZeroTextControls {
     // =========================================================================
     const topBar = document.createElement('header');
     topBar.className = 'studio-topbar';
+    this.topBarEl = topBar;
 
     // --- LEFT: Assembly Selector Pill + Popover + Play Ground CTA ---
     const topLeft = document.createElement('div');
@@ -611,11 +630,16 @@ export class ZeroTextControls {
       this.syncPhysics(next);
       handlers.onPhysicsToggle(next);
     });
+    this.originalStudioBtns = {
+      principles: makeOrigStudioBtn('principles', '三原則・設計書'),
+      bom: makeOrigStudioBtn('bom', '9,700円BOM'),
+      power_rl: makeOrigStudioBtn('power_rl', '3.86h・L4学習'),
+    };
     this.originalSubBar.append(
       origSep,
-      makeOrigStudioBtn('principles', '三原則・設計書'),
-      makeOrigStudioBtn('bom', '9,700円BOM'),
-      makeOrigStudioBtn('power_rl', '3.86h・L4学習'),
+      this.originalStudioBtns.principles,
+      this.originalStudioBtns.bom,
+      this.originalStudioBtns.power_rl,
       this.originalDemoBtn
     );
 
@@ -689,6 +713,7 @@ export class ZeroTextControls {
     // =========================================================================
     const bottomDock = document.createElement('footer');
     bottomDock.className = 'studio-bottom-dock';
+    this.bottomDockEl = bottomDock;
 
     // 1. Explode slider + live % badge (flanking shape buttons removed per minimalist UX)
     const explodeCluster = document.createElement('div');
@@ -786,7 +811,7 @@ export class ZeroTextControls {
 
     bottomDock.append(explodeCluster, secCluster, exportCluster, this.resetVisBtn);
 
-    // Close assembly palette on outside click or Escape (bound for clean dispose())
+    // Close V1.1 modal / assembly palette on outside click or Escape (bound for clean dispose())
     this.boundDocClick = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (
@@ -799,6 +824,13 @@ export class ZeroTextControls {
       }
     };
     this.boundKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.v11CertModalEl) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.v11CertModalEl.remove();
+        this.v11CertModalEl = null;
+        return;
+      }
       if (e.key === 'Escape' && this.paletteOpen) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -920,10 +952,30 @@ export class ZeroTextControls {
   }
 
   public syncOriginalSubView(subView: number): void {
-    const active = Math.max(1, Math.round(subView || 1));
+    const active = Math.max(1, Math.min(getMaxOriginalSubView(), Math.round(subView || 1)));
     this.currentOriginalSubView = active;
     for (const [sv, btn] of this.originalExhibitBtns.entries()) {
       btn.classList.toggle('is-active', sv === active);
+    }
+    const ex = getOriginalExhibitBySubView(active);
+    const hasDemo = Boolean(ex?.hasDynamicDemo);
+    this.originalDemoBtn.classList.toggle('is-hidden', !hasDemo);
+    this.originalDemoBtn.disabled = !hasDemo;
+    if (!hasDemo && this.originalPhysicsActive) {
+      this.syncPhysics(false);
+      this.handlers.onPhysicsToggle(false);
+    }
+    if (ex?.slug === 'riimos_e1') {
+      this.originalStudioBtns.principles.textContent = '三原則・設計書';
+      this.originalStudioBtns.bom.textContent = '9,700円BOM';
+      this.originalStudioBtns.power_rl.textContent = '3.86h・L4学習';
+    } else {
+      this.originalStudioBtns.principles.textContent = '設計書';
+      this.originalStudioBtns.bom.textContent = 'BOM原価＆仕様';
+      this.originalStudioBtns.power_rl.textContent = '検証・設計図';
+    }
+    if (ex?.tooltip) {
+      this.originalCtaBtn.title = `Original — ${ex.tooltip}`;
     }
     if (this.currentMode === 'original') {
       this.syncV11Seal(verifyRegisteredUnitV11Seal('original', undefined, active, this.currentQuality));
@@ -985,10 +1037,7 @@ export class ZeroTextControls {
     this.originalSubBar.classList.toggle('is-hidden', mode !== 'original');
     this.originalCtaBtn.classList.toggle('is-active', mode === 'original');
     if (mode === 'original') {
-      for (const [sv, btn] of this.originalExhibitBtns.entries()) {
-        btn.classList.toggle('is-active', sv === this.currentOriginalSubView);
-      }
-      this.syncV11Seal(verifyRegisteredUnitV11Seal(mode, undefined, this.currentOriginalSubView, this.currentQuality));
+      this.syncOriginalSubView(this.currentOriginalSubView);
     } else {
       this.syncV11Seal(verifyRegisteredUnitV11Seal(mode, undefined, undefined, this.currentQuality));
     }
@@ -1033,22 +1082,23 @@ export class ZeroTextControls {
     card.setAttribute('aria-modal', 'true');
 
     const statusIcon = s.valid ? '✦' : s.status.startsWith('REVOKED') ? '✕' : '◇';
+    const sha32 = cert?.primarySha256?.slice(0, 32) ?? (s.livePrimarySha256.slice(0, 32) || '-');
     card.innerHTML = `
       <div class="v11-cert-header">
         <div>
           <div class="v11-cert-eyebrow">THE LAST EXAM V1.1 · 実世界製造・起動保証制度</div>
-          <h3 class="v11-cert-title">${statusIcon} ${s.badgeLabel}</h3>
+          <h3 class="v11-cert-title">${statusIcon} ${escapeHtml(s.badgeLabel)}</h3>
         </div>
         <button type="button" class="v11-cert-close" aria-label="閉じる">✕</button>
       </div>
       <div class="v11-cert-body">
-        <p class="v11-cert-reason">${s.reason}</p>
+        <p class="v11-cert-reason">${escapeHtml(s.reason)}</p>
         <div class="v11-cert-grid">
-          <div class="v11-cert-kv"><span>対象ユニット</span><strong>${s.unitId}</strong></div>
+          <div class="v11-cert-kv"><span>対象ユニット</span><strong>${escapeHtml(s.unitId)}</strong></div>
           <div class="v11-cert-kv"><span>検証基準 (Verification)</span><strong>12柱 / 48エンジン / 1,080項目 / 48外部ソルバー / 28ロック</strong></div>
-          <div class="v11-cert-kv"><span>証明書ID</span><code>${cert?.certId ?? '未発行 (NONE)'}</code></div>
-          <div class="v11-cert-kv"><span>3D形状SHA-256 (0.0001mm)</span><code>${cert?.primarySha256?.slice(0, 32) ?? (s.livePrimarySha256.slice(0, 32) || '-')}</code></div>
-          <div class="v11-cert-kv"><span>発行日時</span><strong>${cert?.issuedAt ?? '-'}</strong></div>
+          <div class="v11-cert-kv"><span>証明書ID</span><code>${escapeHtml(cert?.certId ?? '未発行 (NONE)')}</code></div>
+          <div class="v11-cert-kv"><span>3D形状SHA-256 (0.0001mm)</span><code>${escapeHtml(sha32)}</code></div>
+          <div class="v11-cert-kv"><span>発行日時</span><strong>${escapeHtml(cert?.issuedAt ?? '-')}</strong></div>
           <div class="v11-cert-kv"><span>改ざん保護規則</span><strong>0.0001mm・1頂点・材質・JSON・カーネル変更で即時自動剥奪（再100%合格まで再刻印不可）</strong></div>
           <div class="v11-cert-kv"><span>保証境界 (Verification / Validation)</span><strong>本証明は48産業ソルバー事前検証(Verification)の100%合格保証であり、実機量産出荷には別途実機試験・法規認証(Validation)が必要です。</strong></div>
         </div>
@@ -1135,6 +1185,8 @@ export class ZeroTextControls {
     }
     this.v11CertModalEl?.remove();
     this.v11CertModalEl = null;
+    this.topBarEl.remove();
+    this.bottomDockEl.remove();
     this.paletteEl.remove();
   }
 }

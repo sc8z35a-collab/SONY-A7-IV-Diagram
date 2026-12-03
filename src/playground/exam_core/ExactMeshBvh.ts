@@ -14,6 +14,7 @@ export interface LocalMeshSummary {
   readonly localTris: Float32Array;
   readonly triCount: number;
   readonly rawTriCount: number;
+  readonly isWatertight: boolean;
   readonly signedVolumeMm3: number;
   readonly surfaceAreaMm2: number;
   readonly nonFiniteCount: number;
@@ -23,6 +24,7 @@ export interface LocalMeshSummary {
 export interface WorldMeshBvh {
   readonly tris: Float32Array; // length = triCount * 9 (world mm)
   readonly triCount: number;
+  readonly isWatertight: boolean;
   readonly box: readonly [number, number, number, number, number, number];
   /** Flat binary BVH node bounds [minX,minY,minZ,maxX,maxY,maxZ] per node */
   readonly nodeBounds: Float32Array;
@@ -35,12 +37,12 @@ export interface WorldMeshBvh {
 
 const localSummaryCache = new WeakMap<ExtractedPartBlueprint, LocalMeshSummary>();
 
-const MAX_SOLVER_TRIS_PER_PART = 360;
+const MAX_SOLVER_TRIS_PER_PART = 1200;
 
 function extractPackTriangles(
   pack: QuantizedGeoPack | null,
   outTris: number[],
-  stats: { raw: number; nonFin: number; degen: number; vol6: number; area: number }
+  stats: { raw: number; nonFin: number; degen: number; vol6: number; area: number; decimated: boolean }
 ): void {
   if (!pack) return;
   const posAttr = pack.geometry.getAttribute('position');
@@ -56,6 +58,7 @@ function extractPackTriangles(
   const totalTris = idx ? Math.floor(idx.count / 3) : Math.floor(posAttr.count / 3);
   stats.raw += totalTris;
   const stride = Math.max(1, Math.floor(totalTris / MAX_SOLVER_TRIS_PER_PART));
+  if (stride > 1) stats.decimated = true;
 
   for (let t = 0; t < totalTris; t++) {
     const i0 = idx ? idx.getX(t * 3) : t * 3;
@@ -110,7 +113,7 @@ export function getLocalMeshSummary(bp: ExtractedPartBlueprint): LocalMeshSummar
   const cached = localSummaryCache.get(bp);
   if (cached) return cached;
   const out: number[] = [];
-  const stats = { raw: 0, nonFin: 0, degen: 0, vol6: 0, area: 0 };
+  const stats = { raw: 0, nonFin: 0, degen: 0, vol6: 0, area: 0, decimated: false };
   extractPackTriangles(bp.opaque, out, stats);
   extractPackTriangles(bp.glass, out, stats);
 
@@ -121,6 +124,7 @@ export function getLocalMeshSummary(bp: ExtractedPartBlueprint): LocalMeshSummar
     localTris: new Float32Array(out),
     triCount: Math.floor(out.length / 9),
     rawTriCount: stats.raw,
+    isWatertight: !stats.decimated && Math.floor(out.length / 9) >= 4,
     signedVolumeMm3: absVol > 0.05 ? absVol : fallbackVol,
     surfaceAreaMm2: stats.area > 0.1 ? stats.area : 2 * (bp.naturalSize.x * bp.naturalSize.y + bp.naturalSize.y * bp.naturalSize.z + bp.naturalSize.z * bp.naturalSize.x),
     nonFiniteCount: stats.nonFin,
@@ -154,12 +158,17 @@ export function transformLocalTrisToWorld(localTris: Float32Array, matElems: Arr
 /**
  * Build a fast flat binary BVH over a Float32Array of world triangles.
  */
-export function buildWorldMeshBvh(tris: Float32Array, fallbackBox: readonly [number, number, number, number, number, number]): WorldMeshBvh {
+export function buildWorldMeshBvh(
+  tris: Float32Array,
+  fallbackBox: readonly [number, number, number, number, number, number],
+  isWatertight = true
+): WorldMeshBvh {
   const triCount = Math.floor(tris.length / 9);
   if (triCount === 0) {
     return {
       tris,
       triCount: 0,
+      isWatertight: false,
       box: fallbackBox,
       nodeBounds: new Float32Array(fallbackBox),
       nodeLeft: new Int32Array([-1]),
@@ -250,6 +259,7 @@ export function buildWorldMeshBvh(tris: Float32Array, fallbackBox: readonly [num
   return {
     tris,
     triCount,
+    isWatertight: isWatertight && triCount >= 4,
     box: [gMinX, gMinY, gMinZ, gMaxX, gMaxY, gMaxZ],
     nodeBounds: nodeBounds.subarray(0, nodeCount * 6),
     nodeLeft: nodeLeft.subarray(0, nodeCount),
@@ -265,7 +275,14 @@ function boxBoxMinDistSqArr(a: Float32Array, ao: number, b: Float32Array, bo: nu
   return dx * dx + dy * dy + dz * dz;
 }
 
-/** Exact point-to-triangle squared distance + closest point */
+function nodeMaxExtent(bounds: Float32Array, o: number): number {
+  const dx = bounds[o + 3] - bounds[o];
+  const dy = bounds[o + 4] - bounds[o + 1];
+  const dz = bounds[o + 5] - bounds[o + 2];
+  return dx >= dy && dx >= dz ? dx : dy >= dz ? dy : dz;
+}
+
+/** Exact point-to-triangle squared distance + closest point (with degenerate denominator guards) */
 function pointTriDistSqOut(
   px: number, py: number, pz: number,
   ax: number, ay: number, az: number,
@@ -291,7 +308,8 @@ function pointTriDistSqOut(
   }
   const vc = d1 * d4 - d3 * d2;
   if (vc <= 0 && d1 >= 0 && d3 <= 0) {
-    const v = d1 / (d1 - d3);
+    const d13 = d1 - d3;
+    const v = Math.abs(d13) > 1e-18 ? d1 / d13 : 0;
     outPt[0] = ax + v * abx; outPt[1] = ay + v * aby; outPt[2] = az + v * abz;
     const dx = px - outPt[0], dy = py - outPt[1], dz = pz - outPt[2];
     return dx * dx + dy * dy + dz * dz;
@@ -305,25 +323,84 @@ function pointTriDistSqOut(
   }
   const vb = d5 * d2 - d1 * d6;
   if (vb <= 0 && d2 >= 0 && d6 <= 0) {
-    const w = d2 / (d2 - d6);
+    const d26 = d2 - d6;
+    const w = Math.abs(d26) > 1e-18 ? d2 / d26 : 0;
     outPt[0] = ax + w * acx; outPt[1] = ay + w * acy; outPt[2] = az + w * acz;
     const dx = px - outPt[0], dy = py - outPt[1], dz = pz - outPt[2];
     return dx * dx + dy * dy + dz * dz;
   }
   const va = d3 * d6 - d5 * d4;
   if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
-    const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    const dEdge = (d4 - d3) + (d5 - d6);
+    const w = Math.abs(dEdge) > 1e-18 ? (d4 - d3) / dEdge : 0;
     outPt[0] = bx + w * (cx - bx); outPt[1] = by + w * (cy - by); outPt[2] = bz + w * (cz - bz);
     const dx = px - outPt[0], dy = py - outPt[1], dz = pz - outPt[2];
     return dx * dx + dy * dy + dz * dz;
   }
-  const denom = 1.0 / (va + vb + vc);
+  const sumV = va + vb + vc;
+  if (Math.abs(sumV) <= 1e-18) {
+    outPt[0] = ax; outPt[1] = ay; outPt[2] = az;
+    return apx * apx + apy * apy + apz * apz;
+  }
+  const denom = 1.0 / sumV;
   const v = vb * denom;
   const w = vc * denom;
   outPt[0] = ax + abx * v + acx * w;
   outPt[1] = ay + aby * v + acy * w;
   outPt[2] = az + abz * v + acz * w;
   const dx = px - outPt[0], dy = py - outPt[1], dz = pz - outPt[2];
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/** Exact 3D segment-to-segment squared distance + closest points (Ericson RTCD §5.1.9) */
+function segSegDistSqOut(
+  p1x: number, p1y: number, p1z: number,
+  q1x: number, q1y: number, q1z: number,
+  p2x: number, p2y: number, p2z: number,
+  q2x: number, q2y: number, q2z: number,
+  outA: [number, number, number],
+  outB: [number, number, number]
+): number {
+  const d1x = q1x - p1x, d1y = q1y - p1y, d1z = q1z - p1z;
+  const d2x = q2x - p2x, d2y = q2y - p2y, d2z = q2z - p2z;
+  const rx = p1x - p2x, ry = p1y - p2y, rz = p1z - p2z;
+  const a = d1x * d1x + d1y * d1y + d1z * d1z;
+  const e = d2x * d2x + d2y * d2y + d2z * d2z;
+  const f = d2x * rx + d2y * ry + d2z * rz;
+  const EPS = 1e-18;
+
+  let s = 0;
+  let t = 0;
+  if (a <= EPS && e <= EPS) {
+    outA[0] = p1x; outA[1] = p1y; outA[2] = p1z;
+    outB[0] = p2x; outB[1] = p2y; outB[2] = p2z;
+    return rx * rx + ry * ry + rz * rz;
+  }
+  if (a <= EPS) {
+    s = 0;
+    t = Math.max(0, Math.min(1, f / e));
+  } else {
+    const c = d1x * rx + d1y * ry + d1z * rz;
+    if (e <= EPS) {
+      t = 0;
+      s = Math.max(0, Math.min(1, -c / a));
+    } else {
+      const b = d1x * d2x + d1y * d2y + d1z * d2z;
+      const denom = a * e - b * b;
+      s = denom > EPS ? Math.max(0, Math.min(1, (b * f - c * e) / denom)) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = Math.max(0, Math.min(1, -c / a));
+      } else if (t > 1) {
+        t = 1;
+        s = Math.max(0, Math.min(1, (b - c) / a));
+      }
+    }
+  }
+  outA[0] = p1x + d1x * s; outA[1] = p1y + d1y * s; outA[2] = p1z + d1z * s;
+  outB[0] = p2x + d2x * t; outB[1] = p2y + d2y * t; outB[2] = p2z + d2z * t;
+  const dx = outA[0] - outB[0], dy = outA[1] - outB[1], dz = outA[2] - outB[2];
   return dx * dx + dy * dy + dz * dz;
 }
 
@@ -389,7 +466,7 @@ export interface MeshPairDistanceResult {
 }
 
 /**
- * Dual-BVH exact surface distance & genuine triangle-triangle penetration check between two world meshes.
+ * Dual-BVH exact surface distance (vertex-tri + edge-edge) & genuine penetration check between two world meshes.
  */
 export function queryMeshPairExact(
   A: WorldMeshBvh,
@@ -419,21 +496,18 @@ export function queryMeshPairExact(
     return { colliding: d === 0, minDistMm: d, pointA: pA, pointB: pB, normal: [nx / nl, ny / nl, nz / nl] };
   }
 
-  const stackA = new Int32Array(256);
-  const stackB = new Int32Array(256);
-  let sp = 0;
-  stackA[sp] = 0;
-  stackB[sp] = 0;
-  sp++;
+  const stackA: number[] = [0];
+  const stackB: number[] = [0];
 
   const tmpPt: [number, number, number] = [0, 0, 0];
+  const tmpSegA: [number, number, number] = [0, 0, 0];
+  const tmpSegB: [number, number, number] = [0, 0, 0];
   let pairChecks = 0;
-  const MAX_PAIR_CHECKS = 4096;
+  const MAX_PAIR_CHECKS = 32768;
 
-  while (sp > 0 && pairChecks < MAX_PAIR_CHECKS) {
-    sp--;
-    const na = stackA[sp];
-    const nb = stackB[sp];
+  while (stackA.length > 0 && pairChecks < MAX_PAIR_CHECKS) {
+    const na = stackA.pop()!;
+    const nb = stackB.pop()!;
     const lbSq = boxBoxMinDistSqArr(A.nodeBounds, na * 6, B.nodeBounds, nb * 6);
     if (lbSq > bestDistSq) continue;
 
@@ -445,31 +519,47 @@ export function queryMeshPairExact(
     if (leafA && leafB) {
       const startA = -la - 1, cntA = A.nodeRight[na];
       const startB = -lb - 1, cntB = B.nodeRight[nb];
+      const tA = A.tris;
+      const tB = B.tris;
       for (let i = 0; i < cntA; i++) {
         const oA = A.triOrder[startA + i] * 9;
+        const a0x = tA[oA], a0y = tA[oA + 1], a0z = tA[oA + 2];
+        const a1x = tA[oA + 3], a1y = tA[oA + 4], a1z = tA[oA + 5];
+        const a2x = tA[oA + 6], a2y = tA[oA + 7], a2z = tA[oA + 8];
+        const aMinX = Math.min(a0x, a1x, a2x), aMaxX = Math.max(a0x, a1x, a2x);
+        const aMinY = Math.min(a0y, a1y, a2y), aMaxY = Math.max(a0y, a1y, a2y);
+        const aMinZ = Math.min(a0z, a1z, a2z), aMaxZ = Math.max(a0z, a1z, a2z);
+
         for (let j = 0; j < cntB; j++) {
           pairChecks++;
           const oB = B.triOrder[startB + j] * 9;
-          if (!colliding && lbSq <= 1e-6 && triTriOverlapStrict(A.tris, oA, B.tris, oB)) {
+          const b0x = tB[oB], b0y = tB[oB + 1], b0z = tB[oB + 2];
+          const b1x = tB[oB + 3], b1y = tB[oB + 4], b1z = tB[oB + 5];
+          const b2x = tB[oB + 6], b2y = tB[oB + 7], b2z = tB[oB + 8];
+
+          // Fast per-triangle AABB lower bound rejects distant pairs before vertex-tri & edge-edge work
+          const dxBox = Math.max(0, aMinX - Math.max(b0x, b1x, b2x), Math.min(b0x, b1x, b2x) - aMaxX);
+          const dyBox = Math.max(0, aMinY - Math.max(b0y, b1y, b2y), Math.min(b0y, b1y, b2y) - aMaxY);
+          const dzBox = Math.max(0, aMinZ - Math.max(b0z, b1z, b2z), Math.min(b0z, b1z, b2z) - aMaxZ);
+          const triLbSq = dxBox * dxBox + dyBox * dyBox + dzBox * dzBox;
+          if (triLbSq > bestDistSq) continue;
+
+          if (!colliding && triLbSq <= 1e-6 && triTriOverlapStrict(tA, oA, tB, oB)) {
             colliding = true;
             bestDistSq = 0;
-            pA[0] = (A.tris[oA] + A.tris[oA + 3] + A.tris[oA + 6]) / 3;
-            pA[1] = (A.tris[oA + 1] + A.tris[oA + 4] + A.tris[oA + 7]) / 3;
-            pA[2] = (A.tris[oA + 2] + A.tris[oA + 5] + A.tris[oA + 8]) / 3;
-            pB[0] = (B.tris[oB] + B.tris[oB + 3] + B.tris[oB + 6]) / 3;
-            pB[1] = (B.tris[oB + 1] + B.tris[oB + 4] + B.tris[oB + 7]) / 3;
-            pB[2] = (B.tris[oB + 2] + B.tris[oB + 5] + B.tris[oB + 8]) / 3;
+            pA[0] = (a0x + a1x + a2x) / 3;
+            pA[1] = (a0y + a1y + a2y) / 3;
+            pA[2] = (a0z + a1z + a2z) / 3;
+            pB[0] = (b0x + b1x + b2x) / 3;
+            pB[1] = (b0y + b1y + b2y) / 3;
+            pB[2] = (b0z + b1z + b2z) / 3;
             break;
           }
-          // Sample 3 vertices of A vs tri B and 3 vertices of B vs tri A for tight nearest surface distance
+          // 1. Sample 3 vertices of A vs tri B and 3 vertices of B vs tri A
           for (let v = 0; v < 3; v++) {
-            const vx = A.tris[oA + v * 3], vy = A.tris[oA + v * 3 + 1], vz = A.tris[oA + v * 3 + 2];
+            const vx = tA[oA + v * 3], vy = tA[oA + v * 3 + 1], vz = tA[oA + v * 3 + 2];
             const dSq = pointTriDistSqOut(
-              vx, vy, vz,
-              B.tris[oB], B.tris[oB + 1], B.tris[oB + 2],
-              B.tris[oB + 3], B.tris[oB + 4], B.tris[oB + 5],
-              B.tris[oB + 6], B.tris[oB + 7], B.tris[oB + 8],
-              tmpPt
+              vx, vy, vz, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, tmpPt
             );
             if (dSq < bestDistSq) {
               bestDistSq = dSq;
@@ -478,13 +568,9 @@ export function queryMeshPairExact(
             }
           }
           for (let v = 0; v < 3; v++) {
-            const vx = B.tris[oB + v * 3], vy = B.tris[oB + v * 3 + 1], vz = B.tris[oB + v * 3 + 2];
+            const vx = tB[oB + v * 3], vy = tB[oB + v * 3 + 1], vz = tB[oB + v * 3 + 2];
             const dSq = pointTriDistSqOut(
-              vx, vy, vz,
-              A.tris[oA], A.tris[oA + 1], A.tris[oA + 2],
-              A.tris[oA + 3], A.tris[oA + 4], A.tris[oA + 5],
-              A.tris[oA + 6], A.tris[oA + 7], A.tris[oA + 8],
-              tmpPt
+              vx, vy, vz, a0x, a0y, a0z, a1x, a1y, a1z, a2x, a2y, a2z, tmpPt
             );
             if (dSq < bestDistSq) {
               bestDistSq = dSq;
@@ -492,35 +578,92 @@ export function queryMeshPairExact(
               pB[0] = vx; pB[1] = vy; pB[2] = vz;
             }
           }
+          // 2. Exact 9 edge-edge distance checks (critical for crossing / skew plates!)
+          if (triLbSq < bestDistSq) {
+            for (let ea = 0; ea < 3; ea++) {
+              const ea0 = oA + ea * 3;
+              const ea1 = oA + ((ea + 1) % 3) * 3;
+              const p1x = tA[ea0], p1y = tA[ea0 + 1], p1z = tA[ea0 + 2];
+              const q1x = tA[ea1], q1y = tA[ea1 + 1], q1z = tA[ea1 + 2];
+              for (let eb = 0; eb < 3; eb++) {
+                const eb0 = oB + eb * 3;
+                const eb1 = oB + ((eb + 1) % 3) * 3;
+                const dSq = segSegDistSqOut(
+                  p1x, p1y, p1z, q1x, q1y, q1z,
+                  tB[eb0], tB[eb0 + 1], tB[eb0 + 2],
+                  tB[eb1], tB[eb1 + 1], tB[eb1 + 2],
+                  tmpSegA, tmpSegB
+                );
+                if (dSq < bestDistSq) {
+                  bestDistSq = dSq;
+                  pA[0] = tmpSegA[0]; pA[1] = tmpSegA[1]; pA[2] = tmpSegA[2];
+                  pB[0] = tmpSegB[0]; pB[1] = tmpSegB[1]; pB[2] = tmpSegB[2];
+                }
+              }
+            }
+          }
         }
         if (colliding) break;
       }
       if (colliding) break;
-    } else if (!leafA && (leafB || A.nodeBounds[na * 6 + 3] - A.nodeBounds[na * 6] >= B.nodeBounds[nb * 6 + 3] - B.nodeBounds[nb * 6])) {
-      if (sp + 2 <= stackA.length) {
-        stackA[sp] = la; stackB[sp] = nb; sp++;
-        stackA[sp] = A.nodeRight[na]; stackB[sp] = nb; sp++;
+    } else if (
+      !leafA &&
+      (leafB || nodeMaxExtent(A.nodeBounds, na * 6) >= nodeMaxExtent(B.nodeBounds, nb * 6))
+    ) {
+      const ra = A.nodeRight[na];
+      const dL = boxBoxMinDistSqArr(A.nodeBounds, la * 6, B.nodeBounds, nb * 6);
+      const dR = boxBoxMinDistSqArr(A.nodeBounds, ra * 6, B.nodeBounds, nb * 6);
+      // Push farther pair first so closer pair pops next and tightens bestDistSq immediately
+      if (dL <= dR) {
+        if (dR <= bestDistSq) { stackA.push(ra); stackB.push(nb); }
+        if (dL <= bestDistSq) { stackA.push(la); stackB.push(nb); }
+      } else {
+        if (dL <= bestDistSq) { stackA.push(la); stackB.push(nb); }
+        if (dR <= bestDistSq) { stackA.push(ra); stackB.push(nb); }
       }
     } else if (!leafB) {
-      if (sp + 2 <= stackA.length) {
-        stackA[sp] = na; stackB[sp] = lb; sp++;
-        stackA[sp] = na; stackB[sp] = B.nodeRight[nb]; sp++;
+      const rb = B.nodeRight[nb];
+      const dL = boxBoxMinDistSqArr(A.nodeBounds, na * 6, B.nodeBounds, lb * 6);
+      const dR = boxBoxMinDistSqArr(A.nodeBounds, na * 6, B.nodeBounds, rb * 6);
+      if (dL <= dR) {
+        if (dR <= bestDistSq) { stackA.push(na); stackB.push(rb); }
+        if (dL <= bestDistSq) { stackA.push(na); stackB.push(lb); }
+      } else {
+        if (dL <= bestDistSq) { stackA.push(na); stackB.push(lb); }
+        if (dR <= bestDistSq) { stackA.push(na); stackB.push(rb); }
       }
     }
   }
 
   if (!colliding) {
-    const ovX = Math.min(A.box[3], B.box[3]) - Math.max(A.box[0], B.box[0]);
-    const ovY = Math.min(A.box[4], B.box[4]) - Math.max(A.box[1], B.box[1]);
-    const ovZ = Math.min(A.box[5], B.box[5]) - Math.max(A.box[2], B.box[2]);
-    if (ovX > 0.4 && ovY > 0.4 && ovZ > 0.4) {
+    const ovMinX = Math.max(A.box[0], B.box[0]);
+    const ovMaxX = Math.min(A.box[3], B.box[3]);
+    const ovMinY = Math.max(A.box[1], B.box[1]);
+    const ovMaxY = Math.min(A.box[4], B.box[4]);
+    const ovMinZ = Math.max(A.box[2], B.box[2]);
+    const ovMaxZ = Math.min(A.box[5], B.box[5]);
+    const ovX = ovMaxX - ovMinX;
+    const ovY = ovMaxY - ovMinY;
+    const ovZ = ovMaxZ - ovMinZ;
+    if (ovX > 0.1 && ovY > 0.1 && ovZ > 0.1) {
       const cAx = 0.5 * (A.box[0] + A.box[3]);
       const cAy = 0.5 * (A.box[1] + A.box[4]);
       const cAz = 0.5 * (A.box[2] + A.box[5]);
       const cBx = 0.5 * (B.box[0] + B.box[3]);
       const cBy = 0.5 * (B.box[1] + B.box[4]);
       const cBz = 0.5 * (B.box[2] + B.box[5]);
-      if (pointInsideMeshBvh(B, cAx, cAy, cAz) || pointInsideMeshBvh(A, cBx, cBy, cBz)) {
+      const mX = 0.5 * (ovMinX + ovMaxX);
+      const mY = 0.5 * (ovMinY + ovMaxY);
+      const mZ = 0.5 * (ovMinZ + ovMaxZ);
+      const contained =
+        (pointInsideMeshBvh(A, mX, mY, mZ) && pointInsideMeshBvh(B, mX, mY, mZ)) ||
+        (pointInsideMeshBvh(A, ovMinX + ovX * 0.27, ovMinY + ovY * 0.31, ovMinZ + ovZ * 0.37) &&
+          pointInsideMeshBvh(B, ovMinX + ovX * 0.27, ovMinY + ovY * 0.31, ovMinZ + ovZ * 0.37)) ||
+        (pointInsideMeshBvh(A, ovMinX + ovX * 0.73, ovMinY + ovY * 0.69, ovMinZ + ovZ * 0.63) &&
+          pointInsideMeshBvh(B, ovMinX + ovX * 0.73, ovMinY + ovY * 0.69, ovMinZ + ovZ * 0.63)) ||
+        pointInsideMeshBvh(B, cAx, cAy, cAz) ||
+        pointInsideMeshBvh(A, cBx, cBy, cBz);
+      if (contained) {
         colliding = true;
         bestDistSq = 0;
         pA[0] = cAx; pA[1] = cAy; pA[2] = cAz;
@@ -544,28 +687,19 @@ export function queryMeshPairExact(
   };
 }
 
-/**
- * Odd-even Jordan ray-parity test for watertight solid containment.
- */
-function pointInsideMeshBvh(bvh: WorldMeshBvh, ox: number, oy: number, oz: number): boolean {
-  if (bvh.triCount < 4) return false;
-  if (
-    ox < bvh.box[0] || ox > bvh.box[3] ||
-    oy < bvh.box[1] || oy > bvh.box[4] ||
-    oz < bvh.box[2] || oz > bvh.box[5]
-  ) {
-    return false;
-  }
-  // Irrational oblique direction avoids hitting edges/vertices simultaneously
-  const dx = 0.731058, dy = 0.517213, dz = 0.444991;
+const INSIDE_RAY_DIRS: readonly [number, number, number][] = [
+  [0.731058, 0.517213, 0.444991],
+  [-0.412917, 0.785129, -0.461611],
+  [0.329144, -0.447291, 0.831622],
+];
+
+function rayParityOdd(bvh: WorldMeshBvh, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): boolean {
   const invX = 1.0 / dx, invY = 1.0 / dy, invZ = 1.0 / dz;
   let hits = 0;
-  const stack = new Int32Array(64);
-  let sp = 0;
-  stack[sp++] = 0;
+  const stack: number[] = [0];
 
-  while (sp > 0) {
-    const ni = stack[--sp];
+  while (stack.length > 0) {
+    const ni = stack.pop()!;
     const bo = ni * 6;
     const t1 = (bvh.nodeBounds[bo] - ox) * invX;
     const t2 = (bvh.nodeBounds[bo + 3] - ox) * invX;
@@ -602,16 +736,39 @@ function pointInsideMeshBvh(bvh: WorldMeshBvh, ox: number, oy: number, oz: numbe
         const t = f * (e2x * qx + e2y * qy + e2z * qz);
         if (t > 1e-4) hits++;
       }
-    } else if (sp + 2 <= stack.length) {
-      stack[sp++] = left;
-      stack[sp++] = bvh.nodeRight[ni];
+    } else {
+      stack.push(left, bvh.nodeRight[ni]);
     }
   }
   return (hits & 1) === 1;
 }
 
 /**
+ * 3-ray majority-vote Jordan ray-parity test for watertight solid containment.
+ * Skips decimated/non-watertight meshes to avoid Swiss-cheese parity false positives.
+ */
+function pointInsideMeshBvh(bvh: WorldMeshBvh, ox: number, oy: number, oz: number): boolean {
+  if (!bvh.isWatertight || bvh.triCount < 4) return false;
+  if (
+    ox < bvh.box[0] || ox > bvh.box[3] ||
+    oy < bvh.box[1] || oy > bvh.box[4] ||
+    oz < bvh.box[2] || oz > bvh.box[5]
+  ) {
+    return false;
+  }
+  let votes = 0;
+  for (let r = 0; r < INSIDE_RAY_DIRS.length; r++) {
+    const [dx, dy, dz] = INSIDE_RAY_DIRS[r];
+    if (rayParityOdd(bvh, ox, oy, oz, dx, dy, dz)) votes++;
+    if (votes >= 2) return true;
+    if (r === 1 && votes === 0) return false;
+  }
+  return votes >= 2;
+}
+
+/**
  * Exact Ray vs WorldMeshBvh intersection (returns closest hit t in [tMin, tMax] or Infinity).
+ * Handles exact zero-direction axis-aligned slab grazing without 1e12 distortion.
  */
 export function rayHitMeshBvh(
   bvh: WorldMeshBvh,
@@ -621,27 +778,53 @@ export function rayHitMeshBvh(
   tMax = 500.0
 ): number {
   if (bvh.triCount === 0) return Infinity;
-  const invX = Math.abs(dx) > 1e-12 ? 1.0 / dx : 1e12;
-  const invY = Math.abs(dy) > 1e-12 ? 1.0 / dy : 1e12;
-  const invZ = Math.abs(dz) > 1e-12 ? 1.0 / dz : 1e12;
+  const zeroX = Math.abs(dx) <= 1e-12;
+  const zeroY = Math.abs(dy) <= 1e-12;
+  const zeroZ = Math.abs(dz) <= 1e-12;
+  if (zeroX && zeroY && zeroZ) return Infinity;
+  const invX = zeroX ? 0 : 1.0 / dx;
+  const invY = zeroY ? 0 : 1.0 / dy;
+  const invZ = zeroZ ? 0 : 1.0 / dz;
 
   let bestT = tMax;
-  const stack = new Int32Array(64);
-  let sp = 0;
-  stack[sp++] = 0;
+  const stack: number[] = [0];
 
-  while (sp > 0) {
-    const ni = stack[--sp];
+  while (stack.length > 0) {
+    const ni = stack.pop()!;
     const bo = ni * 6;
-    const t1 = (bvh.nodeBounds[bo] - ox) * invX;
-    const t2 = (bvh.nodeBounds[bo + 3] - ox) * invX;
-    const t3 = (bvh.nodeBounds[bo + 1] - oy) * invY;
-    const t4 = (bvh.nodeBounds[bo + 4] - oy) * invY;
-    const t5 = (bvh.nodeBounds[bo + 2] - oz) * invZ;
-    const t6 = (bvh.nodeBounds[bo + 5] - oz) * invZ;
-    const tEnter = Math.max(Math.min(t1, t2), Math.min(t3, t4), Math.min(t5, t6));
-    const tExit = Math.min(Math.max(t1, t2), Math.max(t3, t4), Math.max(t5, t6));
-    if (tExit < tMin || tEnter > bestT || tExit < tEnter) continue;
+    const mnX = bvh.nodeBounds[bo], mxX = bvh.nodeBounds[bo + 3];
+    const mnY = bvh.nodeBounds[bo + 1], mxY = bvh.nodeBounds[bo + 4];
+    const mnZ = bvh.nodeBounds[bo + 2], mxZ = bvh.nodeBounds[bo + 5];
+
+    let tEnter = tMin;
+    let tExit = bestT;
+    if (zeroX) {
+      if (ox < mnX || ox > mxX) continue;
+    } else {
+      const t1 = (mnX - ox) * invX;
+      const t2 = (mxX - ox) * invX;
+      tEnter = Math.max(tEnter, Math.min(t1, t2));
+      tExit = Math.min(tExit, Math.max(t1, t2));
+      if (tExit < tEnter) continue;
+    }
+    if (zeroY) {
+      if (oy < mnY || oy > mxY) continue;
+    } else {
+      const t3 = (mnY - oy) * invY;
+      const t4 = (mxY - oy) * invY;
+      tEnter = Math.max(tEnter, Math.min(t3, t4));
+      tExit = Math.min(tExit, Math.max(t3, t4));
+      if (tExit < tEnter) continue;
+    }
+    if (zeroZ) {
+      if (oz < mnZ || oz > mxZ) continue;
+    } else {
+      const t5 = (mnZ - oz) * invZ;
+      const t6 = (mxZ - oz) * invZ;
+      tEnter = Math.max(tEnter, Math.min(t5, t6));
+      tExit = Math.min(tExit, Math.max(t5, t6));
+      if (tExit < tEnter) continue;
+    }
 
     const left = bvh.nodeLeft[ni];
     if (left < 0) {
@@ -668,9 +851,8 @@ export function rayHitMeshBvh(
         const t = f * (e2x * qx + e2y * qy + e2z * qz);
         if (t >= tMin && t < bestT) bestT = t;
       }
-    } else if (sp + 2 <= stack.length) {
-      stack[sp++] = left;
-      stack[sp++] = bvh.nodeRight[ni];
+    } else {
+      stack.push(left, bvh.nodeRight[ni]);
     }
   }
   return bestT < tMax ? bestT : Infinity;

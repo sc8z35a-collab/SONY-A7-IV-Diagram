@@ -18,7 +18,9 @@ function disposeUnusedGroup(group: THREE.Object3D): void {
   const seenMats = new Set<THREE.Material>();
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !mesh.geometry.userData?.__pooled) {
+      mesh.geometry.dispose();
+    }
     if (mesh.material) {
       if (Array.isArray(mesh.material)) {
         for (const m of mesh.material) seenMats.add(m);
@@ -43,6 +45,8 @@ export function createMicroUnit(): OptimizedUnit {
       disposeUnusedGroup(overlay.macroOverlay);
       disposeUnusedGroup(overlay.macroExplodeGuides);
 
+      let wasPhysicsActive = false;
+
       return {
         parts,
         overlayGroup: overlay.microOverlay,
@@ -54,7 +58,8 @@ export function createMicroUnit(): OptimizedUnit {
           overlay.updateMicroGuides(explodeFactor, visible);
         },
         stepRigAndOverlay: (elapsed, _delta, explodeFactor, physicsActive, _integrated, activeParts) => {
-          if (!physicsActive) return false;
+          if (!physicsActive && !wasPhysicsActive) return false;
+          wasPhysicsActive = physicsActive;
           overlay.updateMicro(elapsed, explodeFactor, physicsActive, activeParts);
           return true;
         },

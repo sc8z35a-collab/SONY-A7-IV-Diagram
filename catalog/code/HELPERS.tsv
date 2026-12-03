@@ -1,14 +1,15 @@
 file	symbol	kind	start	end	signature
 src/core/geometry_quality.ts	GeometryQualityScale	interface	7	16	export interface GeometryQualityScale
 src/core/geometry_quality.ts	setActiveBuildQuality	func	64	66	export function setActiveBuildQuality(quality: QualityTier | null): void
-src/core/geometry_quality.ts	beginQualityAccessTracking	func	68	70	export function beginQualityAccessTracking(): number
-src/core/geometry_quality.ts	didQualityAccessChange	func	72	74	export function didQualityAccessChange(mark: number): boolean
-src/core/geometry_quality.ts	getActiveBuildQuality	func	76	79	export function getActiveBuildQuality(): QualityTier | null
-src/core/geometry_quality.ts	getActiveGeometryScale	func	81	84	export function getActiveGeometryScale(): GeometryQualityScale | null
-src/core/geometry_quality.ts	scaleCurveSegmentsForQuality	func	86	91	export function scaleCurveSegmentsForQuality(requested: number, minSegs = 4): number
-src/core/geometry_quality.ts	scaleRadialSegmentsForQuality	func	93	98	export function scaleRadialSegmentsForQuality(requested: number, minSegs = 5): number
-src/core/geometry_quality.ts	scaleBevelSegmentsForQuality	func	100	105	export function scaleBevelSegmentsForQuality(requested: number): number
-src/core/geometry_quality.ts	withQualityGeometry	func	107	115	export function withQualityGeometry<T>(quality: QualityTier, fn: () => T): T
+src/core/geometry_quality.ts	peekActiveBuildQuality	func	68	70	export function peekActiveBuildQuality(): QualityTier | null
+src/core/geometry_quality.ts	beginQualityAccessTracking	func	72	74	export function beginQualityAccessTracking(): number
+src/core/geometry_quality.ts	didQualityAccessChange	func	76	78	export function didQualityAccessChange(mark: number): boolean
+src/core/geometry_quality.ts	getActiveBuildQuality	func	80	83	export function getActiveBuildQuality(): QualityTier | null
+src/core/geometry_quality.ts	getActiveGeometryScale	func	85	88	export function getActiveGeometryScale(): GeometryQualityScale | null
+src/core/geometry_quality.ts	scaleCurveSegmentsForQuality	func	90	95	export function scaleCurveSegmentsForQuality(requested: number, minSegs = 4): number
+src/core/geometry_quality.ts	scaleRadialSegmentsForQuality	func	97	102	export function scaleRadialSegmentsForQuality(requested: number, minSegs = 5): number
+src/core/geometry_quality.ts	scaleBevelSegmentsForQuality	func	104	109	export function scaleBevelSegmentsForQuality(requested: number): number
+src/core/geometry_quality.ts	withQualityGeometry	func	111	119	export function withQualityGeometry<T>(quality: QualityTier, fn: () => T): T
 src/engine/CadHelpers.ts	createRoundedRectShape	func	13	30	export function createRoundedRectShape(width: number, height: number, radius: number): THREE.Shape
 src/engine/CadHelpers.ts	createFrameShape	func	35	63	export function createFrameShape( outerW: number, outerH: number, outerR: number, innerW: number, innerH: num…
 src/engine/CadHelpers.ts	addCircleHoles	func	68	74	export function addCircleHoles(shape: THREE.Shape, positions: Array<[number, number, number]>): void
@@ -40,23 +41,25 @@ src/engine/FastCadGeometry.ts	resampleShapeSagitta	func	110	153	export function 
 src/engine/FastCadGeometry.ts	nextPow2	func	159	164	function nextPow2(n: number): number
 src/engine/FastCadGeometry.ts	ensureEdgeVertScratch	func	192	205	function ensureEdgeVertScratch(vTableSize: number, vertCount: number): void
 src/engine/FastCadGeometry.ts	ensureEdgeHashScratch	func	207	220	function ensureEdgeHashScratch(eTableSize: number): void
-src/engine/FastCadGeometry.ts	extractPooledCadEdgesArray	func	226	455	export function extractPooledCadEdgesArray( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLe…
-src/engine/FastCadGeometry.ts	extractFastCadEdges	func	457	466	export function extractFastCadEdges( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLengthMm …
-src/engine/FastCadGeometry.ts	qKey	func	474	476	function qKey(n: number): string
-src/engine/FastCadGeometry.ts	maxRadialAtAxisExtreme	func	478	506	function maxRadialAtAxisExtreme( posAttr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, axis: 'x'…
-src/engine/FastCadGeometry.ts	retessellatePrimitiveSagitta	func	508	1151	export function retessellatePrimitiveSagitta( geo: THREE.BufferGeometry, toleranceMm: number ): THREE.BufferG…
-src/engine/FastCadGeometry.ts	isGeometryLikelyOpen	func	1157	1191	export function isGeometryLikelyOpen(geo: THREE.BufferGeometry): boolean
-src/engine/FastCadGeometry.ts	encodeOctahedralNormal16	func	1197	1215	export function encodeOctahedralNormal16( nx: number, ny: number, nz: number, out: Int16Array, offset: number…
-src/engine/FastCadGeometry.ts	smoothCreaseNormals	func	1230	1323	export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 38): void
-src/engine/FastCadGeometry.ts	CompactEntryInput	interface	1329	1337	export interface CompactEntryInput
-src/engine/FastCadGeometry.ts	WeldedPageEntrySpan	interface	1339	1343	export interface WeldedPageEntrySpan
-src/engine/FastCadGeometry.ts	CompactWeldedPage	interface	1345	1350	export interface CompactWeldedPage
-src/engine/FastCadGeometry.ts	clampI16	func	1352	1354	function clampI16(v: number): number
-src/engine/FastCadGeometry.ts	weldEntriesRangeToPage	func	1356	1555	function weldEntriesRangeToPage( entries: ReadonlyArray<CompactEntryInput>, startEntry: number, endEntry: num…
-src/engine/FastCadGeometry.ts	buildCompactWeldedPagesFromEntries	func	1561	1585	export function buildCompactWeldedPagesFromEntries( entries: ReadonlyArray<CompactEntryInput>, omitUv = false…
-src/engine/FastCadGeometry.ts	RawEdgeChunk	interface	1591	1596	export interface RawEdgeChunk
-src/engine/FastCadGeometry.ts	IndexedEdgeBuildResult	interface	1598	1602	export interface IndexedEdgeBuildResult
-src/engine/FastCadGeometry.ts	buildIndexedEdgeGeometry	func	1604	1728	export function buildIndexedEdgeGeometry( chunks: ReadonlyArray<RawEdgeChunk> ): IndexedEdgeBuildResult | null
+src/engine/FastCadGeometry.ts	extractPooledCadEdgesArray	func	226	472	export function extractPooledCadEdgesArray( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLe…
+src/engine/FastCadGeometry.ts	extractFastCadEdges	func	474	483	export function extractFastCadEdges( geometry: THREE.BufferGeometry, thresholdAngleDeg = 34, minEdgeLengthMm …
+src/engine/FastCadGeometry.ts	qKey	func	491	493	function qKey(n: number): string
+src/engine/FastCadGeometry.ts	maxRadialAtAxisExtreme	func	495	523	function maxRadialAtAxisExtreme( posAttr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, axis: 'x'…
+src/engine/FastCadGeometry.ts	computeAreaOrientationSignature	func	533	585	function computeAreaOrientationSignature( geo: THREE.BufferGeometry, cx: number, cy: number, cz: number, sx: …
+src/engine/FastCadGeometry.ts	orientationSignatureError	func	587	593	function orientationSignatureError(a: Float32Array, b: Float32Array): number
+src/engine/FastCadGeometry.ts	retessellatePrimitiveSagitta	func	595	1279	export function retessellatePrimitiveSagitta( geo: THREE.BufferGeometry, toleranceMm: number ): THREE.BufferG…
+src/engine/FastCadGeometry.ts	isGeometryLikelyOpen	func	1285	1319	export function isGeometryLikelyOpen(geo: THREE.BufferGeometry): boolean
+src/engine/FastCadGeometry.ts	encodeOctahedralNormal16	func	1325	1343	export function encodeOctahedralNormal16( nx: number, ny: number, nz: number, out: Int16Array, offset: number…
+src/engine/FastCadGeometry.ts	smoothCreaseNormals	func	1358	1474	export function smoothCreaseNormals(geo: THREE.BufferGeometry, creaseAngleDeg = 38): void
+src/engine/FastCadGeometry.ts	CompactEntryInput	interface	1480	1488	export interface CompactEntryInput
+src/engine/FastCadGeometry.ts	WeldedPageEntrySpan	interface	1490	1494	export interface WeldedPageEntrySpan
+src/engine/FastCadGeometry.ts	CompactWeldedPage	interface	1496	1501	export interface CompactWeldedPage
+src/engine/FastCadGeometry.ts	clampI16	func	1503	1505	function clampI16(v: number): number
+src/engine/FastCadGeometry.ts	weldEntriesRangeToPage	func	1507	1706	function weldEntriesRangeToPage( entries: ReadonlyArray<CompactEntryInput>, startEntry: number, endEntry: num…
+src/engine/FastCadGeometry.ts	buildCompactWeldedPagesFromEntries	func	1712	1738	export function buildCompactWeldedPagesFromEntries( entries: ReadonlyArray<CompactEntryInput>, omitUv = false…
+src/engine/FastCadGeometry.ts	RawEdgeChunk	interface	1744	1749	export interface RawEdgeChunk
+src/engine/FastCadGeometry.ts	IndexedEdgeBuildResult	interface	1751	1755	export interface IndexedEdgeBuildResult
+src/engine/FastCadGeometry.ts	buildIndexedEdgeGeometry	func	1757	1881	export function buildIndexedEdgeGeometry( chunks: ReadonlyArray<RawEdgeChunk> ): IndexedEdgeBuildResult | null
 src/engine/UltraDetailBuilders.ts	markHiRes	func	15	18	export function markHiRes<T extends THREE.BufferGeometry>(geo: T): T
 src/engine/UltraDetailBuilders.ts	extrudeHiRes	func	25	85	export function extrudeHiRes( shape: THREE.Shape, depth: number, bevelSize = 0.14, bevelThickness = 0.14, bev…
 src/engine/UltraDetailBuilders.ts	makeHiResHorizPlate	func	90	101	export function makeHiResHorizPlate( shape: THREE.Shape, thickness: number, mat: THREE.Material, bevel = 0.12…

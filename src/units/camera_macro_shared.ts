@@ -189,7 +189,9 @@ function disposeUnusedGroup(group: THREE.Object3D): void {
   const seenMats = new Set<THREE.Material>();
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !mesh.geometry.userData?.__pooled) {
+      mesh.geometry.dispose();
+    }
     if (mesh.material) {
       if (Array.isArray(mesh.material)) {
         for (const m of mesh.material) seenMats.add(m);
@@ -425,34 +427,38 @@ export async function buildCameraMacroRaw(
       mainboardOv.updateGuides(explodeFactor, visible, subMainboard);
       lcdOv.updateGuides(explodeFactor, visible, subLcd);
     },
-    stepRigAndOverlay: (elapsed, delta, explodeFactor, physicsActive, integrated, activeParts) => {
-      if (!physicsActive) return false;
-      ensurePartitioned(activeParts);
-      if (lensBuilt && lensOv) {
-        sharedLensOpticalSim.step(elapsed, delta, physicsActive);
-        lensBuilt.rig.applyDynamics(sharedLensOpticalSim, explodeFactor, integrated);
-        lensOv.update(elapsed, physicsActive, subLens, integrated, sharedLensOpticalSim);
-      }
-      mountBuilt.rig.applyDynamics(elapsed, physicsActive);
-      mountOv.update(elapsed, physicsActive, subMount, integrated);
+    stepRigAndOverlay: (() => {
+      let wasPhysicsActive = false;
+      return (elapsed, delta, explodeFactor, physicsActive, integrated, activeParts) => {
+        if (!physicsActive && !wasPhysicsActive) return false;
+        wasPhysicsActive = physicsActive;
+        ensurePartitioned(activeParts);
+        if (lensBuilt && lensOv) {
+          sharedLensOpticalSim.step(elapsed, delta, physicsActive);
+          lensBuilt.rig.applyDynamics(sharedLensOpticalSim, explodeFactor, integrated);
+          lensOv.update(elapsed, physicsActive, subLens, integrated, sharedLensOpticalSim);
+        }
+        mountBuilt.rig.applyDynamics(elapsed, physicsActive);
+        mountOv.update(elapsed, physicsActive, subMount, integrated);
 
-      bodyBuilt.rig.applyDynamics(elapsed, physicsActive);
-      bodyOv.update(elapsed, physicsActive, subBody, integrated);
+        bodyBuilt.rig.applyDynamics(elapsed, physicsActive);
+        bodyOv.update(elapsed, physicsActive, subBody, integrated);
 
-      evfBuilt.rig.applyDynamics(elapsed, physicsActive, explodeFactor, integrated);
-      evfOv.update(elapsed, physicsActive, subEvf);
+        evfBuilt.rig.applyDynamics(elapsed, physicsActive, explodeFactor, integrated);
+        evfOv.update(elapsed, physicsActive, subEvf);
 
-      shutterBuilt.rig.applyKinematics(elapsed, physicsActive);
-      shutterOv.update(elapsed, physicsActive, integrated, subShutter, shutterBuilt.rig);
+        shutterBuilt.rig.applyKinematics(elapsed, physicsActive);
+        shutterOv.update(elapsed, physicsActive, integrated, subShutter, shutterBuilt.rig);
 
-      sensorOv.updateMacro(elapsed, explodeFactor, physicsActive, integrated, subSensor);
+        sensorOv.updateMacro(elapsed, explodeFactor, physicsActive, integrated, subSensor);
 
-      mainboardBuilt.rig.applyDynamics(elapsed, physicsActive);
-      mainboardOv.update(elapsed, physicsActive, subMainboard);
+        mainboardBuilt.rig.applyDynamics(elapsed, physicsActive);
+        mainboardOv.update(elapsed, physicsActive, subMainboard);
 
-      lcdBuilt.rig.applyDynamics(elapsed, physicsActive, explodeFactor, integrated);
-      lcdOv.update(elapsed, physicsActive, subLcd, integrated);
-      return true;
-    },
+        lcdBuilt.rig.applyDynamics(elapsed, physicsActive, explodeFactor, integrated);
+        lcdOv.update(elapsed, physicsActive, subLcd, integrated);
+        return true;
+      };
+    })(),
   };
 }

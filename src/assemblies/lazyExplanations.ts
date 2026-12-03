@@ -265,13 +265,20 @@ function loadSubsystemExplanations(subsystem: SubsystemId): Promise<Record<strin
     case 'welcome':
     case 'mirai_2028':
     case 'original':
-    default:
-      inflight = Promise.resolve(finish({}));
-      break;
+    default: {
+      const empty: Record<string, PartExplanation> = {};
+      subsystemTableCache.set(subsystem, empty);
+      return Promise.resolve(empty);
+    }
   }
 
-  subsystemInflight.set(subsystem, inflight);
-  return inflight;
+  const tracked = inflight.finally(() => {
+    if (subsystemInflight.get(subsystem) === tracked) {
+      subsystemInflight.delete(subsystem);
+    }
+  });
+  subsystemInflight.set(subsystem, tracked);
+  return tracked;
 }
 
 export async function resolvePartExplanation(part: CadPart): Promise<PartExplanation> {

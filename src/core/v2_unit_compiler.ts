@@ -18,6 +18,7 @@ import {
 import {
   beginQualityAccessTracking,
   didQualityAccessChange,
+  peekActiveBuildQuality,
   setActiveBuildQuality,
 } from './geometry_quality';
 import {
@@ -396,11 +397,13 @@ function normalizeGeometry(
   let applyInline = Boolean(effBake);
   if (!source.getAttribute('normal')) {
     tempCloned = source.clone();
+    // Compute vertex normals in un-mirrored local space FIRST so applyMatrix4(effBake)
+    // transforms them via normalMatrix instead of deriving inward normals from flipped winding.
+    tempCloned.computeVertexNormals();
     if (effBake) {
       tempCloned.applyMatrix4(effBake);
       applyInline = false;
     }
-    tempCloned.computeVertexNormals();
     readGeo = tempCloned;
   }
 
@@ -1795,9 +1798,14 @@ function disposeTemporaryRawTree(
     const grp = parts[i].group;
     const toRemove: THREE.Object3D[] = [];
     grp.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Line).isLine) {
-        const renderable = obj as THREE.Mesh | THREE.Line;
-        const g = renderable.geometry;
+      if (
+        (obj as THREE.Mesh).isMesh ||
+        (obj as THREE.Line).isLine ||
+        (obj as THREE.Points).isPoints ||
+        (obj as THREE.Sprite).isSprite
+      ) {
+        const renderable = obj as THREE.Mesh | THREE.Line | THREE.Points | THREE.Sprite;
+        const g = (renderable as THREE.Mesh | THREE.Line | THREE.Points).geometry;
         if (g && !g.userData?.__pooled && !g.userData?.__cacheKey && !seenGeos.has(g)) {
           seenGeos.add(g);
           g.dispose();
@@ -2005,6 +2013,7 @@ export class CompiledV2Unit implements OptimizedUnit {
       retainSharedRaw = Boolean(options.keepSharedRawAlive);
     } else {
       const purityMark = beginQualityAccessTracking();
+      const prevBuildQuality = peekActiveBuildQuality();
       setActiveBuildQuality(quality);
       try {
         rawBuild = await this.cfg.buildRaw(proxy.library, quality, {
@@ -2016,9 +2025,7 @@ export class CompiledV2Unit implements OptimizedUnit {
           yieldChunk: yieldBuildChunk,
         });
       } finally {
-        if (!isAborted()) {
-          setActiveBuildQuality(null);
-        }
+        setActiveBuildQuality(prevBuildQuality);
       }
       const qualityTouched = didQualityAccessChange(purityMark);
       // Only trees without reparented overlays/guides/dynamic rigs and without quality reads are 100% pure & shareable
@@ -4115,6 +4122,27 @@ export class CompiledV2Unit implements OptimizedUnit {
 
     if (needCpuExplodeResync && this.lastExplodeT > 0) {
       this.syncLazyBounds();
+      for (let p = 0; p < this.instancedPools.length; p++) {
+        const pool = this.instancedPools[p];
+        const m = pool.mesh.material as THREE.Material;
+        const u = m.userData?.__liteUniforms as LiteMatcapUniforms | undefined;
+        if (u && u.uExplodeActive.value > 0.5) continue;
+        const entries = pool.entries;
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          const st = states[e.partIndex];
+          if (!st.visible || st.kineCulled) {
+            pool.mesh.setMatrixAt(i, _zeroMatrix);
+          } else {
+            _scratchMat.copy(e.baseLocalMatrix);
+            _scratchMat.elements[12] += st.curX;
+            _scratchMat.elements[13] += st.curY;
+            _scratchMat.elements[14] += st.curZ;
+            pool.mesh.setMatrixAt(i, _scratchMat);
+          }
+        }
+        pool.mesh.instanceMatrix.needsUpdate = true;
+      }
       for (let p = 0; p < this.batchedPools.length; p++) {
         const pool = this.batchedPools[p];
         const m = pool.mesh.material as THREE.Material;
@@ -4129,6 +4157,8 @@ export class CompiledV2Unit implements OptimizedUnit {
     }
 
     if (visChanged && this.raycastIndex) {
+      this.boundsDirty = true;
+      this.raycastIndex.boundsDirty = true;
       this.raycastIndex.bvhDirty = true;
     }
 
@@ -4350,7 +4380,7 @@ export class CompiledV2Unit implements OptimizedUnit {
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
         const st = states[e.partIndex];
-        if (!st.visible) {
+        if (!st.visible || st.kineCulled) {
           pool.mesh.setMatrixAt(i, _zeroMatrix);
         } else if (e.dynamicNode) {
           _scratchMat.multiplyMatrices(e.dynamicNode.matrixWorld, e.baseLocalMatrix);
@@ -4367,7 +4397,7 @@ export class CompiledV2Unit implements OptimizedUnit {
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
         const st = states[e.partIndex];
-        if (st.visible && e.dynamicNode) {
+        if (st.visible && !st.kineCulled && e.dynamicNode) {
           if (e.quantScale !== 1 || e.quantCx !== 0 || e.quantCy !== 0 || e.quantCz !== 0) {
             const s = e.quantScale;
             const qm = _scratchMat2.elements;

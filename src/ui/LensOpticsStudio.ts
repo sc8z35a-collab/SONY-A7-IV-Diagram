@@ -150,11 +150,43 @@ export class LensOpticsStudio {
       this.clearDomTimer = null;
       if (!this.isOpen) {
         this.panelEl.replaceChildren();
-        this.benchCanvas = null;
-        this.bokehCanvas = null;
-        this.scenarioBtns.clear();
+        this.clearDynamicRefs();
       }
     }, 360);
+  }
+
+  private clearDynamicRefs(): void {
+    this.benchCanvas = null;
+    this.bokehCanvas = null;
+    this.playBtn = null;
+    this.expandBtn = null;
+    this.apertureSlider = null;
+    this.focusSlider = null;
+    this.angleSlider = null;
+    this.apertureValEl = null;
+    this.focusValEl = null;
+    this.angleValEl = null;
+    this.compareWrapEl = null;
+    this.compareBtn = null;
+    this.captionEl = null;
+    this.hoverInfoEl = null;
+    this.scenarioBtns.clear();
+    this.elementHitBoxes = [];
+  }
+
+  public dispose(): void {
+    if (this.isOpen) {
+      this.close();
+    }
+    if (this.clearDomTimer !== null) {
+      clearTimeout(this.clearDomTimer);
+      this.clearDomTimer = null;
+    }
+    this.canvasResizeObserver?.disconnect();
+    this.canvasResizeObserver = null;
+    this.panelEl.replaceChildren();
+    this.clearDynamicRefs();
+    this.panelEl.remove();
   }
 
   public toggle(): void {
@@ -588,6 +620,7 @@ export class LensOpticsStudio {
   }
 
   private startLoop(): void {
+    let wasSimActive = true;
     const tick = (now: number) => {
       if (!this.isOpen) return;
       this.rafId = requestAnimationFrame(tick);
@@ -595,8 +628,22 @@ export class LensOpticsStudio {
       this.lastTime = now;
       this.animElapsed += dt;
 
-      // Ensure 3D viewport also receives continuous frames while studio is open
-      this.handlers.onRequestRenderFrame();
+      const simActive =
+        this.sim.autoPlay ||
+        this.draggingSubject ||
+        Math.abs(this.sim.aperture - this.sim.targetAperture) > 1e-4 ||
+        Math.abs(this.sim.focusT - this.sim.targetFocusT) > 1e-4 ||
+        Math.abs(this.sim.fieldAngleDeg - this.sim.targetFieldAngleDeg) > 1e-4 ||
+        Math.abs(this.sim.xaStrength - this.sim.targetXaStrength) > 1e-4 ||
+        Math.abs(this.sim.edStrength - this.sim.targetEdStrength) > 1e-4 ||
+        Math.abs(this.sim.nanoArStrength - this.sim.targetNanoArStrength) > 1e-4;
+
+      // Only wake the 3D WebGL viewport when optics parameters are moving (or on 1 trailing settle frame)
+      if (simActive || wasSimActive) {
+        this.handlers.onRequestRenderFrame();
+      }
+      wasSimActive = simActive;
+
       this.updateLiveReadouts();
       this.renderOpticalBench();
       this.renderBokehAndIrisSimulator();
@@ -1232,8 +1279,12 @@ export class LensOpticsStudio {
       ctx.font = '600 8.5px ui-monospace, monospace';
       ctx.fillStyle = '#334155';
       ctx.fillText(`有効口径 D : φ${iris.entrancePupilMm.toFixed(1)} mm`, bx + 10, by + 31);
-      const dofText = iris.dofMm > 1000 ? `${(iris.dofMm / 1000).toFixed(2)} m` : `${iris.dofMm.toFixed(1)} mm`;
-      ctx.fillText(`被写界深度 : ±${dofText}`, bx + 10, by + 46);
+      const dofText = !Number.isFinite(iris.dofMm)
+        ? '∞ (過焦点)'
+        : iris.dofMm > 1000
+          ? `${(iris.dofMm / 1000).toFixed(2)} m`
+          : `${iris.dofMm.toFixed(1)} mm`;
+      ctx.fillText(`被写界深度 : ${dofText}`, bx + 10, by + 46);
       ctx.fillText(`主光線角 CRA: ${cra.toFixed(1)}° (<11°)`, bx + 10, by + 61);
       ctx.fillStyle = '#0284c7';
       ctx.fillText(`EFL = 50.07 mm · 14枚10群`, bx + 10, by + 76);

@@ -39,15 +39,33 @@ export function applyPartPoseOverride(
     explodeOffset.z += entry.e[2];
   }
   if (group) {
+    let base = group.userData.__flowPoseBase as
+      | [number, number, number, number, number, number]
+      | undefined;
+    if (!base) {
+      base = [
+        group.rotation.x,
+        group.rotation.y,
+        group.rotation.z,
+        group.scale.x,
+        group.scale.y,
+        group.scale.z,
+      ];
+      group.userData.__flowPoseBase = base;
+    }
     if (entry.r && (entry.r[0] !== 0 || entry.r[1] !== 0 || entry.r[2] !== 0)) {
-      group.rotation.x += entry.r[0];
-      group.rotation.y += entry.r[1];
-      group.rotation.z += entry.r[2];
+      group.rotation.set(
+        base[0] + entry.r[0],
+        base[1] + entry.r[1],
+        base[2] + entry.r[2]
+      );
     }
     if (entry.s && (entry.s[0] !== 1 || entry.s[1] !== 1 || entry.s[2] !== 1)) {
-      group.scale.x *= entry.s[0];
-      group.scale.y *= entry.s[1];
-      group.scale.z *= entry.s[2];
+      group.scale.set(
+        base[3] * entry.s[0],
+        base[4] * entry.s[1],
+        base[5] * entry.s[2]
+      );
     }
   }
 }

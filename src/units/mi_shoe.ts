@@ -2390,7 +2390,8 @@ export class MiShoeUnit implements OptimizedUnit {
         const po = partIdx * 3;
         const lo = i * 3;
         const qo = i * 4;
-        const hidden = this.isPartHiddenInternal(idTable[i]);
+        const kineCulled = partIdx < this.kineCulledParts.length && this.kineCulledParts[partIdx] !== 0;
+        const hidden = this.isPartHiddenInternal(idTable[i]) || kineCulled;
 
         _tmpPos.set(cur[po] + lPos[lo], cur[po + 1] + lPos[lo + 1], cur[po + 2] + lPos[lo + 2]);
         _tmpQuat.set(lQuat[qo], lQuat[qo + 1], lQuat[qo + 2], lQuat[qo + 3]);
@@ -2429,7 +2430,8 @@ export class MiShoeUnit implements OptimizedUnit {
         const po = partIdx * 3;
         const qo = i * 3;
         const s = qS[i];
-        const hidden = this.isPartHiddenInternal(pool.batchIdToPartId[bId]);
+        const kineCulled = partIdx < this.kineCulledParts.length && this.kineCulledParts[partIdx] !== 0;
+        const hidden = this.isPartHiddenInternal(pool.batchIdToPartId[bId]) || kineCulled;
 
         me[0] = s; me[1] = 0; me[2] = 0; me[3] = 0;
         me[4] = 0; me[5] = s; me[6] = 0; me[7] = 0;
@@ -2706,12 +2708,21 @@ export class MiShoeUnit implements OptimizedUnit {
       if (touched) pool.mesh.instanceMatrix.needsUpdate = true;
     }
 
+    const cfg = QUALITY_TIER_CONFIG[this.quality];
     for (let ei = 0; ei < this.edgeLines.length; ei++) {
       const rec = this.edgeLines[ei];
       const pIdx = this.partIdToIdx.get(rec.partId) ?? -1;
-      if (pIdx >= 0 && this.kineCulledParts[pIdx] !== 0) {
-        rec.line.visible = false;
-      }
+      const kineCulled = pIdx >= 0 && this.kineCulledParts[pIdx] !== 0;
+      const hidden = this.isPartHiddenInternal(rec.partId) || kineCulled;
+      const isSel = rec.partId === this.selectedId;
+      const isHov = rec.partId === this.hoveredId;
+      rec.line.visible =
+        !hidden &&
+        (isSel ||
+          isHov ||
+          this.renderMode === 'cad' ||
+          this.renderMode === 'xray' ||
+          (cfg.showSolidStructuralEdges && rec.isHero));
     }
     return changed;
   }
@@ -2737,6 +2748,7 @@ export class MiShoeUnit implements OptimizedUnit {
     const show = visible && explodeFactor > 0.02;
     ps.explodeGuidesGroup.visible = show;
     if (!show) return;
+    if (this.boundsDirty) this.syncLazyBounds();
 
     const op = Math.min(0.42, explodeFactor * 0.55);
     ps.guideMat.opacity = op;
@@ -2803,6 +2815,7 @@ export class MiShoeUnit implements OptimizedUnit {
     if (!ps) return;
     ps.overlayGroup.visible = active;
     if (!active) return;
+    if (this.boundsDirty) this.syncLazyBounds();
 
     const cur = this.currentPosFlat;
     const specs = ps.flowSpecs;

@@ -61,6 +61,8 @@ export function createBodyUnit(): OptimizedUnit {
         rig.afJoystickCap,
       ]);
 
+      let wasPhysicsActive = false;
+
       return {
         parts: allParts,
         animatedNodes,
@@ -70,7 +72,8 @@ export function createBodyUnit(): OptimizedUnit {
         updateGuides: (explodeFactor, visible, activeParts) =>
           overlay.updateGuides(explodeFactor, visible, activeParts),
         stepRigAndOverlay: (elapsed, _delta, _explodeFactor, physicsActive, integrated, activeParts) => {
-          if (!physicsActive) return false;
+          if (!physicsActive && !wasPhysicsActive) return false;
+          wasPhysicsActive = physicsActive;
           rig.applyDynamics(elapsed, physicsActive);
           overlay.update(elapsed, physicsActive, activeParts, integrated);
           return true;
