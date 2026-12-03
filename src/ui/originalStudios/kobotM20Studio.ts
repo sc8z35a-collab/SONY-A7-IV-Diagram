@@ -34,7 +34,7 @@ function buildKobotM20BomHtml(): string {
     (r) => `
       <tr>
         <td>${r.cat}</td>
-        <td><strong>${r.item}</strong><br/><span class="orig-spec">${r.spec}</span></td>
+        <td><button type="button" class="orig-part-link" data-jump-part="${r.partId}">${r.item}</button><br/><span class="orig-spec">${r.spec}</span></td>
         <td class="orig-num">${r.massG} g</td>
         <td class="orig-num">¥${r.priceJpy.toLocaleString()}</td>
       </tr>`

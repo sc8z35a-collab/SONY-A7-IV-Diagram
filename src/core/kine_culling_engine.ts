@@ -61,6 +61,10 @@ export class KineCullingEngine {
   private lastRenderMode: RenderMode = 'solid';
   private lastSectionActive = false;
   private lastSectionConst = 0;
+  private lastSectionNx = 0;
+  private lastSectionNy = 0;
+  private lastSectionNz = 0;
+  private lastVisibilityVersion = -1;
   private lastViewportH = 0;
   private hasValidCache = false;
   private hasPendingHysteresis = false;
@@ -117,6 +121,8 @@ export class KineCullingEngine {
       clippingPlane: THREE.Plane | null;
       viewportHeight: number;
       forceReeval?: boolean;
+      isPartHidden?: (partId: string) => boolean;
+      visibilityVersion?: number;
     }
   ): Uint8Array | null {
     const parts = raycastIndex?.parts;
@@ -172,6 +178,11 @@ export class KineCullingEngine {
 
     const secActive = opts.clippingPlane !== null;
     const secConst = opts.clippingPlane ? opts.clippingPlane.constant : 0;
+    const secNx = opts.clippingPlane ? opts.clippingPlane.normal.x : 0;
+    const secNy = opts.clippingPlane ? opts.clippingPlane.normal.y : 0;
+    const secNz = opts.clippingPlane ? opts.clippingPlane.normal.z : 0;
+    const visVer = opts.visibilityVersion ?? 0;
+    const isPartHidden = opts.isPartHidden;
 
     // 0.000ms cache hit check when camera matrix & scene state are unchanged (and no 2-frame hysteresis pending!)
     if (
@@ -184,6 +195,10 @@ export class KineCullingEngine {
       this.lastRenderMode === opts.renderMode &&
       this.lastSectionActive === secActive &&
       Math.abs(this.lastSectionConst - secConst) < 1e-4 &&
+      Math.abs(this.lastSectionNx - secNx) < 1e-4 &&
+      Math.abs(this.lastSectionNy - secNy) < 1e-4 &&
+      Math.abs(this.lastSectionNz - secNz) < 1e-4 &&
+      this.lastVisibilityVersion === visVer &&
       this.lastViewportH === opts.viewportHeight
     ) {
       let sameMat = true;
@@ -196,6 +211,11 @@ export class KineCullingEngine {
       if (sameMat) return this.culledMask;
     }
 
+    if (this.lastVisibilityVersion !== visVer) {
+      // Visibility/hide/isolate/subView changed: clear stale occlusion streaks for instant reveal
+      this.occlusionStreak.fill(0);
+    }
+
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     for (let i = 0; i < 16; i++) this.lastCamSig[i] = pe[i];
     this.lastExplode = opts.explodeFactor;
@@ -204,13 +224,15 @@ export class KineCullingEngine {
     this.lastRenderMode = opts.renderMode;
     this.lastSectionActive = secActive;
     this.lastSectionConst = secConst;
+    this.lastSectionNx = secNx;
+    this.lastSectionNy = secNy;
+    this.lastSectionNz = secNz;
+    this.lastVisibilityVersion = visVer;
     this.lastViewportH = opts.viewportHeight;
     this.hasValidCache = true;
 
     _kineFrustum.setFromProjectionMatrix(_kineProjScreen);
     const planes = _kineFrustum.planes;
-    const p0 = planes[0], p1 = planes[1], p2 = planes[2];
-    const p3 = planes[3], p4 = planes[4], p5 = planes[5];
 
     const cFlags = this.candidateFlags;
     cFlags.fill(0);
@@ -236,7 +258,7 @@ export class KineCullingEngine {
           const cls = classifyAabbFrustum(
             bvhNodes[off], bvhNodes[off + 1], bvhNodes[off + 2],
             bvhNodes[off + 3], bvhNodes[off + 4], bvhNodes[off + 5],
-            p0, p1, p2, p3, p4, p5
+            planes
           );
           if (cls === 0) continue; // Entire subtree outside camera frustum!
           if (cls === 2) fullyInside = 1;
@@ -257,7 +279,7 @@ export class KineCullingEngine {
                 classifyAabbFrustum(
                   wb.min.x, wb.min.y, wb.min.z,
                   wb.max.x, wb.max.y, wb.max.z,
-                  p0, p1, p2, p3, p4, p5
+                  planes
                 ) !== 0
               ) {
                 cFlags[pIdx] = 1;
@@ -289,7 +311,7 @@ export class KineCullingEngine {
           classifyAabbFrustum(
             wb.min.x, wb.min.y, wb.min.z,
             wb.max.x, wb.max.y, wb.max.z,
-            p0, p1, p2, p3, p4, p5
+            planes
           ) !== 0
         ) {
           cFlags[i] = 1;
@@ -313,6 +335,7 @@ export class KineCullingEngine {
         const pIdx = occ.partIndex;
         if (pIdx < 0 || pIdx >= n || cFlags[pIdx] === 0) continue;
         const pb = parts[pIdx];
+        if (isPartHidden && isPartHidden(pb.partId)) continue;
         if (pb.worldBox.isEmpty() || pb.localBox.isEmpty()) continue;
 
         // World translation = pb.worldBox.min - pb.localBox.min (exact for both assembled & exploded!)
@@ -367,6 +390,7 @@ export class KineCullingEngine {
     // Identify nearest visible bounding part so we NEVER accidentally cull the entire hero subject
     let nearestVisibleIdx = -1;
     let nearestDistSq = Infinity;
+    let nearestCullReason: 0 | 1 | 2 = 0; // 0=none, 1=subpixel, 2=occlusion
 
     for (let i = 0; i < n; i++) {
       const pb = parts[i];
@@ -386,6 +410,7 @@ export class KineCullingEngine {
         continue;
       }
 
+      const partHiddenByUser = Boolean(isPartHidden && isPartHidden(pid));
       const wb = pb.worldBox;
       const cx = (wb.min.x + wb.max.x) * 0.5;
       const cy = (wb.min.y + wb.max.y) * 0.5;
@@ -394,10 +419,7 @@ export class KineCullingEngine {
       const dy = cy - camY;
       const dz = cz - camZ;
       const distSq = dx * dx + dy * dy + dz * dz;
-      if (distSq < nearestDistSq) {
-        nearestDistSq = distSq;
-        nearestVisibleIdx = i;
-      }
+      const isNearestCandidate = !partHiddenByUser && distSq < nearestDistSq;
 
       // Tier 2: Sub-pixel screen-space solid-angle culling (< 1.15px diameter)
       const ex = wb.max.x - wb.min.x;
@@ -411,6 +433,11 @@ export class KineCullingEngine {
           this.culledMask[i] = 1;
           this.occlusionStreak[i] = 2;
           subpixelCulled++;
+          if (isNearestCandidate) {
+            nearestDistSq = distSq;
+            nearestVisibleIdx = i;
+            nearestCullReason = 1;
+          }
           continue;
         }
       }
@@ -442,26 +469,42 @@ export class KineCullingEngine {
         if (streak >= 2 || opts.forceReeval) {
           this.culledMask[i] = 1;
           occlusionCulled++;
+          if (isNearestCandidate) {
+            nearestDistSq = distSq;
+            nearestVisibleIdx = i;
+            nearestCullReason = 2;
+          }
         } else {
           this.culledMask[i] = 0;
           visibleParts++;
           pendingHysteresis = true;
+          if (isNearestCandidate) {
+            nearestDistSq = distSq;
+            nearestVisibleIdx = i;
+            nearestCullReason = 0;
+          }
         }
       } else {
         this.occlusionStreak[i] = 0;
         this.culledMask[i] = 0;
         visibleParts++;
+        if (isNearestCandidate) {
+          nearestDistSq = distSq;
+          nearestVisibleIdx = i;
+          nearestCullReason = 0;
+        }
       }
     }
 
     this.hasPendingHysteresis = pendingHysteresis;
 
-    // Safety guarantee: keep nearest visible part un-culled if all frustum candidates were occluded
+    // Safety guarantee: keep nearest visible part un-culled if all frustum candidates were culled
     if (visibleParts === 0 && nearestVisibleIdx >= 0) {
       this.culledMask[nearestVisibleIdx] = 0;
       this.occlusionStreak[nearestVisibleIdx] = 0;
       visibleParts = 1;
-      if (occlusionCulled > 0) occlusionCulled--;
+      if (nearestCullReason === 1 && subpixelCulled > 0) subpixelCulled--;
+      else if (nearestCullReason === 2 && occlusionCulled > 0) occlusionCulled--;
     }
 
     const evalMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
@@ -480,7 +523,7 @@ export class KineCullingEngine {
 }
 
 /**
- * 3-state AABB vs 6-Plane Frustum test (zero allocations):
+ * 3-state AABB vs 6-Plane Frustum test (strictly zero allocations):
  *  0 = completely outside
  *  1 = intersecting
  *  2 = completely inside
@@ -488,13 +531,11 @@ export class KineCullingEngine {
 function classifyAabbFrustum(
   mnX: number, mnY: number, mnZ: number,
   mxX: number, mxY: number, mxZ: number,
-  p0: THREE.Plane, p1: THREE.Plane, p2: THREE.Plane,
-  p3: THREE.Plane, p4: THREE.Plane, p5: THREE.Plane
+  planes: readonly THREE.Plane[]
 ): number {
   let result = 2;
-  const planesArr = [p0, p1, p2, p3, p4, p5];
   for (let i = 0; i < 6; i++) {
-    const pl = planesArr[i];
+    const pl = planes[i];
     const nx = pl.normal.x;
     const ny = pl.normal.y;
     const nz = pl.normal.z;
@@ -665,10 +706,15 @@ function testAabbOccludedByHiZ(
   const buf = _hiZLevels[lvl];
   const w = _hiZWidths[lvl];
   const h = _hiZHeights[lvl];
-  const ix0 = Math.max(0, Math.min(w - 1, Math.floor(u0 * w)));
-  const ix1 = Math.max(0, Math.min(w - 1, Math.floor(u1 * w)));
-  const iy0 = Math.max(0, Math.min(h - 1, Math.floor(v0 * h)));
-  const iy1 = Math.max(0, Math.min(h - 1, Math.floor(v1 * h)));
+  // Map through L0 coordinates and bit-shift by lvl so non-power-of-two height (36->18->9->5) aligns exactly
+  const px0 = Math.max(0, Math.min(HIZ_W0 - 1, Math.floor(u0 * HIZ_W0)));
+  const px1 = Math.max(0, Math.min(HIZ_W0 - 1, Math.floor(u1 * HIZ_W0)));
+  const py0 = Math.max(0, Math.min(HIZ_H0 - 1, Math.floor(v0 * HIZ_H0)));
+  const py1 = Math.max(0, Math.min(HIZ_H0 - 1, Math.floor(v1 * HIZ_H0)));
+  const ix0 = Math.min(w - 1, px0 >> lvl);
+  const ix1 = Math.min(w - 1, px1 >> lvl);
+  const iy0 = Math.min(h - 1, py0 >> lvl);
+  const iy1 = Math.min(h - 1, py1 >> lvl);
 
   let maxOccZ = 0;
   for (let y = iy0; y <= iy1; y++) {

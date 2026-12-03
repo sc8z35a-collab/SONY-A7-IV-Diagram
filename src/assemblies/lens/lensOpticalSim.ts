@@ -599,7 +599,8 @@ function refractAtSurfaceScalar(
     if (!analyticOk) {
       // Fallback for extreme marginal rays clamped at disc = 0.15
       const c2 = invR * invR;
-      let t = (zV - z) / dz;
+      const safeDz = Math.abs(dz) > 1e-6 ? dz : dz < 0 ? -1e-6 : 1e-6;
+      let t = (zV - z) / safeDz;
       for (let iter = 0; iter < 5; iter++) {
         const yt = y + t * dy;
         const zt = z + t * dz;
@@ -627,7 +628,8 @@ function refractAtSurfaceScalar(
   } else {
     // Fused aspheric Newton-Raphson sharing one single Math.sqrt(disc) per iteration + early exit
     const c2 = invR * invR;
-    let t = (zV - z) / dz;
+    const safeDz = Math.abs(dz) > 1e-6 ? dz : dz < 0 ? -1e-6 : 1e-6;
+    let t = (zV - z) / safeDz;
     for (let iter = 0; iter < 5; iter++) {
       const yt = y + t * dy;
       const zt = z + t * dz;
@@ -667,11 +669,12 @@ function refractAtSurfaceScalar(
   const cosT = Math.sqrt(kTerm > 0.04 ? kTerm : 0.04);
   const ody = eta * dy + (eta * cosI - cosT) * ny!;
   const odz = eta * dz + (eta * cosI - cosT) * nz!;
-  const invOLen = 1 / Math.sqrt(ody * ody + odz * odz);
+  const oLen = Math.hypot(ody, odz);
+  const invOLen = oLen > 1e-12 ? 1 / oLen : 0;
   _refY = yi!;
   _refZ = zi!;
-  _refDy = ody * invOLen;
-  _refDz = odz * invOLen;
+  _refDy = invOLen > 0 ? ody * invOLen : dy;
+  _refDz = invOLen > 0 ? odz * invOLen : dz;
 }
 
 /**
@@ -688,22 +691,37 @@ export function computeFloatingStrokes(focusT: number): FloatingStrokes {
 }
 
 /**
- * Compute live 11-blade iris geometry & optical depth-of-field metrics.
+ * Compute live 11-blade iris geometry & exact thin-lens hyperfocal depth-of-field metrics.
  */
 export function computeIrisMetrics(fNumber: number, focusT: number): IrisMetrics {
-  const f = Math.max(1.2, Math.min(16, fNumber));
+  const safeF = Number.isFinite(fNumber) ? fNumber : 1.2;
+  const safeT = Number.isFinite(focusT) ? Math.max(0, Math.min(1, focusT)) : 0;
+  const f = Math.max(1.2, Math.min(16, safeF));
   // Clear iris radius at z = 82.0: 21.6 mm at F1.2 down to 1.85 mm at F16 (reciprocal of F-number)
   const irisRadiusMm = 21.6 * (1.2 / f);
   // Perceptual log2 stop position 0.0 (F1.2) -> 1.0 (F16, ~7.47 stops)
   const closure01 = Math.max(0, Math.min(1, Math.log2(f / 1.2) / Math.log2(16 / 1.2)));
   const entrancePupilMm = 50.0 / f;
 
-  // Approximate Depth of Field (CoC = 0.030 mm) at current focus distance (or 2.0m reference if Inf)
-  const distMm = focusT < 0.01 ? 2000 : 1000 / (focusT * 2.5);
+  // Exact thin-lens Depth of Field (EFL = 50.0 mm, full-frame CoC = 0.030 mm)
+  const eflMm = 50.0;
   const coc = 0.03;
-  const dofMm = (2 * f * coc * distMm * distMm) / (50 * 50);
+  const hyperfocalMm = (eflMm * eflMm) / (f * coc) + eflMm;
+  let dofMm: number;
+  if (safeT < 0.025) {
+    dofMm = Infinity;
+  } else {
+    const distMm = 1000 / (safeT * 2.5);
+    if (distMm >= hyperfocalMm) {
+      dofMm = Infinity;
+    } else {
+      const dNear = (distMm * (hyperfocalMm - eflMm)) / (hyperfocalMm + distMm - 2 * eflMm);
+      const dFar = (distMm * (hyperfocalMm - eflMm)) / (hyperfocalMm - distMm);
+      dofMm = Math.max(0.01, dFar - dNear);
+    }
+  }
 
-  const bokehScale01 = Math.min(1, (1.2 / f) * (0.42 + 0.58 * focusT));
+  const bokehScale01 = Math.min(1, (1.2 / f) * (0.42 + 0.58 * safeT));
   return { fNumber: f, irisRadiusMm, closure01, entrancePupilMm, dofMm, bokehScale01 };
 }
 
@@ -734,7 +752,10 @@ export function traceSingleOpticalRay(opts: {
   const lenSq = opts.dyStart * opts.dyStart + opts.dzStart * opts.dzStart;
   let dy = opts.dyStart;
   let dz = opts.dzStart;
-  if (Math.abs(lenSq - 1) > 1e-9) {
+  if (lenSq <= 1e-18) {
+    dy = 0;
+    dz = -1;
+  } else if (Math.abs(lenSq - 1) > 1e-9) {
     const invLen = 1 / Math.sqrt(lenSq);
     dy *= invLen;
     dz *= invLen;
@@ -748,7 +769,8 @@ export function traceSingleOpticalRay(opts: {
   for (let i = 0; i < OPTICAL_ELEMENTS.length; i++) {
     // Check 11-blade circular iris stop between E05 (i=4) and E06 (i=5)
     if (i === 5) {
-      const tIris = (IRIS_Z - z) / dz;
+      const safeDzIris = Math.abs(dz) > 1e-6 ? dz : dz < 0 ? -1e-6 : 1e-6;
+      const tIris = (IRIS_Z - z) / safeDzIris;
       yIris = y + tIris * dy;
       points.push({ z: IRIS_Z, y: yIris });
       if (Math.abs(yIris) > opts.irisRadiusMm + 0.12) {
@@ -804,7 +826,8 @@ export function traceSingleOpticalRay(opts: {
   }
 
   // Final propagation to Full-Frame Sensor Plane (z = 0.0 mm)
-  const tSensor = (SENSOR_Z - z) / dz;
+  const safeDzSen = Math.abs(dz) > 1e-6 ? dz : dz < 0 ? -1e-6 : 1e-6;
+  const tSensor = (SENSOR_Z - z) / safeDzSen;
   const ySensor = y + tSensor * dy;
   points.push({ z: SENSOR_Z, y: ySensor });
 
@@ -871,7 +894,8 @@ function traceYAtIrisOnly(
     curN = nextN;
   }
 
-  return y + ((IRIS_Z - z) / dz) * dy;
+  const safeDzIris = Math.abs(dz) > 1e-6 ? dz : dz < 0 ? -1e-6 : 1e-6;
+  return y + ((IRIS_Z - z) / safeDzIris) * dy;
 }
 
 /**
@@ -1029,18 +1053,21 @@ export class LensOpticalSim {
   }
 
   public setManualAperture(f: number): void {
+    if (!Number.isFinite(f)) return;
     this.autoPlay = false;
     this.targetAperture = Math.max(1.2, Math.min(16, f));
     this.notify();
   }
 
   public setManualFocusT(t: number): void {
+    if (!Number.isFinite(t)) return;
     this.autoPlay = false;
     this.targetFocusT = Math.max(0, Math.min(1, t));
     this.notify();
   }
 
   public setManualFieldAngle(deg: number): void {
+    if (!Number.isFinite(deg)) return;
     this.autoPlay = false;
     this.targetFieldAngleDeg = Math.max(-19, Math.min(19, deg));
     this.notify();
@@ -1171,16 +1198,19 @@ export class LensOpticalSim {
     return OPTICAL_SCENARIOS.find((s) => s.id === this.scenario) ?? OPTICAL_SCENARIOS[0];
   }
 
-  private readonly bundleCache = new Map<string, TracedRay[]>();
+  private readonly bundleCache = new Map<string, readonly TracedRay[]>();
 
   /**
    * Trace the complete active bundle of physical rays for the current scenario & parameters.
-   * Backed by a bounded 64-entry LRU cache so dual 3D/2D consumers and scenario cycles reuse exact Snell traces!
+   * Backed by a bounded 256-entry LRU cache so dual 3D/2D consumers and scenario cycles reuse exact Snell traces!
    */
-  public traceActiveBundle(zStart = 136): TracedRay[] {
+  public traceActiveBundle(zStart = 136): readonly TracedRay[] {
     const key = `${zStart}|${this.scenario}|${this.aperture.toFixed(5)}|${this.focusT.toFixed(5)}|${this.fieldAngleDeg.toFixed(4)}|${this.xaStrength.toFixed(4)}|${this.edStrength.toFixed(4)}|${this.nanoArStrength.toFixed(4)}`;
     const hit = this.bundleCache.get(key);
     if (hit) {
+      // Refresh LRU recency so hot states stay resident
+      this.bundleCache.delete(key);
+      this.bundleCache.set(key, hit);
       return hit;
     }
 

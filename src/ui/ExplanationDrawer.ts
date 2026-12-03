@@ -562,33 +562,45 @@ export class ExplanationDrawer {
   }
 
   private renderPopulatedPart(part: CadPart, exp: PartExplanation, seq: number): void {
+    const esc = (raw: unknown): string =>
+      String(raw ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeUrl = (raw: string): string => {
+      const trimmed = String(raw ?? '').trim();
+      return /^https?:\/\//i.test(trimmed) ? trimmed : '#';
+    };
+
     const specsHtml = exp.specs
       .map(
         (s) => `
           <div class="exp-spec-row">
-            <span class="exp-spec-label">${s.label}</span>
-            <span class="exp-spec-value">${s.value}</span>
+            <span class="exp-spec-label">${esc(s.label)}</span>
+            <span class="exp-spec-value">${esc(s.value)}</span>
           </div>`
       )
       .join('');
 
     const physicsListHtml = exp.opticsAndPhysics
-      .map((item) => `<li>${item}</li>`)
+      .map((item) => `<li>${esc(item)}</li>`)
       .join('');
 
     const analogyHtml = exp.plainAnalogy
       ? `
         <div class="exp-analogy exp-block-text">
           <div class="exp-analogy-badge">やさしい解説</div>
-          <p class="exp-analogy-text">${exp.plainAnalogy}</p>
+          <p class="exp-analogy-text">${esc(exp.plainAnalogy)}</p>
         </div>`
       : '';
 
     const formulaHtml = exp.formula
       ? `
         <div class="exp-formula">
-          <div class="exp-formula-expr">${exp.formula.expression}</div>
-          <div class="exp-formula-desc">${exp.formula.description}</div>
+          <div class="exp-formula-expr">${esc(exp.formula.expression)}</div>
+          <div class="exp-formula-desc">${esc(exp.formula.description)}</div>
         </div>`
       : '';
 
@@ -670,11 +682,11 @@ export class ExplanationDrawer {
         ? exp.relatedModes
             .map(
               (rm) => `
-        <button type="button" class="exp-optics-cta exp-v2-cta exp-block-text${rm.isV2Target ? ' is-v2-target' : ''}" data-switch-mode="${rm.mode}">
+        <button type="button" class="exp-optics-cta exp-v2-cta exp-block-text${rm.isV2Target ? ' is-v2-target' : ''}" data-switch-mode="${esc(rm.mode)}">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"/><line x1="4" y1="12" x2="15" y2="12"/>
           </svg>
-          <span>${rm.label}</span>
+          <span>${esc(rm.label)}</span>
         </button>`
             )
             .join('')
@@ -683,7 +695,7 @@ export class ExplanationDrawer {
     const v2SwitchBtnHtml =
       (v2SwitchConfig
         ? `
-        <button type="button" class="exp-optics-cta exp-v2-cta exp-block-text${v2SwitchConfig.isV2Target ? ' is-v2-target' : ''}" data-switch-mode="${v2SwitchConfig.target}">
+        <button type="button" class="exp-optics-cta exp-v2-cta exp-block-text${v2SwitchConfig.isV2Target ? ' is-v2-target' : ''}" data-switch-mode="${esc(v2SwitchConfig.target)}">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             ${
               v2SwitchConfig.isV2Target
@@ -691,7 +703,7 @@ export class ExplanationDrawer {
                 : '<polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="20" y2="12"/>'
             }
           </svg>
-          <span>${v2SwitchConfig.label}</span>
+          <span>${esc(v2SwitchConfig.label)}</span>
         </button>`
         : '') + declarativeRelatedHtml;
 
@@ -797,9 +809,9 @@ export class ExplanationDrawer {
       ? `
       <div class="mirai-drawer-top">
         <div class="mirai-drawer-meta-pills">
-          <span class="mirai-fh-code">${mirai.fhId}</span>
-          <span class="mirai-badge ${mirai.badge === '量産民主化' ? 'badge-demo' : mirai.badge === '超知能加速' ? 'badge-asi' : 'badge-wish'}">${mirai.badge}</span>
-          <span class="mirai-eta-pill">${mirai.eta}</span>
+          <span class="mirai-fh-code">${esc(mirai.fhId)}</span>
+          <span class="mirai-badge ${mirai.badge === '量産民主化' ? 'badge-demo' : mirai.badge === '超知能加速' ? 'badge-asi' : 'badge-wish'}">${esc(mirai.badge)}</span>
+          <span class="mirai-eta-pill">${esc(mirai.eta)}</span>
         </div>
         <div class="mirai-edition-toggle mirai-drawer-ed-toggle" role="group" aria-label="解説切替">
           <button type="button" class="mirai-ed-btn${this.miraiEdition === 'beginner' ? ' active' : ''}" data-mirai-ed="beginner">やさしい</button>
@@ -816,19 +828,19 @@ export class ExplanationDrawer {
             <div class="mirai-score-lbl">FH MIRAI 2028 革新性スコア（科学クリアリング済）</div>
             <div class="mirai-score-sub">物理・量産・優位性・体験・ASI加速の5軸評価</div>
           </div>
-          <div class="mirai-score-big">${mirai.score}<span> / 100</span></div>
+          <div class="mirai-score-big">${Number(mirai.score) || 0}<span> / 100</span></div>
         </div>
         <div class="mirai-axes-list">
           ${MIRAI_AXIS_LABELS.map(
             (lbl, idx) => `
             <div class="mirai-axis-row">
-              <span class="mirai-axis-lbl">${lbl}</span>
-              <div class="mirai-axis-track"><div class="mirai-axis-fill" style="width:${(mirai.axes[idx] / 20) * 100}%"></div></div>
-              <span class="mirai-axis-val">${mirai.axes[idx]}/20</span>
+              <span class="mirai-axis-lbl">${esc(lbl)}</span>
+              <div class="mirai-axis-track"><div class="mirai-axis-fill" style="width:${Math.max(0, Math.min(100, ((Number(mirai.axes[idx]) || 0) / 20) * 100))}%"></div></div>
+              <span class="mirai-axis-val">${Number(mirai.axes[idx]) || 0}/20</span>
             </div>`
           ).join('')}
         </div>
-        <p class="mirai-score-rationale">${mirai.scoreRationale}</p>
+        <p class="mirai-score-rationale">${esc(mirai.scoreRationale)}</p>
       </div>`
       : '';
 
@@ -838,12 +850,12 @@ export class ExplanationDrawer {
       <div class="exp-section exp-block-text">
         <div class="exp-section-heading">2026年現行技術 vs 2028年未来技術</div>
         <table class="mirai-compare-table">
-          <thead><tr><th>比較項目</th><th>2026現行</th><th>2028未来 (${mirai.fhId})</th></tr></thead>
+          <thead><tr><th>比較項目</th><th>2026現行</th><th>2028未来 (${esc(mirai.fhId)})</th></tr></thead>
           <tbody>
             ${mirai.comparisonRows
               .map(
                 (r) =>
-                  `<tr><td><strong>${r.metric}</strong></td><td>${r.current2026}</td><td class="mirai-td-future">${r.future2028}</td></tr>`
+                  `<tr><td><strong>${esc(r.metric)}</strong></td><td>${esc(r.current2026)}</td><td class="mirai-td-future">${esc(r.future2028)}</td></tr>`
               )
               .join('')}
           </tbody>
@@ -861,7 +873,7 @@ export class ExplanationDrawer {
                 ${mirai.glossaryIds
                   .map(
                     (gid) =>
-                      `<button type="button" class="mirai-gloss-chip" data-mirai-gloss="${gid}">#${gid} ${MIRAI_GLOSSARY_SHORT_LABELS[gid] ?? '用語解説'}</button>`
+                      `<button type="button" class="mirai-gloss-chip" data-mirai-gloss="${esc(gid)}">#${esc(gid)} ${esc(MIRAI_GLOSSARY_SHORT_LABELS[gid] ?? '用語解説')}</button>`
                   )
                   .join('')}
               </div>
@@ -869,10 +881,10 @@ export class ExplanationDrawer {
           : ''
       }
       <div class="mirai-drawer-actions exp-block-text">
-        <button type="button" class="mirai-drawer-cta is-primary" data-mirai-open-report="${mirai.fhId}">Vol.0${mirai.volume} レポート全文を読む (${this.miraiEdition === 'beginner' ? 'やさしい' : '専門'})</button>
+        <button type="button" class="mirai-drawer-cta is-primary" data-mirai-open-report="${esc(mirai.fhId)}">Vol.0${Number(mirai.volume) || 1} レポート全文を読む (${this.miraiEdition === 'beginner' ? 'やさしい' : '専門'})</button>
         ${
           mirai.baselineMode && this.handlers.onSwitchMode
-            ? `<button type="button" class="mirai-drawer-cta" data-mirai-baseline="${mirai.baselineMode}">現行2026実機 (${mirai.baselineMode}) と比較</button>`
+            ? `<button type="button" class="mirai-drawer-cta" data-mirai-baseline="${esc(mirai.baselineMode)}">現行2026実機 (${esc(mirai.baselineMode)}) と比較</button>`
             : ''
         }
       </div>
@@ -884,7 +896,7 @@ export class ExplanationDrawer {
                 ${mirai.sourceUrls
                   .map(
                     (s) =>
-                      `<li><a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.label}</a></li>`
+                      `<li><a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.label)}</a></li>`
                   )
                   .join('')}
               </ul>
@@ -902,7 +914,7 @@ export class ExplanationDrawer {
           ${exp.references
             .map(
               (ref, idx) =>
-                `<li class="exp-ref-item"><span class="exp-ref-idx">[${idx + 1}]</span><span class="exp-ref-text">${ref}</span></li>`
+                `<li class="exp-ref-item"><span class="exp-ref-idx">[${idx + 1}]</span><span class="exp-ref-text">${esc(ref)}</span></li>`
             )
             .join('')}
         </ol>
@@ -918,14 +930,14 @@ export class ExplanationDrawer {
       isMiraiBeginner && mirai
         ? `
       ${analogyHtml}
-      <p class="exp-summary exp-block-text">${mirai.beginnerSummary}</p>
+      <p class="exp-summary exp-block-text">${esc(mirai.beginnerSummary)}</p>
       <div class="exp-section exp-block-text">
         <div class="exp-section-heading">やさしくわかる 3つのポイント</div>
-        <ul class="exp-list">${mirai.beginnerPoints.map((pt) => `<li>${pt}</li>`).join('')}</ul>
+        <ul class="exp-list">${mirai.beginnerPoints.map((pt) => `<li>${esc(pt)}</li>`).join('')}</ul>
       </div>
       <div class="exp-section exp-block-text">
         <div class="exp-section-heading">正直な課題・2028年実用化へのカギ</div>
-        <div class="mirai-caution-box">${mirai.beginnerCaution}</div>
+        <div class="mirai-caution-box">${esc(mirai.beginnerCaution)}</div>
       </div>
       ${miraiCompareHtml}
       ${miraiScoreCardHtml}
@@ -933,7 +945,7 @@ export class ExplanationDrawer {
     `
         : `
       ${analogyHtml}
-      <p class="exp-summary exp-block-text">${exp.summary}</p>
+      <p class="exp-summary exp-block-text">${esc(exp.summary)}</p>
       <div class="exp-section exp-block-text">
         <div class="exp-section-heading">光学的・科学的原理</div>
         <ul class="exp-list">${physicsListHtml}</ul>
@@ -941,7 +953,7 @@ export class ExplanationDrawer {
       </div>
       <div class="exp-section exp-block-text">
         <div class="exp-section-heading">${mirai ? '2026.12–2028.12 の技術革新' : '最新世代（2024–2026）の技術革新'}</div>
-        <div class="exp-innovation">${exp.nextGenInnovation}</div>
+        <div class="exp-innovation">${esc(exp.nextGenInnovation)}</div>
       </div>
       <div class="exp-section exp-block-text">
         <div class="exp-section-heading">主要物理・設計諸元</div>
@@ -956,9 +968,9 @@ export class ExplanationDrawer {
     this.bodyEl.innerHTML = `
       ${miraiTopBarHtml}
       <div class="exp-header-block">
-        <div class="exp-category">${exp.category}</div>
-        <h2 class="exp-title">${displayTitle}</h2>
-        <div class="exp-subtitle">${displaySubtitle}</div>
+        <div class="exp-category">${esc(exp.category)}</div>
+        <h2 class="exp-title">${esc(displayTitle)}</h2>
+        <div class="exp-subtitle">${esc(displaySubtitle)}</div>
       </div>
 
       <div data-stack-strip-host>${stackStripHtml}</div>
@@ -990,13 +1002,18 @@ export class ExplanationDrawer {
     const stripHost = this.bodyEl.querySelector<HTMLElement>('[data-stack-strip-host]');
 
     if (!syncSvg && box && contentEl) {
-      void renderSchematicSvgLazy(exp.diagramType).then((svg) => {
-        if (seq !== this.renderSeq || !box.isConnected) return;
-        this.latestSvg = svg;
-        contentEl.innerHTML = svg;
-        box.classList.toggle('is-hd-schematic', isHdDiagram(svg));
-        if (stripHost) stripHost.innerHTML = buildBionzStackStrip(svg);
-      });
+      void renderSchematicSvgLazy(exp.diagramType)
+        .then((svg) => {
+          if (seq !== this.renderSeq || !box.isConnected) return;
+          this.latestSvg = svg;
+          contentEl.innerHTML = svg;
+          box.classList.toggle('is-hd-schematic', isHdDiagram(svg));
+          if (stripHost) stripHost.innerHTML = buildBionzStackStrip(svg);
+        })
+        .catch(() => {
+          if (seq !== this.renderSeq || !contentEl.isConnected) return;
+          contentEl.textContent = '模式図の読み込みに失敗しました。再選択してください。';
+        });
     }
 
     const triggerZoom = (rotated = false) => {
@@ -1115,12 +1132,20 @@ export class ExplanationDrawer {
     }
 
     this.bodyEl.replaceChildren();
-    void resolvePartExplanation(part).then(async (exp) => {
-      if (seq !== this.renderSeq) return;
-      await renderSchematicSvgLazy(exp.diagramType);
-      if (seq !== this.renderSeq || !this.drawerEl.classList.contains('is-open')) return;
-      this.renderPopulatedPart(part, exp, seq);
-    });
+    void resolvePartExplanation(part)
+      .then(async (exp) => {
+        if (seq !== this.renderSeq) return;
+        await renderSchematicSvgLazy(exp.diagramType).catch(() => '');
+        if (seq !== this.renderSeq || !this.drawerEl.classList.contains('is-open')) return;
+        this.renderPopulatedPart(part, exp, seq);
+      })
+      .catch(() => {
+        if (seq !== this.renderSeq || !this.drawerEl.classList.contains('is-open')) return;
+        const msg = document.createElement('div');
+        msg.className = 'exp-section exp-block-text';
+        msg.textContent = '解説データの読み込みに失敗しました。通信環境をご確認のうえ再選択してください。';
+        this.bodyEl.replaceChildren(msg);
+      });
   }
 
   public setIsolatedState(isIsolated: boolean): void {

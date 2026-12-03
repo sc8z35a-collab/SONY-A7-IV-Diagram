@@ -11,6 +11,7 @@ const HALTON_X = [0.0, -0.25, 0.25, -0.375, 0.125, -0.125, 0.375, -0.4375] as co
 const HALTON_Y = [0.0, -0.16667, 0.16667, -0.38889, -0.05556, 0.27778, -0.27778, 0.05556] as const;
 
 const _savedClearColor = new THREE.Color();
+const _resolvedBgSrgb = new THREE.Color();
 
 /**
  * Stationary ULTRA Zero-Jaggy Anti-Aliasing + Conditional Load-Guarded F1.2 Bokeh + 0.5x FAST Blit Pipeline.
@@ -23,7 +24,7 @@ const _savedClearColor = new THREE.Color();
  *  4. Conditional Load-Guarded F1.2 Optical Focus Bokeh (16-tap Vogel-Disk rotated per Halton sample = 128-tap!)
  *     - Reuses existing MSAA DepthTexture (0 extra scene geometry passes!)
  *     - Auto-bypasses on SwiftShader OR if pure bokeh pass cost exceeds 6.0ms ("処理負荷があまり変わらない場合限定")!
- *  5. Premultiplied-Alpha ACES Filmic + Linear->sRGB + Dither Resolve over pure #FFFFFF studio backdrop!
+ *  5. Premultiplied-Alpha ACES Filmic + Linear->sRGB + Dither Resolve over active studio backdrop or alpha!
  *
  * FAST Mode Low-Res Blit:
  *  - Pre-allocated 0.5x FBO + 1-triangle bilinear blit eliminates 75% of pixel fillrate with 0 swapchain resize stalls!
@@ -38,6 +39,7 @@ export class UltraPostPipeline {
   private readonly isWebGL2: boolean;
   private readonly isSoftwareGl: boolean;
   private readonly maxSamples: number;
+  private readonly maxRtSize: number;
   private readonly colorType: THREE.TextureDataType;
 
   private postScene: THREE.Scene | null = null;
@@ -68,6 +70,7 @@ export class UltraPostPipeline {
   private accumStartMs = 0;
   private accumReadA = true;
   private enabled = true;
+  private lastRenderFailed = false;
 
   // F1.2 Bokeh State & Load Guard
   private bokehMode: OpticalBokehMode = 'auto';
@@ -85,6 +88,7 @@ export class UltraPostPipeline {
 
     let swGl = false;
     let hasHalfFloat = false;
+    let maxRb = renderer.capabilities.maxTextureSize || 4096;
     try {
       const gl = renderer.getContext();
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -95,11 +99,16 @@ export class UltraPostPipeline {
       hasHalfFloat = Boolean(
         gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
       );
+      const rbLim = Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+      if (Number.isFinite(rbLim) && rbLim >= 256) {
+        maxRb = Math.min(maxRb, rbLim);
+      }
     } catch {
       swGl = false;
       hasHalfFloat = false;
     }
     this.isSoftwareGl = swGl;
+    this.maxRtSize = Math.max(256, maxRb);
     // Full hardware MSAA (up to 8x) on real GPUs; 2x on CPU SwiftShader to prevent multi-second CPU MSAA stalls
     this.maxSamples = this.isWebGL2
       ? Math.min(swGl ? 2 : 8, renderer.capabilities.maxSamples || 4)
@@ -154,7 +163,7 @@ export class UltraPostPipeline {
   }
 
   public needsMoreStationarySamples(): boolean {
-    if (!this.isEnabled()) return false;
+    if (!this.isEnabled() || this.lastRenderFailed) return false;
     if (this.isSoftwareGl && this.bokehMode !== 'on') return false;
     if (this.sampleIndex <= 0) return true;
     if (this.sampleIndex >= this.maxSamplesTarget) return false;
@@ -167,6 +176,7 @@ export class UltraPostPipeline {
     this.sampleIndex = 0;
     this.accumReadA = true;
     this.accumStartMs = 0;
+    this.lastRenderFailed = false;
   }
 
   private updateBokehStatus(): void {
@@ -223,8 +233,10 @@ export class UltraPostPipeline {
         ? Math.min(2.0, Math.max(nativeDpr, 1.5))
         : Math.min(2.25, Math.max(nativeDpr, 1.5));
 
-    const targetW = Math.max(64, Math.min(3840, Math.round(cssW * renderScale)));
-    const targetH = Math.max(64, Math.min(2160, Math.round(cssH * renderScale)));
+    const maxW = Math.min(3840, this.maxRtSize);
+    const maxH = Math.min(2160, this.maxRtSize);
+    const targetW = Math.max(64, Math.min(maxW, Math.round(cssW * renderScale)));
+    const targetH = Math.max(64, Math.min(maxH, Math.round(cssH * renderScale)));
 
     if (
       targetW !== this.rtWidth ||
@@ -296,8 +308,8 @@ export class UltraPostPipeline {
   private ensureFastTarget(cache: ResourceCache, cssW: number, cssH: number): boolean {
     if (!this.isWebGL2) return false;
     this.ensurePostQuad(cache);
-    const fw = Math.max(64, Math.round(cssW * 0.5));
-    const fh = Math.max(64, Math.round(cssH * 0.5));
+    const fw = Math.max(64, Math.min(this.maxRtSize, Math.round(cssW * 0.5)));
+    const fh = Math.max(64, Math.min(this.maxRtSize, Math.round(cssH * 0.5)));
     if (fw !== this.fastW || fh !== this.fastH || !this.fastTarget) {
       if (this.fastTarget) {
         this.fastTarget.dispose();
@@ -306,9 +318,9 @@ export class UltraPostPipeline {
       this.fastW = fw;
       this.fastH = fh;
       this.fastTarget = new THREE.WebGLRenderTarget(fw, fh, {
-        type: THREE.UnsignedByteType,
+        type: this.colorType,
         format: THREE.RGBAFormat,
-        colorSpace: THREE.SRGBColorSpace,
+        colorSpace: THREE.LinearSRGBColorSpace,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
         depthBuffer: true,
@@ -332,13 +344,18 @@ export class UltraPostPipeline {
     cssH: number,
     focusDist: number
   ): boolean {
-    if (!this.isEnabled()) return false;
+    if (!this.isEnabled()) {
+      this.lastRenderFailed = true;
+      return false;
+    }
     if (this.isSoftwareGl && this.bokehMode !== 'on') {
       // On CPU SwiftShader (when bokeh is not forced), render directly to native 4x MSAA canvas
       // to avoid multi-second CPU FP16 MSAA FBO resolves; real GPUs always use full 8x MSAA + 8x Halton SSAA!
+      this.lastRenderFailed = true;
       return false;
     }
     if (!this.ensureResources(cache, cssW, cssH)) {
+      this.lastRenderFailed = true;
       return false;
     }
     const msaa = this.msaaTarget;
@@ -349,6 +366,7 @@ export class UltraPostPipeline {
     const postScene = this.postScene;
     const postCam = this.postCamera;
     if (!msaa || !quad || !postScene || !postCam || !this.resolveMat) {
+      this.lastRenderFailed = true;
       return false;
     }
 
@@ -442,16 +460,31 @@ export class UltraPostPipeline {
         resolveInputTex = dstAccum.texture;
       }
       this.sampleIndex = Math.min(this.maxSamplesTarget, k + 1);
+      this.lastRenderFailed = false;
 
-      // 5. Final ACES Filmic + Linear->sRGB + Dither Resolve over pure #FFFFFF studio backdrop!
+      // 5. Final ACES Filmic + Linear->sRGB + Dither Resolve honoring active studio background / transparent alpha!
       this.renderer.toneMapping = THREE.NoToneMapping;
       const ru = this.resolveMat.uniforms;
       ru.tDiffuse.value = resolveInputTex;
       ru.uExposure.value = prevExp;
+      const bgVec = ru.uBgColor.value as THREE.Vector3;
+      if (prevBg instanceof THREE.Color) {
+        _resolvedBgSrgb.copy(prevBg).convertLinearToSRGB();
+        bgVec.set(_resolvedBgSrgb.r, _resolvedBgSrgb.g, _resolvedBgSrgb.b);
+        ru.uBgAlpha.value = 1.0;
+      } else if (prevClearAlpha > 0.001) {
+        _resolvedBgSrgb.copy(_savedClearColor).convertLinearToSRGB();
+        bgVec.set(_resolvedBgSrgb.r, _resolvedBgSrgb.g, _resolvedBgSrgb.b);
+        ru.uBgAlpha.value = prevClearAlpha;
+      } else {
+        bgVec.set(0.0, 0.0, 0.0);
+        ru.uBgAlpha.value = 0.0;
+      }
 
       quad.material = this.resolveMat;
       this.renderer.setRenderTarget(null);
       this.renderer.setClearColor(_savedClearColor, prevClearAlpha);
+      this.renderer.clear(true, false, false);
       this.renderer.render(postScene, postCam);
       return true;
     } finally {
@@ -466,13 +499,15 @@ export class UltraPostPipeline {
   /**
    * Render FAST Mode scene into pre-allocated 0.5x FBO and bilinearly blit to screen
    * (4.0x fewer rasterized pixels with ZERO swapchain reallocation!).
+   * Applies linear->sRGB (plus ACES Filmic when `applyToneAndSrgb` is true for PBR fallback meshes).
    */
   public renderFastHalfResBlit(
     scene: THREE.Scene,
     camera: THREE.Camera,
     cache: ResourceCache,
     cssW: number,
-    cssH: number
+    cssH: number,
+    applyToneAndSrgb = false
   ): boolean {
     if (!this.isWebGL2 || !this.ensureFastTarget(cache, cssW, cssH)) {
       return false;
@@ -486,6 +521,7 @@ export class UltraPostPipeline {
     }
 
     const prevTone = this.renderer.toneMapping;
+    const prevExp = this.renderer.toneMappingExposure;
     try {
       this.renderer.toneMapping = THREE.NoToneMapping;
       this.renderer.setRenderTarget(ft);
@@ -496,7 +532,10 @@ export class UltraPostPipeline {
       this.lastSceneDrawCalls = this.renderer.info.render.calls;
       this.lastSceneTriangles = this.renderer.info.render.triangles;
 
-      this.blitMat.uniforms.tDiffuse.value = ft.texture;
+      const bu = this.blitMat.uniforms;
+      bu.tDiffuse.value = ft.texture;
+      bu.uTonemap.value = applyToneAndSrgb ? 1.0 : 0.0;
+      bu.uExposure.value = prevExp;
       quad.material = this.blitMat;
       this.renderer.setRenderTarget(null);
       this.renderer.render(postScene, postCam);

@@ -11,10 +11,20 @@ const TEXTURE_SLOTS = [
   'alphaMap',
   'aoMap',
   'envMap',
+  'lightMap',
+  'displacementMap',
   'clearcoatMap',
   'clearcoatRoughnessMap',
   'clearcoatNormalMap',
   'iridescenceMap',
+  'iridescenceThicknessMap',
+  'sheenColorMap',
+  'sheenRoughnessMap',
+  'specularColorMap',
+  'specularIntensityMap',
+  'transmissionMap',
+  'thicknessMap',
+  'anisotropyMap',
 ] as const;
 
 export interface DisposeReport {
@@ -26,6 +36,25 @@ export interface DisposeReport {
   disposedUniqueTextures: number;
   disposedInstancedMeshes: number;
   disposedBatchedMeshes: number;
+}
+
+function disposeOrReleaseTexture(
+  tex: THREE.Texture,
+  cache: ResourceCache | null,
+  report: DisposeReport,
+  seenUniqueTextures: Set<THREE.Texture>
+): void {
+  if (seenUniqueTextures.has(tex)) return;
+  if ((tex as THREE.Texture & { isRenderTargetTexture?: boolean; isDepthTexture?: boolean }).isRenderTargetTexture) return;
+  if ((tex as THREE.Texture & { isDepthTexture?: boolean }).isDepthTexture) return;
+  const texKey = tex.userData?.__cacheKey as string | undefined;
+  if (cache && texKey) {
+    cache.releaseTexture(texKey);
+  } else {
+    tex.dispose();
+    report.disposedUniqueTextures++;
+  }
+  seenUniqueTextures.add(tex);
 }
 
 function disposeOrReleaseMaterial(
@@ -48,15 +77,16 @@ function disposeOrReleaseMaterial(
   const rec = mat as unknown as Record<string, unknown>;
   for (let i = 0; i < TEXTURE_SLOTS.length; i++) {
     const tex = rec[TEXTURE_SLOTS[i]];
-    if (tex instanceof THREE.Texture && !seenUniqueTextures.has(tex)) {
-      const texKey = tex.userData?.__cacheKey as string | undefined;
-      if (cache && texKey) {
-        cache.releaseTexture(texKey);
-      } else {
-        tex.dispose();
-        report.disposedUniqueTextures++;
+    if (tex instanceof THREE.Texture) {
+      disposeOrReleaseTexture(tex, cache, report, seenUniqueTextures);
+    }
+  }
+  const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+  if (uniforms && typeof uniforms === 'object') {
+    for (const u of Object.values(uniforms)) {
+      if (u && u.value instanceof THREE.Texture) {
+        disposeOrReleaseTexture(u.value, cache, report, seenUniqueTextures);
       }
-      seenUniqueTextures.add(tex);
     }
   }
   mat.dispose();
@@ -69,6 +99,7 @@ function disposeOrReleaseGeometry(
   report: DisposeReport,
   seenUniqueGeometries: Set<THREE.BufferGeometry>
 ): void {
+  if (geo.userData?.__pooled) return;
   const key = geo.userData?.__cacheKey as string | undefined;
   if (cache && key && cache.hasGeometry(key)) {
     cache.releaseGeometry(key);
@@ -168,9 +199,10 @@ export function disposeObject3D(
     } else if (
       (node as THREE.Mesh).isMesh ||
       (node as THREE.Line).isLine ||
-      (node as THREE.Points).isPoints
+      (node as THREE.Points).isPoints ||
+      (node as THREE.Sprite).isSprite
     ) {
-      const renderable = node as THREE.Mesh | THREE.Line | THREE.Points;
+      const renderable = node as THREE.Mesh | THREE.Line | THREE.Points | THREE.Sprite;
       if (renderable.geometry) {
         disposeOrReleaseGeometry(renderable.geometry, cache, report, seenUniqueGeometries);
       }

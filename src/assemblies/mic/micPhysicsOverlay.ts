@@ -55,7 +55,7 @@ export function createMicPhysicsOverlay(
     cornerLines.push(line);
   }
 
-  const radialGuides = createRadialTrajectoryGuides(clippingPlanes, 0x64748b, 125);
+  const radialGuides = createRadialTrajectoryGuides(clippingPlanes, 0x64748b, 160);
   explodeGuides.add(radialGuides.group);
   explodeGuides.visible = false;
 

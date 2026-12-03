@@ -76,6 +76,8 @@ export function createMainboardUnit(): OptimizedUnit {
         rig.cfexActivityLed,
       ]);
 
+      let wasPhysicsActive = false;
+
       return {
         parts: allParts,
         animatedNodes,
@@ -85,7 +87,8 @@ export function createMainboardUnit(): OptimizedUnit {
         updateGuides: (explodeFactor, visible, activeParts) =>
           overlay.updateGuides(explodeFactor, visible, activeParts),
         stepRigAndOverlay: (elapsed, _delta, _explodeFactor, physicsActive, _integrated, activeParts) => {
-          if (!physicsActive) return false;
+          if (!physicsActive && !wasPhysicsActive) return false;
+          wasPhysicsActive = physicsActive;
           rig.applyDynamics(elapsed, physicsActive);
           overlay.update(elapsed, physicsActive, activeParts);
           return true;

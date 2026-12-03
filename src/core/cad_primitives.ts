@@ -100,14 +100,17 @@ export function buildFlowPogoPin(barrelR: number, barrelH: number, plungerH: num
 export function buildFlowEmiCan(w: number, h: number, d: number, wall: number, mats: V2MaterialLibrary): THREE.Group {
   const g = new THREE.Group();
   const mat = mats.midPlateSteel;
-  const top = new THREE.Mesh(new THREE.BoxGeometry(w, wall, d), mat);
-  top.position.y = h - wall * 0.5;
-  const sideX = new THREE.BoxGeometry(wall, h, d);
-  const lx = new THREE.Mesh(sideX, mat); lx.position.set(-w * 0.5 + wall * 0.5, h * 0.5, 0);
-  const rx = new THREE.Mesh(sideX, mat); rx.position.set(w * 0.5 - wall * 0.5, h * 0.5, 0);
-  const sideZ = new THREE.BoxGeometry(w - wall * 2, h, wall);
-  const fz = new THREE.Mesh(sideZ, mat); fz.position.set(0, h * 0.5, d * 0.5 - wall * 0.5);
-  const bz = new THREE.Mesh(sideZ, mat); bz.position.set(0, h * 0.5, -d * 0.5 + wall * 0.5);
+  const safeWall = Math.max(0.01, Math.min(wall, w * 0.45, d * 0.45, h * 0.9));
+  const wallH = Math.max(0.01, h - safeWall);
+  const innerW = Math.max(0.01, w - safeWall * 2);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, safeWall, d), mat);
+  top.position.y = h - safeWall * 0.5;
+  const sideX = new THREE.BoxGeometry(safeWall, wallH, d);
+  const lx = new THREE.Mesh(sideX, mat); lx.position.set(-w * 0.5 + safeWall * 0.5, wallH * 0.5, 0);
+  const rx = new THREE.Mesh(sideX, mat); rx.position.set(w * 0.5 - safeWall * 0.5, wallH * 0.5, 0);
+  const sideZ = new THREE.BoxGeometry(innerW, wallH, safeWall);
+  const fz = new THREE.Mesh(sideZ, mat); fz.position.set(0, wallH * 0.5, d * 0.5 - safeWall * 0.5);
+  const bz = new THREE.Mesh(sideZ, mat); bz.position.set(0, wallH * 0.5, -d * 0.5 + safeWall * 0.5);
   g.add(top, lx, rx, fz, bz);
   return g;
 }

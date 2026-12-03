@@ -194,784 +194,785 @@ html, body, #app, #viewport	-	9	19	6
 #app.has-optics-studio.has-drawer .cad-dock	-	1619	1622	2
 #app.has-optics-studio .layer-rail	-	1624	1628	3
 #app.has-optics-expanded .layer-rail	-	1630	1633	2
-.optics-studio	-	1635	1660	20
-.optics-studio.is-open	-	1662	1666	3
-.optics-studio.is-expanded	-	1668	1670	1
-#app.has-drawer .optics-studio	-	1672	1674	1
-#app.has-drawer .optics-title-wrap	-	1676	1678	1
-#app.has-drawer .optics-tab-btn	-	1680	1683	2
-.optics-header	-	1685	1697	11
-.optics-header::-webkit-scrollbar	-	1699	1701	1
-.optics-title-wrap	-	1703	1708	4
-.optics-title-dot	-	1710	1716	5
-.optics-title	-	1718	1724	5
-.optics-tabs	-	1726	1731	4
-.optics-tab-btn	-	1733	1749	15
-.optics-tab-btn:hover	-	1751	1755	3
-.optics-tab-btn.is-active	-	1757	1762	4
-.optics-tab-num	-	1764	1769	4
-.optics-tab-btn.is-active .optics-tab-num	-	1771	1774	2
-.optics-actions	-	1776	1781	4
-.optics-action-btn	-	1783	1799	15
-.optics-action-btn svg	-	1801	1805	3
-.optics-action-btn:hover	-	1807	1810	2
-.optics-action-btn.is-primary.is-active	-	1812	1816	3
-.optics-close-btn	-	1818	1831	12
-.optics-close-btn:hover	-	1833	1837	3
-.optics-close-btn svg	-	1839	1846	6
-.optics-body	-	1848	1854	5
-.optics-bench-wrap	-	1856	1863	6
-.optics-bench-canvas	-	1865	1870	4
-.optics-hover-pill	-	1872	1891	18
-.optics-hover-pill strong	-	1893	1897	3
-.optics-hover-pill span	-	1899	1903	3
-.optics-side	-	1905	1916	10
-.optics-bokeh-card	-	1918	1926	7
-.optics-bokeh-canvas	-	1928	1932	3
-.optics-compare-wrap	-	1934	1937	2
-.optics-compare-btn	-	1939	1956	16
-.optics-compare-btn.is-on	-	1958	1962	3
-.optics-compare-pill	-	1964	1972	7
-.optics-compare-btn.is-on .optics-compare-pill	-	1974	1976	1
-.optics-sliders	-	1978	1983	4
-.optics-slider-row	-	1985	1989	3
-.optics-slider-head	-	1991	1996	4
-.optics-slider-label	-	1998	2002	3
-.optics-slider-val	-	2004	2010	5
-.optics-range	-	2012	2021	8
-.optics-range::-webkit-slider-thumb	-	2023	2034	10
-.optics-range::-webkit-slider-thumb:hover	-	2036	2038	1
-.optics-range::-moz-range-thumb	-	2040	2048	7
-.optics-caption	-	2050	2058	7
-.optics-caption-head	-	2060	2064	3
-.optics-caption-text	-	2066	2070	3
-.optics-studio	@media (max-width: 960px)	2073	2078	4
-#app.has-drawer .optics-studio	@media (max-width: 960px)	2079	2081	1
-.optics-body	@media (max-width: 960px)	2082	2085	2
-.optics-bench-wrap	@media (max-width: 960px)	2086	2089	2
-.view-cluster	@media (max-width: 768px)	2093	2098	4
-.quality-cluster	@media (max-width: 768px)	2099	2104	4
-#app.has-drawer .quality-cluster	@media (max-width: 768px)	2105	2107	1
-.quality-btn	@media (max-width: 768px)	2108	2113	4
-.quality-btn svg	@media (max-width: 768px)	2114	2117	2
-.v2-phase-bar, .lens-section-bar, .fab-stage-bar	@media (max-width: 768px)	2118	2127	6
-#app.has-drawer .v2-phase-bar, #app.has-drawer .lens-section-bar, #app.has-drawer .fab-stage-bar	@media (max-width: 768px)	2128	2134	3
-.v2-phase-btn, .fab-vol-btn, .fab-stage-btn	@media (max-width: 768px)	2135	2142	4
-.icon-btn.is-fab-pill	@media (max-width: 768px)	2143	2147	3
-.cad-dock	@media (max-width: 768px)	2148	2154	5
-.cad-range	@media (max-width: 768px)	2155	2157	1
-.layer-rail	@media (max-width: 768px)	2158	2165	6
-.explanation-drawer, .explanation-drawer.is-wide	@media (max-width: 768px)	2166	2175	7
-.explanation-drawer.is-open	@media (max-width: 768px)	2176	2178	1
-.drawer-wide-btn	@media (max-width: 768px)	2179	2181	1
-.schematic-lightbox	@media (max-width: 768px)	2182	2184	1
-.schematic-lightbox-card	@media (max-width: 768px)	2185	2189	3
-.schematic-lightbox-header	@media (max-width: 768px)	2190	2193	2
-.schematic-lightbox-workspace	@media (max-width: 768px)	2194	2196	1
-.schematic-lightbox.has-inspector .schematic-lightbox-side	@media (max-width: 768px)	2197	2202	4
-.schematic-lightbox-footer	@media (max-width: 768px)	2203	2205	1
-.gpu-recovery-overlay	-	2209	2223	13
-.gpu-recovery-overlay.is-visible	-	2225	2231	5
-.gpu-recovery-overlay svg	-	2233	2241	7
-.gpu-recovery-overlay.is-visible svg	-	2243	2245	1
-@keyframes gpuSpin	-	2247	2254	2
-.unit-v2-perf-toggle	-	2259	2281	21
-#app.has-drawer .unit-v2-perf-toggle, #app.has-drawer .unit-v2-perf-panel	-	2283	2286	1
-.unit-v2-perf-toggle svg	-	2288	2296	7
-.unit-v2-perf-toggle:hover	-	2298	2300	1
-.unit-v2-perf-toggle.is-active	-	2302	2306	3
-.unit-v2-perf-toggle.is-hidden, .unit-v2-perf-panel.is-hidden	-	2308	2311	1
-.unit-v2-perf-panel	-	2313	2331	17
-.unit-v2-perf-header	-	2333	2340	6
-.unit-v2-perf-title	-	2342	2347	4
-.unit-v2-perf-state	-	2349	2354	4
-.unit-v2-perf-state.is-idle	-	2356	2359	2
-.unit-v2-perf-state.is-active	-	2361	2364	2
-.unit-v2-perf-grid	-	2366	2370	3
-.unit-v2-perf-row	-	2372	2377	4
-.unit-v2-perf-key	-	2379	2382	2
-.unit-v2-perf-val	-	2384	2389	4
-.unit-v2-perf-val.is-ok	-	2391	2393	1
-.unit-v2-perf-val.is-warn	-	2395	2397	1
-:root	-	2405	2417	11
-#app.is-playground .studio-topbar, #app.is-playground .studio-bottom-dock, #app.is-playground .unit-v2-perf-toggle, #app.is-playground .uni…	-	2420	2426	1
-.studio-topbar	-	2428	2440	11
-#app.has-drawer .studio-topbar	-	2442	2444	1
-.studio-topbar-left, .studio-topbar-center, .studio-topbar-right	-	2446	2453	4
-.studio-topbar-left > *, .studio-topbar-center > *, .studio-topbar-right > *	-	2455	2459	1
-.studio-topbar-center	-	2461	2466	4
-.assembly-selector-wrap	-	2469	2471	1
-.assembly-trigger-pill	-	2473	2492	18
-.assembly-trigger-pill:hover, .assembly-trigger-pill.is-open	-	2494	2498	2
-.assembly-trigger-icon	-	2500	2509	8
-.assembly-trigger-icon svg	-	2511	2519	7
-.assembly-trigger-badge	-	2521	2529	7
-.assembly-trigger-badge:empty	-	2531	2533	1
-.assembly-trigger-chev	-	2535	2544	8
-.assembly-trigger-pill.is-open .assembly-trigger-chev	-	2546	2548	1
-.assembly-palette-popover	-	2551	2568	16
-.assembly-palette-popover.is-open	-	2570	2572	1
-.assembly-palette-section	-	2574	2578	3
-.assembly-palette-heading	-	2580	2586	5
-.assembly-palette-grid	-	2588	2592	3
-.assembly-palette-item	-	2594	2607	12
-.assembly-palette-item:hover	-	2609	2612	2
-.assembly-palette-item.is-active	-	2614	2618	3
-.assembly-palette-ic	-	2620	2629	8
-.assembly-palette-item.is-active .assembly-palette-ic	-	2631	2634	2
-.assembly-palette-ic svg	-	2636	2644	7
-.assembly-palette-txt	-	2646	2650	3
-.assembly-palette-txt strong	-	2652	2658	5
-.assembly-palette-txt em	-	2660	2667	6
-.assembly-palette-item.is-active .assembly-palette-txt em	-	2669	2671	1
-.playground-cta-pill	-	2674	2691	16
-.playground-cta-pill svg	-	2693	2701	7
-.playground-cta-pill:hover	-	2703	2707	3
-.studio-subbar	-	2710	2721	10
-.studio-subbar.is-hidden, .studio-fab-subbar.is-hidden	-	2723	2726	1
-.studio-fab-subbar	-	2728	2733	4
-.studio-sub-btn	-	2735	2748	12
-.studio-sub-btn:hover	-	2750	2752	1
-.studio-sub-btn.is-active	-	2754	2757	2
-.studio-sub-btn.is-accent	-	2759	2762	2
-.studio-sub-btn.is-accent.is-active	-	2764	2767	2
-.studio-seg-pill	-	2770	2782	11
-.studio-seg-item	-	2784	2798	13
-.studio-seg-item:hover	-	2800	2803	2
-.studio-seg-item.is-active	-	2805	2808	2
-.studio-seg-item.quality-tier-standard_lite.is-active	-	2810	2813	2
-.studio-seg-item.quality-tier-ultra.is-active	-	2815	2818	2
-.studio-bottom-dock	-	2823	2841	17
-#app.has-drawer .studio-bottom-dock	-	2843	2845	1
-.dock-cluster	-	2847	2851	3
-.dock-seg	-	2853	2861	7
-.dock-seg .studio-seg-item	-	2863	2868	4
-.dock-mini-ic	-	2870	2882	11
-.dock-mini-ic:hover	-	2884	2887	2
-.dock-mini-ic svg, .dock-icon-btn svg	-	2889	2898	7
-.dock-slider	-	2900	2909	8
-.dock-slider-sm	-	2911	2913	1
-.dock-slider::-webkit-slider-thumb	-	2915	2923	7
-.dock-pct-badge	-	2925	2935	9
-.dock-section-slider-wrap	-	2937	2944	6
-.dock-section-slider-wrap.is-collapsed	-	2946	2950	3
-.dock-icon-btn	-	2952	2965	12
-.dock-icon-btn:hover	-	2967	2970	2
-.dock-icon-btn.is-active	-	2972	2976	3
-.dock-icon-btn.is-hidden-btn	-	2978	2980	1
-.drawer-mobile-handle	-	2985	2987	1
-.drawer-tab-bar	-	2989	2996	6
-.drawer-tab-btn	-	2998	3009	10
-.drawer-tab-btn.is-active	-	3011	3014	2
-.explanation-drawer[data-view-tab="diagram"] .exp-block-text	-	3017	3019	1
-.explanation-drawer[data-view-tab="explanation"] .schematic-stage	-	3021	3023	1
-.schematic-stage.exp-diagram-box	-	3025	3032	6
-.schematic-stage .exp-diagram-content	-	3034	3038	3
-.schematic-stage .exp-diagram-content svg	-	3040	3044	3
-.exp-diagram-mobile-bar	-	3046	3053	6
-.exp-diagram-action-btn	-	3055	3071	15
-.exp-diagram-action-btn:hover	-	3073	3076	2
-.exp-diagram-action-btn.is-primary	-	3078	3082	3
-.exp-diagram-action-btn.is-primary:hover, .exp-diagram-box:hover .exp-diagram-action-btn.is-primary	-	3084	3089	3
-.exp-diagram-action-btn.is-active	-	3091	3095	3
-.exp-diagram-action-btn svg	-	3097	3105	7
-.schematic-lightbox-panel	-	3108	3118	9
-.schematic-lightbox-viewport	-	3120	3130	9
-.schematic-lightbox-viewport:active	-	3132	3134	1
-.schematic-lightbox-canvas	-	3136	3145	8
-.schematic-lightbox-panel.is-rotated .schematic-lightbox-canvas	-	3147	3151	3
-.schematic-lightbox-canvas svg	-	3153	3161	7
-.schematic-lightbox-panel.is-rotated .schematic-lightbox-canvas svg	-	3163	3165	1
-.schematic-lightbox-controls	-	3167	3177	9
-.lb-ctrl-btn	-	3179	3195	15
-.lb-ctrl-btn svg	-	3197	3205	7
-.lb-ctrl-btn.lb-ctrl-accent	-	3207	3211	3
-.lb-ctrl-btn.lb-ctrl-rotate.is-active	-	3213	3217	3
-.pg-studio-overlay	-	3222	3228	5
-.pg-studio-overlay.is-open	-	3230	3232	1
-.pg-topbar	-	3234	3253	18
-.pg-topbar-left, .pg-topbar-right	-	3255	3261	4
-.pg-brand	-	3263	3268	4
-.pg-brand-badge	-	3270	3278	7
-.pg-brand-title	-	3280	3284	3
-.pg-sep	-	3286	3290	3
-.pg-btn	-	3292	3307	14
-.pg-btn svg	-	3309	3317	7
-.pg-btn:hover:not(:disabled)	-	3319	3321	1
-.pg-btn:disabled	-	3323	3326	2
-.pg-btn.is-active	-	3328	3332	3
-.pg-btn-icon	-	3334	3338	3
-.pg-btn-danger-ghost	-	3340	3343	2
-.pg-btn-grade	-	3345	3351	5
-.pg-btn-grade:hover	-	3353	3355	1
-.pg-score-pill	-	3357	3364	6
-.pg-score-pill[data-status="pass"]	-	3366	3369	2
-.pg-score-pill[data-status="fail"]	-	3371	3374	2
-.pg-tool-seg	-	3376	3382	5
-.pg-seg-btn	-	3384	3395	10
-.pg-seg-btn em	-	3397	3402	4
-.pg-seg-btn.is-active	-	3404	3407	2
-.pg-snap-field	-	3409	3419	9
-.pg-snap-field select	-	3421	3429	7
-.pg-left-panel, .pg-right-panel	-	3431	3447	14
-.pg-left-panel	-	3449	3451	1
-.pg-right-panel	-	3453	3456	2
-.pg-panel-head	-	3458	3465	6
-.pg-panel-title	-	3467	3471	3
-.pg-panel-meta	-	3473	3478	4
-.pg-btn-mini	-	3480	3490	9
-.pg-catalog-filters	-	3492	3498	5
-.pg-select, .pg-search	-	3500	3512	10
-.pg-catalog-list	-	3514	3519	4
-.pg-cat-virtual-spacer	-	3521	3525	3
-.pg-cat-item	-	3527	3540	12
-.pg-cat-vrow	-	3542	3551	8
-.pg-catalog-count	-	3553	3557	3
-.pg-cat-item:hover	-	3559	3562	2
-.pg-cat-swatch	-	3564	3569	4
-.pg-cat-info	-	3571	3576	4
-.pg-cat-title	-	3578	3584	5
-.pg-cat-sub	-	3586	3592	5
-.pg-cat-add	-	3594	3605	10
-.pg-cat-more	-	3607	3612	4
-.pg-placed-list	-	3614	3622	7
-.pg-placed-item	-	3624	3639	14
-.pg-placed-item.is-selected	-	3641	3644	2
-.pg-placed-name	-	3646	3651	4
-.pg-diag-dot	-	3653	3662	8
-.pg-diag-dot.is-err	-	3664	3667	2
-.pg-diag-dot.is-warn	-	3669	3672	2
-.pg-inspector-body	-	3674	3681	6
-.pg-empty-hint, .pg-inspector-empty	-	3683	3689	4
-.pg-ins-title	-	3691	3695	3
-.pg-ins-sub	-	3697	3701	3
-.pg-ins-alert	-	3703	3709	5
-.pg-ins-alert.is-error	-	3711	3715	3
-.pg-ins-alert.is-warn	-	3717	3721	3
-.pg-ins-grid	-	3723	3727	3
-.pg-ins-lbl	-	3729	3735	5
-.pg-num-field	-	3737	3745	7
-.pg-num-field em	-	3747	3752	4
-.pg-num-field input	-	3754	3763	8
-.pg-ins-actions	-	3765	3769	3
-.pg-report-modal	-	3772	3782	9
-.pg-report-modal.is-open	-	3784	3786	1
-.pg-report-card	-	3788	3798	9
-.pg-report-head	-	3800	3807	6
-.pg-report-kicker	-	3809	3814	4
-.pg-report-title	-	3816	3820	3
-.pg-report-content	-	3822	3828	5
-.pg-rep-hero	-	3830	3838	7
-.pg-rep-dial	-	3840	3848	7
-.pg-rep-dial.is-fail	-	3850	3852	1
-.pg-rep-dial-inner	-	3854	3863	8
-.pg-rep-score-big	-	3865	3871	5
-.pg-rep-score-max	-	3873	3877	3
-.pg-rep-rank	-	3879	3884	4
-.pg-rep-verdict-box	-	3886	3889	2
-.pg-rep-verdict-pill	-	3891	3897	5
-.pg-rep-verdict-pill.is-pass	-	3899	3902	2
-.pg-rep-verdict-pill.is-fail	-	3904	3907	2
-.pg-rep-summary	-	3909	3914	4
-.pg-rep-telemetry	-	3916	3920	3
-.pg-rep-telemetry > div	-	3922	3929	6
-.pg-rep-telemetry span	-	3931	3934	2
-.pg-rep-telemetry strong	-	3936	3940	3
-.pg-rep-actions	-	3942	3947	4
-.pg-rep-actions.is-ok	-	3949	3952	2
-.pg-rep-actions h4	-	3954	3959	4
-.pg-rep-actions ul	-	3961	3967	5
-.pg-rep-cats	-	3969	3973	3
-.pg-rep-cat	-	3975	3980	4
-.pg-rep-cat-top	-	3982	3986	3
-.pg-rep-cat-name	-	3988	3992	3
-.pg-rep-cat-score	-	3994	3998	3
-.pg-rep-cat-score em	-	4000	4004	3
-.pg-rep-bar	-	4006	4012	5
-.pg-rep-bar span	-	4014	4019	4
-.pg-rep-cat.is-warn .pg-rep-bar span	-	4021	4023	1
-.pg-rep-cat.is-fail .pg-rep-bar span	-	4025	4027	1
-.pg-rep-finding	-	4029	4033	3
-.pg-rep-advice	-	4035	4040	4
-.pg-toast	-	4042	4057	14
-.pg-toast.is-visible	-	4059	4062	2
-.pg-loading	-	4064	4077	12
-.pg-loading.is-visible	-	4079	4081	1
-.pg-role-chips	-	4086	4093	6
-.pg-role-chip	-	4095	4106	10
-.pg-role-chip:hover	-	4108	4111	2
-.pg-role-chip.is-active	-	4113	4117	3
-.pg-live-strip	-	4119	4126	6
-.pg-live-top	-	4128	4132	3
-.pg-live-score	-	4134	4138	3
-.pg-live-score em	-	4140	4145	4
-.pg-live-rank	-	4147	4154	6
-.pg-live-top.is-fail .pg-live-rank	-	4156	4158	1
-.pg-live-prof	-	4160	4168	7
-.pg-live-grid	-	4170	4174	3
-.pg-live-grid > div	-	4176	4183	6
-.pg-live-grid span	-	4185	4188	2
-.pg-live-grid strong	-	4190	4195	4
-.pg-placed-item.is-hidden	-	4197	4199	1
-.pg-placed-select	-	4201	4216	14
-.pg-placed-ctrls	-	4218	4223	4
-.pg-mini-ico	-	4225	4239	13
-.pg-mini-ico:hover	-	4241	4244	2
-.pg-mini-ico.is-locked, .pg-mini-ico.is-off	-	4246	4249	1
-.pg-viewport-bar	-	4251	4270	18
-.pg-viewport-bar::-webkit-scrollbar	-	4272	4274	1
-.pg-vbar-group	-	4276	4280	3
-.pg-vbar-sep	-	4282	4287	4
-.pg-vbar-btn	-	4289	4301	11
-.pg-vbar-btn:hover	-	4303	4306	2
-.pg-vbar-btn.is-active	-	4308	4311	2
-.pg-rep-hero-v11	-	4313	4318	4
-.pg-rep-radar-box	-	4320	4328	7
-.pg-radar-svg	-	4330	4335	4
-.pg-rep-pills-row	-	4337	4343	5
-.pg-rep-profile-pill	-	4345	4353	7
-.pg-rep-telemetry-v11	-	4355	4357	1
-.pg-shortcut-modal	-	4359	4369	9
-.pg-shortcut-modal.is-open	-	4371	4373	1
-.pg-shortcut-card	-	4375	4382	6
-.pg-shortcut-head	-	4384	4391	6
-.pg-shortcut-grid	-	4393	4400	6
-.pg-shortcut-grid kbd	-	4402	4412	9
-.pg-mobile-tabs	-	4414	4416	1
-.pg-viewport-bar	@media (max-width: 1180px)	4419	4421	1
-.pg-rep-hero-v11	@media (max-width: 1180px)	4422	4424	1
-.pg-rep-radar-box	@media (max-width: 1180px)	4425	4427	1
-.pg-mobile-tabs	@media (max-width: 860px)	4431	4445	13
-.pg-mob-tab	@media (max-width: 860px)	4446	4456	9
-.pg-mob-tab.is-active	@media (max-width: 860px)	4457	4460	2
-.pg-viewport-bar	@media (max-width: 860px)	4461	4464	2
-.pg-studio-overlay[data-mobile-tab="viewport"] .pg-left-panel, .pg-studio-overlay[data-mobile-tab="viewport"] .pg-right-panel	@media (max-width: 860px)	4465	4468	1
-.pg-studio-overlay[data-mobile-tab="catalog"] .pg-left-panel	@media (max-width: 860px)	4469	4474	4
-.pg-studio-overlay[data-mobile-tab="catalog"] .pg-right-panel, .pg-studio-overlay[data-mobile-tab="catalog"] .pg-viewport-bar	@media (max-width: 860px)	4475	4478	1
-.pg-studio-overlay[data-mobile-tab="inspector"] .pg-right-panel	@media (max-width: 860px)	4479	4484	4
-.pg-studio-overlay[data-mobile-tab="inspector"] .pg-left-panel, .pg-studio-overlay[data-mobile-tab="inspector"] .pg-viewport-bar	@media (max-width: 860px)	4485	4488	1
-.pg-rep-telemetry-v11	@media (max-width: 860px)	4489	4491	1
-.pg-btn-plya	-	4497	4504	6
-.pg-btn-plya:hover	-	4506	4509	2
-.pg-viewport-alert	-	4511	4528	16
-.pg-viewport-alert.is-visible	-	4530	4532	1
-.pg-viewport-alert.is-error	-	4534	4538	3
-.pg-viewport-alert.is-warn	-	4540	4544	3
-.pg-viewport-alert.is-ok	-	4546	4550	3
-.pg-plya-headline	-	4552	4562	9
-.pg-plya-headline.is-pass	-	4564	4568	3
-.pg-plya-headline.is-fail	-	4570	4574	3
-.pg-plya-speed	-	4576	4585	8
-.pg-plya-tools-grid	-	4587	4591	3
-.pg-plya-tool	-	4593	4601	7
-.pg-plya-tool.is-fail	-	4603	4606	2
-.pg-plya-tool.is-warn	-	4608	4611	2
-.pg-plya-tool.is-pass	-	4613	4615	1
-.pg-plya-tool.is-fail	-	4617	4619	1
-.pg-plya-tool.is-warn	-	4621	4623	1
-.pg-plya-tool-head	-	4625	4629	3
-.pg-plya-tool-icon	-	4631	4634	2
-.pg-plya-tool-name	-	4636	4640	3
-.pg-plya-tool-domain	-	4642	4646	3
-.pg-plya-tool-badge	-	4648	4657	8
-.pg-plya-tool-verdict	-	4659	4664	4
-.pg-plya-tool-foot	-	4666	4672	5
-.pg-plya-tool-fix	-	4674	4678	3
-.pg-plya-tool.is-pass .pg-plya-tool-fix	-	4680	4682	1
-.pg-plya-tool.is-warn .pg-plya-tool-fix	-	4684	4686	1
-.pg-plya-focus-btn	-	4688	4699	10
-.pg-plya-focus-btn:hover	-	4701	4703	1
-.pg-plya-head-right	-	4705	4711	5
-.pg-btn-repair	-	4713	4725	11
-.pg-btn-repair:hover	-	4727	4729	1
-.pg-plya-exam-tag	-	4731	4741	9
-.pg-plya-tool-sub	-	4743	4748	4
-.pg-plya-assertions	-	4750	4754	3
-.pg-plya-assertions summary	-	4756	4762	5
-.pg-plya-assert-list	-	4764	4769	4
-.pg-plya-assert-row	-	4771	4780	8
-.pg-plya-assert-row.is-fail	-	4782	4785	2
-.pg-plya-assert-row.is-warn	-	4787	4790	2
-.pg-plya-assert-id	-	4792	4796	3
-.pg-plya-assert-ico	-	4798	4801	2
-.pg-plya-assert-row.is-pass .pg-plya-assert-ico	-	4803	4805	1
-.pg-plya-assert-row.is-fail .pg-plya-assert-ico	-	4807	4809	1
-.pg-plya-assert-lbl	-	4811	4817	5
-.pg-plya-assert-val	-	4819	4823	3
-.pg-plya-assert-val em	-	4825	4829	3
-.pg-rep-telemetry-v2	-	4831	4833	1
-.pg-btn-exam-export	-	4835	4840	4
-.pg-btn-exam-export:hover	-	4842	4844	1
-.pg-strictness-field select	-	4846	4849	2
-.pg-profile-field select	-	4851	4853	1
-.pg-template-field select	-	4855	4857	1
-.pg-eda-export-row	-	4859	4868	8
-.pg-eda-export-label	-	4870	4875	4
-.pg-rep-details	-	4877	4882	4
-.pg-rep-details summary	-	4884	4891	6
-.pg-rep-details[open] summary	-	4893	4895	1
-.pg-plya-tools-grid	@media (max-width: 720px)	4898	4900	1
-.pg-plya-headline	@media (max-width: 720px)	4901	4904	2
-.pg-plya-assert-row	@media (max-width: 720px)	4905	4907	1
-.pg-plya-assert-val	@media (max-width: 720px)	4908	4911	2
-#app[data-capture-mode], #app[data-capture-mode] *, #app[data-capture-mode] *::before, #app[data-capture-mode] *::after	-	4917	4924	3
-#app[data-capture-mode="ui"]	-	4926	4928	1
-html:has(#app[data-capture-background="transparent"]), body:has(#app[data-capture-background="transparent"]), #app[data-capture-background=…	-	4930	4935	1
-#app[data-capture-cad="0"] #viewport	-	4937	4940	2
-#app[data-capture-ui="0"] .studio-topbar, #app[data-capture-ui="0"] .studio-bottom-dock, #app[data-capture-ui="0"] .unit-v2-perf-toggle, #a…	-	4942	4947	1
-#app[data-capture-perf="0"] .unit-v2-perf-toggle, #app[data-capture-perf="0"] .unit-v2-perf-panel	-	4949	4952	1
-#app[data-capture-drawer="0"] .explanation-drawer, #app[data-capture-drawer="0"] .schematic-lightbox	-	4954	4957	1
-#app[data-capture-mode="diagram"] .explanation-drawer, #app[data-capture-mode="explanation"] .explanation-drawer	-	4959	4969	8
-#app[data-capture-mode="diagram"] .explanation-drawer .drawer-toolbar, #app[data-capture-mode="diagram"] .explanation-drawer .drawer-view-t…	-	4971	4976	1
-#app[data-capture-mode="diagram"] .explanation-drawer .drawer-body	-	4978	4981	2
-.studio-topbar	@media (max-width: 768px)	4987	4993	5
-#app.has-drawer .studio-topbar	@media (max-width: 768px)	4995	4997	1
-.studio-topbar-left	@media (max-width: 768px)	4999	5002	2
-.studio-topbar-right	@media (max-width: 768px)	5004	5007	2
-.assembly-trigger-pill	@media (max-width: 768px)	5009	5014	4
-.assembly-trigger-label	@media (max-width: 768px)	5016	5020	3
-.playground-cta-pill	@media (max-width: 768px)	5022	5026	3
-.studio-seg-pill	@media (max-width: 768px)	5028	5032	3
-.studio-seg-item	@media (max-width: 768px)	5034	5038	3
-.assembly-palette-grid	@media (max-width: 768px)	5040	5042	1
-.unit-v2-perf-toggle	@media (max-width: 768px)	5044	5047	2
-.studio-bottom-dock	@media (max-width: 768px)	5049	5060	10
-#app.has-drawer .studio-bottom-dock	@media (max-width: 768px)	5062	5064	1
-.dock-explode	@media (max-width: 768px)	5066	5068	1
-.dock-explode .dock-slider	@media (max-width: 768px)	5070	5073	2
-.explanation-drawer	@media (max-width: 768px)	5076	5085	8
-.explanation-drawer.is-open	@media (max-width: 768px)	5087	5089	1
-.drawer-mobile-handle	@media (max-width: 768px)	5091	5098	6
-.explanation-drawer .drawer-body	@media (max-width: 768px)	5100	5102	1
-.schematic-stage.exp-diagram-box	@media (max-width: 768px)	5105	5112	6
-.schematic-stage .exp-diagram-content	@media (max-width: 768px)	5114	5116	1
-.schematic-lightbox	@media (max-width: 768px)	5119	5121	1
-.schematic-lightbox-panel	@media (max-width: 768px)	5123	5127	3
-.schematic-lightbox-canvas	@media (max-width: 768px)	5129	5131	1
-.schematic-lightbox-panel.is-rotated .schematic-lightbox-canvas	@media (max-width: 768px)	5133	5135	1
-.pg-left-panel	@media (max-width: 768px)	5138	5145	6
-.pg-right-panel	@media (max-width: 768px)	5147	5149	1
-.pg-rep-hero	@media (max-width: 768px)	5151	5154	2
-.pg-rep-telemetry	@media (max-width: 768px)	5156	5158	1
-.pg-rep-cats	@media (max-width: 768px)	5160	5162	1
-.mirai-cta-pill	-	5170	5187	16
-.mirai-cta-pill svg	-	5189	5197	7
-.mirai-cta-pill:hover	-	5199	5203	3
-.mirai-cta-pill.is-active	-	5205	5208	2
-.mirai-subbar .mirai-sub-struct.is-active	-	5210	5214	3
-.mirai-subbar-sep	-	5216	5221	4
-.mirai-subbar .mirai-sub-lib	-	5223	5226	2
-.mirai-subbar .mirai-sub-lib:hover	-	5228	5230	1
-.mirai-drawer-top	-	5233	5244	10
-.mirai-drawer-meta-pills	-	5246	5251	4
-.mirai-fh-code	-	5253	5264	10
-.mirai-badge	-	5266	5273	6
-.mirai-badge.badge-demo	-	5275	5279	3
-.mirai-badge.badge-asi	-	5281	5285	3
-.mirai-badge.badge-wish	-	5287	5291	3
-.mirai-eta-pill	-	5293	5298	4
-.mirai-edition-toggle	-	5300	5308	7
-.mirai-ed-btn	-	5310	5321	10
-.mirai-ed-btn.active	-	5323	5327	3
-.mirai-ed-btn:not(.active):hover	-	5329	5332	2
-.mirai-drawer-score-card, .mirai-score-card	-	5335	5343	6
-.mirai-drawer-score-head, .mirai-score-head	-	5345	5352	5
-.mirai-score-lbl	-	5354	5358	3
-.mirai-score-sub	-	5360	5364	3
-.mirai-score-big	-	5366	5372	5
-.mirai-score-big span	-	5374	5378	3
-.mirai-axes-list	-	5380	5384	3
-.mirai-axis-row	-	5386	5392	5
-.mirai-axis-lbl	-	5394	5397	2
-.mirai-axis-track	-	5399	5404	4
-.mirai-axis-fill	-	5406	5410	3
-.mirai-axis-val	-	5412	5417	4
-.mirai-score-rationale	-	5419	5426	6
-.mirai-caution-box	-	5429	5437	7
-.mirai-compare-table	-	5439	5446	6
-.mirai-compare-table th	-	5448	5455	6
-.mirai-compare-table td	-	5457	5463	5
-.mirai-compare-table td.mirai-td-future	-	5465	5469	3
-.mirai-glossary-chips	-	5472	5476	3
-.mirai-gloss-chip	-	5478	5489	10
-.mirai-gloss-chip:hover	-	5491	5494	2
-.mirai-drawer-actions	-	5496	5501	4
-.mirai-drawer-cta	-	5503	5515	11
-.mirai-drawer-cta:hover	-	5517	5520	2
-.mirai-drawer-cta.is-primary	-	5522	5526	3
-.mirai-drawer-cta.is-primary:hover	-	5528	5530	1
-.mirai-source-list	-	5532	5540	7
-.mirai-source-list a	-	5542	5547	4
-.mirai-studio-backdrop	-	5553	5564	10
-.mirai-studio-modal	-	5566	5577	10
-.mirai-studio-header	-	5579	5587	7
-.mirai-studio-brand	-	5589	5593	3
-.mirai-studio-emblem	-	5595	5606	10
-.mirai-studio-titles h2	-	5608	5613	4
-.mirai-studio-titles p	-	5615	5619	3
-.mirai-studio-header-right	-	5621	5625	3
-.mirai-studio-close	-	5627	5638	10
-.mirai-studio-close:hover	-	5640	5643	2
-.mirai-studio-tabs	-	5645	5651	5
-.mirai-tab-btn	-	5653	5663	9
-.mirai-tab-btn.active	-	5665	5669	3
-.mirai-studio-body	-	5671	5675	3
-.mirai-vol-strip	-	5677	5683	5
-.mirai-vol-pill	-	5685	5697	11
-.mirai-vol-pill.active	-	5699	5703	3
-.mirai-vol-num	-	5705	5709	3
-.mirai-vol-theme	-	5711	5714	2
-.mirai-vol-intro-card	-	5716	5722	5
-.mirai-vol-intro-tag	-	5724	5729	4
-.mirai-vol-intro-card h3	-	5731	5735	3
-.mirai-preamble-details summary	-	5737	5742	4
-.mirai-preamble-body	-	5744	5749	4
-.mirai-tech-list	-	5751	5755	3
-.mirai-tech-article	-	5757	5763	5
-.mirai-tech-article.mirai-focus-pulse, .mirai-gloss-card.mirai-focus-pulse	-	5765	5769	2
-.mirai-tech-id-row	-	5771	5777	5
-.mirai-3d-jump-btn, .mirai-3d-mini-btn	-	5779	5790	9
-.mirai-3d-jump-btn:hover, .mirai-3d-mini-btn:hover	-	5792	5795	1
-.mirai-3d-soon-pill	-	5797	5804	6
-.mirai-base-jump-btn, .mirai-read-mini-btn	-	5806	5817	9
-.mirai-base-jump-btn:hover, .mirai-read-mini-btn:hover	-	5819	5823	2
-.mirai-tech-title	-	5825	5830	4
-.mirai-tech-oneliner	-	5832	5840	7
-.mirai-tech-grid	-	5842	5847	4
-.mirai-subsec	-	5849	5851	1
-.mirai-subsec h4	-	5853	5858	4
-.mirai-feature-list	-	5860	5869	8
-.mirai-procon-grid	-	5871	5876	4
-.mirai-pc-box	-	5878	5885	6
-.mirai-pc-box.pc-pro	-	5887	5890	2
-.mirai-pc-box.pc-con	-	5892	5895	2
-.mirai-pc-box p	-	5897	5899	1
-.mirai-filter-bar	-	5902	5907	4
-.mirai-search-input	-	5909	5917	7
-.mirai-select	-	5919	5927	7
-.mirai-matrix-meta	-	5929	5933	3
-.mirai-matrix-wrap	-	5935	5940	4
-.mirai-matrix-table	-	5942	5946	3
-.mirai-matrix-table th	-	5948	5955	6
-.mirai-matrix-table td	-	5957	5961	3
-.mirai-matrix-title-btn	-	5963	5973	9
-.mirai-matrix-title-btn:hover	-	5975	5978	2
-.mirai-matrix-score	-	5980	5983	2
-.mirai-gloss-mode-group	-	5985	5988	2
-.mirai-gm-btn	-	5990	6000	9
-.mirai-gm-btn.active	-	6002	6006	3
-.mirai-gloss-grid	-	6008	6012	3
-.mirai-gloss-card	-	6014	6019	4
-.mirai-gloss-card-head	-	6021	6027	5
-.mirai-gloss-num	-	6029	6034	4
-.mirai-gloss-card-head h4	-	6036	6041	4
-.mirai-gloss-reading	-	6043	6046	2
-.mirai-gloss-ch	-	6048	6056	7
-.mirai-gloss-oneline, .mirai-gloss-analogy, .mirai-gloss-impact	-	6058	6065	4
-.mirai-gloss-links	-	6067	6072	4
-.mirai-fh-mini-chip	-	6074	6085	10
-.mirai-fh-mini-chip:hover	-	6087	6090	2
-.mirai-loading	-	6092	6097	4
-.mirai-tech-grid	@media (max-width: 900px)	6100	6102	1
-.mirai-procon-grid	@media (max-width: 900px)	6104	6106	1
-.mirai-cta-pill	@media (max-width: 767px)	6110	6114	3
-.mirai-subbar	@media (max-width: 767px)	6116	6120	3
-.mirai-studio-backdrop	@media (max-width: 767px)	6122	6124	1
-.mirai-studio-modal	@media (max-width: 767px)	6126	6130	3
-.mirai-studio-header	@media (max-width: 767px)	6132	6135	2
-.mirai-studio-titles p	@media (max-width: 767px)	6137	6139	1
-.mirai-studio-tabs	@media (max-width: 767px)	6141	6144	2
-.mirai-studio-body	@media (max-width: 767px)	6146	6148	1
-.mirai-gloss-grid	@media (max-width: 767px)	6150	6152	1
-.explanation-drawer .drawer-body > *	-	6161	6163	1
-.schematic-stage.exp-diagram-box	-	6165	6168	2
-.assembly-trigger-label, .playground-cta-pill span, .mirai-cta-pill span	-	6171	6175	1
-#app.has-drawer .studio-topbar, .studio-topbar:has(.mirai-subbar:not(.is-hidden))	-	6178	6183	3
-#app.has-drawer .studio-topbar-center, .studio-topbar:has(.mirai-subbar:not(.is-hidden)) .studio-topbar-center	-	6185	6194	7
-#app.has-drawer .studio-topbar-center > *, .studio-topbar:has(.mirai-subbar:not(.is-hidden)) .studio-topbar-center > *	-	6196	6199	1
-.mirai-subbar	-	6201	6209	7
-.mirai-struct-rail	-	6211	6217	5
-.mirai-lib-group	-	6219	6224	4
-.mirai-subbar .studio-sub-btn	-	6226	6230	3
-#app.has-drawer .mirai-subbar-sep	-	6232	6234	1
-.mirai-subbar .mirai-sub-flagship	-	6236	6241	4
-.mirai-subbar .mirai-sub-flagship.is-active	-	6243	6248	4
-.studio-topbar-left	@media (max-width: 767px)	6251	6254	2
-.assembly-trigger-pill	@media (max-width: 767px)	6256	6261	4
-.assembly-trigger-badge	@media (max-width: 767px)	6263	6266	2
-.playground-cta-pill, .mirai-cta-pill	@media (max-width: 767px)	6268	6274	4
-.mirai-subbar	@media (max-width: 767px)	6276	6288	11
-.mirai-struct-rail	@media (max-width: 767px)	6290	6304	13
-.mirai-struct-rail::-webkit-scrollbar	@media (max-width: 767px)	6306	6308	1
-.mirai-struct-rail .studio-sub-btn	@media (max-width: 767px)	6310	6315	4
-.mirai-lib-group	@media (max-width: 767px)	6317	6323	5
-.mirai-lib-group .studio-sub-btn	@media (max-width: 767px)	6325	6328	2
-.mirai-subbar-sep	@media (max-width: 767px)	6330	6332	1
-.kine-toggle-pill	-	6341	6363	21
-.kine-toggle-pill:hover	-	6365	6369	3
-.kine-toggle-pill:active	-	6371	6373	1
-.kine-toggle-dot	-	6375	6382	6
-.kine-toggle-pill.is-active	-	6384	6389	4
-.kine-toggle-pill.is-active .kine-toggle-dot	-	6391	6394	2
-.explanation-drawer.is-open .drawer-swatch-pill	-	6397	6399	1
-.kine-toggle-pill	@media (max-width: 768px)	6402	6407	4
-.studio-topbar	@media (orientation: landscape) and (max-height: 540px)	6418	6426	7
-#app.has-drawer .studio-topbar	@media (orientation: landscape) and (max-height: 540px)	6428	6431	2
-.studio-topbar-left	@media (orientation: landscape) and (max-height: 540px)	6433	6442	8
-.studio-topbar-left::-webkit-scrollbar	@media (orientation: landscape) and (max-height: 540px)	6444	6446	1
-.studio-topbar-center	@media (orientation: landscape) and (max-height: 540px)	6448	6450	1
-.studio-topbar-right	@media (orientation: landscape) and (max-height: 540px)	6452	6457	4
-.assembly-trigger-pill	@media (orientation: landscape) and (max-height: 540px)	6459	6465	5
-.assembly-trigger-badge	@media (orientation: landscape) and (max-height: 540px)	6467	6470	2
-.playground-cta-pill, .mirai-cta-pill	@media (orientation: landscape) and (max-height: 540px)	6472	6479	5
-#app.has-drawer .playground-cta-pill span, #app.has-drawer .mirai-cta-pill span	@media (orientation: landscape) and (max-height: 540px)	6481	6484	1
-.kine-toggle-pill	@media (orientation: landscape) and (max-height: 540px)	6486	6492	5
-.studio-seg-pill	@media (orientation: landscape) and (max-height: 540px)	6494	6498	3
-.studio-seg-item	@media (orientation: landscape) and (max-height: 540px)	6500	6505	4
-.studio-bottom-dock	@media (orientation: landscape) and (max-height: 540px)	6508	6520	11
-.studio-bottom-dock::-webkit-scrollbar	@media (orientation: landscape) and (max-height: 540px)	6522	6524	1
-#app.has-drawer .studio-bottom-dock	@media (orientation: landscape) and (max-height: 540px)	6526	6529	2
-.dock-explode	@media (orientation: landscape) and (max-height: 540px)	6531	6536	4
-.dock-explode .dock-slider	@media (orientation: landscape) and (max-height: 540px)	6538	6541	2
-.dock-pct-badge	@media (orientation: landscape) and (max-height: 540px)	6543	6546	2
-.explanation-drawer, .explanation-drawer.is-wide	@media (orientation: landscape) and (max-height: 540px)	6549	6561	10
-.explanation-drawer.is-open, .explanation-drawer.is-wide.is-open	@media (orientation: landscape) and (max-height: 540px)	6563	6566	1
-.drawer-mobile-handle	@media (orientation: landscape) and (max-height: 540px)	6568	6570	1
-.explanation-drawer .drawer-toolbar	@media (orientation: landscape) and (max-height: 540px)	6572	6575	2
-.explanation-drawer .icon-btn	@media (orientation: landscape) and (max-height: 540px)	6577	6581	3
-.explanation-drawer .icon-btn svg	@media (orientation: landscape) and (max-height: 540px)	6583	6586	2
-.explanation-drawer .drawer-tab-bar	@media (orientation: landscape) and (max-height: 540px)	6588	6591	2
-.explanation-drawer .drawer-tab-btn	@media (orientation: landscape) and (max-height: 540px)	6593	6596	2
-.explanation-drawer .drawer-body	@media (orientation: landscape) and (max-height: 540px)	6598	6601	2
-.explanation-drawer .exp-category	@media (orientation: landscape) and (max-height: 540px)	6603	6605	1
-.explanation-drawer .exp-title	@media (orientation: landscape) and (max-height: 540px)	6607	6611	3
-.explanation-drawer .exp-subtitle	@media (orientation: landscape) and (max-height: 540px)	6613	6616	2
-.explanation-drawer .exp-summary, .explanation-drawer .exp-list li, .explanation-drawer .exp-analogy-text, .explanation-drawer .exp-innovat…	@media (orientation: landscape) and (max-height: 540px)	6618	6624	2
-.explanation-drawer .exp-analogy, .explanation-drawer .exp-innovation, .explanation-drawer .exp-formula	@media (orientation: landscape) and (max-height: 540px)	6626	6630	1
-.explanation-drawer .exp-section	@media (orientation: landscape) and (max-height: 540px)	6632	6635	2
-.explanation-drawer .schematic-stage.exp-diagram-box	@media (orientation: landscape) and (max-height: 540px)	6637	6644	6
-.explanation-drawer .exp-diagram-actions	@media (orientation: landscape) and (max-height: 540px)	6646	6649	2
-.explanation-drawer .exp-diagram-action-btn	@media (orientation: landscape) and (max-height: 540px)	6651	6654	2
-.schematic-lightbox	@media (orientation: landscape) and (max-height: 540px)	6657	6659	1
-.schematic-lightbox-panel, .schematic-lightbox-card	@media (orientation: landscape) and (max-height: 540px)	6661	6667	4
-.schematic-lightbox-header	@media (orientation: landscape) and (max-height: 540px)	6669	6674	4
-.schematic-lightbox-title	@media (orientation: landscape) and (max-height: 540px)	6676	6678	1
-.schematic-lightbox-stage, .schematic-lightbox-viewport	@media (orientation: landscape) and (max-height: 540px)	6680	6683	1
-.schematic-lightbox-canvas	@media (orientation: landscape) and (max-height: 540px)	6685	6688	2
-.schematic-lightbox-controls	@media (orientation: landscape) and (max-height: 540px)	6690	6694	3
-.lb-ctrl-btn	@media (orientation: landscape) and (max-height: 540px)	6696	6699	2
-.orig-cta-pill	-	6707	6724	16
-.orig-cta-pill svg	-	6726	6734	7
-.orig-cta-pill:hover	-	6736	6740	3
-.orig-cta-pill.is-active	-	6742	6745	2
-.orig-subbar	-	6747	6749	1
-.orig-subbar .orig-sub-exhibit.is-active	-	6751	6755	3
-.orig-subbar .orig-sub-studio	-	6757	6760	2
-.orig-subbar .orig-sub-studio:hover	-	6762	6764	1
-.orig-subbar .orig-sub-demo	-	6766	6770	3
-.orig-subbar .orig-sub-demo.is-active	-	6772	6775	2
-.orig-studio-backdrop	-	6777	6787	9
-.orig-studio-backdrop.is-open	-	6789	6791	1
-.orig-studio-modal	-	6793	6804	10
-.orig-studio-header	-	6806	6814	7
-.orig-studio-brand	-	6816	6820	3
-.orig-studio-badge	-	6822	6833	10
-.orig-studio-header h2	-	6835	6840	4
-.orig-studio-header p	-	6842	6846	3
-.orig-studio-close	-	6848	6859	10
-.orig-studio-close:hover	-	6861	6863	1
-.orig-studio-tabs	-	6865	6872	6
-.orig-studio-tab	-	6874	6885	10
-.orig-studio-tab.is-active	-	6887	6891	3
-.orig-studio-body	-	6893	6899	5
-.orig-pillars	-	6901	6905	3
-.orig-pillar	-	6907	6912	4
-.orig-pillar-k	-	6914	6919	4
-.orig-pillar h3	-	6921	6925	3
-.orig-pillar p	-	6927	6932	4
-.orig-safety-banner	-	6934	6939	4
-.orig-safety-banner h4	-	6941	6946	4
-.orig-safety-banner ul	-	6948	6954	5
-.orig-sec-title	-	6956	6961	4
-.orig-hacks-grid	-	6963	6967	3
-.orig-hack-card	-	6969	6974	4
-.orig-hack-card > strong	-	6976	6981	4
-.orig-hack-card p	-	6983	6988	4
-.orig-kpi-strip	-	6990	6994	3
-.orig-kpi	-	6996	7004	7
-.orig-kpi span	-	7006	7010	3
-.orig-kpi strong	-	7012	7016	3
-.orig-kpi em	-	7018	7023	4
-.orig-table-wrap	-	7025	7029	3
-.orig-bom-table	-	7031	7035	3
-.orig-bom-table th, .orig-bom-table td	-	7037	7043	4
-.orig-bom-table th	-	7045	7050	4
-.orig-bom-table .num	-	7052	7056	3
-.orig-bom-table .price	-	7058	7061	2
-.orig-bom-extra td	-	7063	7066	2
-.orig-bom-total td	-	7068	7071	2
-.orig-bom-total .price	-	7073	7076	2
-.orig-tag	-	7078	7087	8
-.orig-tag.muted	-	7089	7092	2
-.orig-part-link	-	7094	7106	11
-.orig-two-col	-	7108	7112	3
-.orig-card	-	7114	7122	7
-.orig-card h3	-	7124	7128	3
-.orig-muted	-	7130	7135	4
-.orig-bar-row	-	7137	7143	5
-.orig-bar-row > div	-	7145	7150	4
-.orig-bar-row > div > i	-	7152	7156	3
-.orig-result-box	-	7158	7165	6
-.orig-result-box span	-	7167	7172	4
-.orig-result-box.purple	-	7174	7178	3
-.orig-rl-list	-	7180	7186	5
-.orig-note	-	7188	7192	3
-.studio-topbar-left	@media (max-width: 768px)	7195	7202	6
-.studio-topbar-left::-webkit-scrollbar	@media (max-width: 768px)	7203	7205	1
-.studio-topbar-center	@media (max-width: 768px)	7206	7209	2
-.orig-cta-pill	@media (max-width: 768px)	7210	7216	5
-.orig-subbar	@media (max-width: 768px)	7217	7224	6
-.orig-subbar::-webkit-scrollbar	@media (max-width: 768px)	7225	7227	1
-.orig-subbar .studio-sub-btn	@media (max-width: 768px)	7228	7232	3
-.orig-pillars, .orig-hacks-grid, .orig-kpi-strip, .orig-two-col	@media (max-width: 768px)	7233	7238	1
-.orig-studio-backdrop	@media (max-width: 768px)	7239	7241	1
-.orig-studio-modal	@media (max-width: 768px)	7242	7245	2
-.orig-studio-header h2	@media (max-width: 768px)	7246	7248	1
-.orig-studio-header p	@media (max-width: 768px)	7249	7251	1
-.orig-bar-row	@media (max-width: 768px)	7252	7254	1
-.v11-seal-pill	-	7258	7273	14
-.v11-seal-pill:hover	-	7274	7274	1
-.v11-seal-pill.is-certified	-	7275	7280	4
-.v11-seal-pill.is-revoked	-	7281	7286	4
-.v11-seal-pill.is-unverified	-	7287	7291	3
-.v11-cert-backdrop	-	7292	7302	9
-.v11-cert-modal	-	7303	7311	7
-.v11-cert-modal.is-certified	-	7312	7312	1
-.v11-cert-modal.is-revoked	-	7313	7313	1
-.v11-cert-header	-	7314	7321	6
-.v11-cert-modal.is-certified .v11-cert-header	-	7322	7324	1
-.v11-cert-modal.is-revoked .v11-cert-header	-	7325	7327	1
-.v11-cert-eyebrow	-	7328	7333	4
-.v11-cert-title	-	7334	7338	3
-.v11-cert-close	-	7339	7348	8
-.v11-cert-body	-	7349	7351	1
-.v11-cert-reason	-	7352	7357	4
-.v11-cert-grid	-	7358	7362	3
-.v11-cert-kv	-	7363	7372	8
-.v11-cert-kv span	-	7373	7376	2
-.v11-cert-kv code	-	7377	7382	4
-.pg-v11-seal-pill	-	7383	7388	4
-.pg-v11-cert-banner	-	7389	7401	11
-.pg-v11-cert-banner[data-status="CERTIFIED"]	-	7402	7405	2
-.pg-v11-cert-banner[data-status^="REVOKED_"]	-	7406	7409	2
-.pg-v11-cert-left, .pg-v11-cert-meta	-	7410	7416	4
-.pg-v11-cert-reason	-	7417	7420	2
-.pg-v11-cert-meta code	-	7421	7428	6
-.pg-brand-title	@media (max-width: 1480px)	7430	7430	1
-.pg-topbar	@media (max-width: 1480px)	7431	7431	2
-.pg-topbar-left, .pg-topbar-right	@media (max-width: 1480px)	7432	7432	1
-.pg-btn	@media (max-width: 1480px)	7433	7433	2
-.pg-snap-field	@media (max-width: 1480px)	7434	7434	2
-.pg-snap-field select	@media (max-width: 1480px)	7435	7435	1
-.pg-v11-seal-pill	@media (max-width: 1480px)	7436	7436	2
-.pg-sep	@media (max-width: 1480px)	7437	7437	1
+#app.has-optics-studio .studio-bottom-dock	-	1635	1639	3
+.optics-studio	-	1641	1666	20
+.optics-studio.is-open	-	1668	1672	3
+.optics-studio.is-expanded	-	1674	1677	2
+#app.has-drawer .optics-studio	-	1679	1681	1
+#app.has-drawer .optics-title-wrap	-	1683	1685	1
+#app.has-drawer .optics-tab-btn	-	1687	1690	2
+.optics-header	-	1692	1704	11
+.optics-header::-webkit-scrollbar	-	1706	1708	1
+.optics-title-wrap	-	1710	1715	4
+.optics-title-dot	-	1717	1723	5
+.optics-title	-	1725	1731	5
+.optics-tabs	-	1733	1738	4
+.optics-tab-btn	-	1740	1756	15
+.optics-tab-btn:hover	-	1758	1762	3
+.optics-tab-btn.is-active	-	1764	1769	4
+.optics-tab-num	-	1771	1776	4
+.optics-tab-btn.is-active .optics-tab-num	-	1778	1781	2
+.optics-actions	-	1783	1788	4
+.optics-action-btn	-	1790	1806	15
+.optics-action-btn svg	-	1808	1812	3
+.optics-action-btn:hover	-	1814	1817	2
+.optics-action-btn.is-primary.is-active	-	1819	1823	3
+.optics-close-btn	-	1825	1838	12
+.optics-close-btn:hover	-	1840	1844	3
+.optics-close-btn svg	-	1846	1853	6
+.optics-body	-	1855	1861	5
+.optics-bench-wrap	-	1863	1870	6
+.optics-bench-canvas	-	1872	1877	4
+.optics-hover-pill	-	1879	1898	18
+.optics-hover-pill strong	-	1900	1904	3
+.optics-hover-pill span	-	1906	1910	3
+.optics-side	-	1912	1923	10
+.optics-bokeh-card	-	1925	1933	7
+.optics-bokeh-canvas	-	1935	1939	3
+.optics-compare-wrap	-	1941	1944	2
+.optics-compare-btn	-	1946	1963	16
+.optics-compare-btn.is-on	-	1965	1969	3
+.optics-compare-pill	-	1971	1979	7
+.optics-compare-btn.is-on .optics-compare-pill	-	1981	1983	1
+.optics-sliders	-	1985	1990	4
+.optics-slider-row	-	1992	1996	3
+.optics-slider-head	-	1998	2003	4
+.optics-slider-label	-	2005	2009	3
+.optics-slider-val	-	2011	2017	5
+.optics-range	-	2019	2028	8
+.optics-range::-webkit-slider-thumb	-	2030	2041	10
+.optics-range::-webkit-slider-thumb:hover	-	2043	2045	1
+.optics-range::-moz-range-thumb	-	2047	2055	7
+.optics-caption	-	2057	2065	7
+.optics-caption-head	-	2067	2071	3
+.optics-caption-text	-	2073	2077	3
+.optics-studio	@media (max-width: 960px)	2080	2085	4
+#app.has-drawer .optics-studio	@media (max-width: 960px)	2086	2088	1
+.optics-body	@media (max-width: 960px)	2089	2092	2
+.optics-bench-wrap	@media (max-width: 960px)	2093	2096	2
+.view-cluster	@media (max-width: 768px)	2100	2105	4
+.quality-cluster	@media (max-width: 768px)	2106	2111	4
+#app.has-drawer .quality-cluster	@media (max-width: 768px)	2112	2114	1
+.quality-btn	@media (max-width: 768px)	2115	2120	4
+.quality-btn svg	@media (max-width: 768px)	2121	2124	2
+.v2-phase-bar, .lens-section-bar, .fab-stage-bar	@media (max-width: 768px)	2125	2134	6
+#app.has-drawer .v2-phase-bar, #app.has-drawer .lens-section-bar, #app.has-drawer .fab-stage-bar	@media (max-width: 768px)	2135	2141	3
+.v2-phase-btn, .fab-vol-btn, .fab-stage-btn	@media (max-width: 768px)	2142	2149	4
+.icon-btn.is-fab-pill	@media (max-width: 768px)	2150	2154	3
+.cad-dock	@media (max-width: 768px)	2155	2161	5
+.cad-range	@media (max-width: 768px)	2162	2164	1
+.layer-rail	@media (max-width: 768px)	2165	2172	6
+.explanation-drawer, .explanation-drawer.is-wide	@media (max-width: 768px)	2173	2182	7
+.explanation-drawer.is-open	@media (max-width: 768px)	2183	2185	1
+.drawer-wide-btn	@media (max-width: 768px)	2186	2188	1
+.schematic-lightbox	@media (max-width: 768px)	2189	2191	1
+.schematic-lightbox-card	@media (max-width: 768px)	2192	2196	3
+.schematic-lightbox-header	@media (max-width: 768px)	2197	2200	2
+.schematic-lightbox-workspace	@media (max-width: 768px)	2201	2203	1
+.schematic-lightbox.has-inspector .schematic-lightbox-side	@media (max-width: 768px)	2204	2209	4
+.schematic-lightbox-footer	@media (max-width: 768px)	2210	2212	1
+.gpu-recovery-overlay	-	2216	2230	13
+.gpu-recovery-overlay.is-visible	-	2232	2238	5
+.gpu-recovery-overlay svg	-	2240	2248	7
+.gpu-recovery-overlay.is-visible svg	-	2250	2252	1
+@keyframes gpuSpin	-	2254	2261	2
+.unit-v2-perf-toggle	-	2266	2288	21
+#app.has-drawer .unit-v2-perf-toggle, #app.has-drawer .unit-v2-perf-panel	-	2290	2293	1
+.unit-v2-perf-toggle svg	-	2295	2303	7
+.unit-v2-perf-toggle:hover	-	2305	2307	1
+.unit-v2-perf-toggle.is-active	-	2309	2313	3
+.unit-v2-perf-toggle.is-hidden, .unit-v2-perf-panel.is-hidden	-	2315	2318	1
+.unit-v2-perf-panel	-	2320	2338	17
+.unit-v2-perf-header	-	2340	2347	6
+.unit-v2-perf-title	-	2349	2354	4
+.unit-v2-perf-state	-	2356	2361	4
+.unit-v2-perf-state.is-idle	-	2363	2366	2
+.unit-v2-perf-state.is-active	-	2368	2371	2
+.unit-v2-perf-grid	-	2373	2377	3
+.unit-v2-perf-row	-	2379	2384	4
+.unit-v2-perf-key	-	2386	2389	2
+.unit-v2-perf-val	-	2391	2396	4
+.unit-v2-perf-val.is-ok	-	2398	2400	1
+.unit-v2-perf-val.is-warn	-	2402	2404	1
+:root	-	2412	2424	11
+#app.is-playground .studio-topbar, #app.is-playground .studio-bottom-dock, #app.is-playground .unit-v2-perf-toggle, #app.is-playground .uni…	-	2427	2433	1
+.studio-topbar	-	2435	2447	11
+#app.has-drawer .studio-topbar	-	2449	2451	1
+.studio-topbar-left, .studio-topbar-center, .studio-topbar-right	-	2453	2460	4
+.studio-topbar-left > *, .studio-topbar-center > *, .studio-topbar-right > *	-	2462	2466	1
+.studio-topbar-center	-	2468	2473	4
+.assembly-selector-wrap	-	2476	2478	1
+.assembly-trigger-pill	-	2480	2499	18
+.assembly-trigger-pill:hover, .assembly-trigger-pill.is-open	-	2501	2505	2
+.assembly-trigger-icon	-	2507	2516	8
+.assembly-trigger-icon svg	-	2518	2526	7
+.assembly-trigger-badge	-	2528	2536	7
+.assembly-trigger-badge:empty	-	2538	2540	1
+.assembly-trigger-chev	-	2542	2551	8
+.assembly-trigger-pill.is-open .assembly-trigger-chev	-	2553	2555	1
+.assembly-palette-popover	-	2558	2575	16
+.assembly-palette-popover.is-open	-	2577	2579	1
+.assembly-palette-section	-	2581	2585	3
+.assembly-palette-heading	-	2587	2593	5
+.assembly-palette-grid	-	2595	2599	3
+.assembly-palette-item	-	2601	2614	12
+.assembly-palette-item:hover	-	2616	2619	2
+.assembly-palette-item.is-active	-	2621	2625	3
+.assembly-palette-ic	-	2627	2636	8
+.assembly-palette-item.is-active .assembly-palette-ic	-	2638	2641	2
+.assembly-palette-ic svg	-	2643	2651	7
+.assembly-palette-txt	-	2653	2657	3
+.assembly-palette-txt strong	-	2659	2665	5
+.assembly-palette-txt em	-	2667	2674	6
+.assembly-palette-item.is-active .assembly-palette-txt em	-	2676	2678	1
+.playground-cta-pill	-	2681	2698	16
+.playground-cta-pill svg	-	2700	2708	7
+.playground-cta-pill:hover	-	2710	2714	3
+.studio-subbar	-	2717	2728	10
+.studio-subbar.is-hidden, .studio-fab-subbar.is-hidden	-	2730	2733	1
+.studio-fab-subbar	-	2735	2740	4
+.studio-sub-btn	-	2742	2755	12
+.studio-sub-btn:hover	-	2757	2759	1
+.studio-sub-btn.is-active	-	2761	2764	2
+.studio-sub-btn.is-accent	-	2766	2769	2
+.studio-sub-btn.is-accent.is-active	-	2771	2774	2
+.studio-seg-pill	-	2777	2789	11
+.studio-seg-item	-	2791	2805	13
+.studio-seg-item:hover	-	2807	2810	2
+.studio-seg-item.is-active	-	2812	2815	2
+.studio-seg-item.quality-tier-standard_lite.is-active	-	2817	2820	2
+.studio-seg-item.quality-tier-ultra.is-active	-	2822	2825	2
+.studio-bottom-dock	-	2830	2851	17
+#app.has-drawer .studio-bottom-dock	-	2853	2855	1
+.dock-cluster	-	2857	2861	3
+.dock-seg	-	2863	2871	7
+.dock-seg .studio-seg-item	-	2873	2878	4
+.dock-mini-ic	-	2880	2892	11
+.dock-mini-ic:hover	-	2894	2897	2
+.dock-mini-ic svg, .dock-icon-btn svg	-	2899	2908	7
+.dock-slider	-	2910	2919	8
+.dock-slider-sm	-	2921	2923	1
+.dock-slider::-webkit-slider-thumb	-	2925	2933	7
+.dock-pct-badge	-	2935	2945	9
+.dock-section-slider-wrap	-	2947	2954	6
+.dock-section-slider-wrap.is-collapsed	-	2956	2960	3
+.dock-icon-btn	-	2962	2975	12
+.dock-icon-btn:hover	-	2977	2980	2
+.dock-icon-btn.is-active	-	2982	2986	3
+.dock-icon-btn.is-hidden-btn	-	2988	2990	1
+.drawer-mobile-handle	-	2995	2997	1
+.drawer-tab-bar	-	2999	3006	6
+.drawer-tab-btn	-	3008	3019	10
+.drawer-tab-btn.is-active	-	3021	3024	2
+.explanation-drawer[data-view-tab="diagram"] .exp-block-text	-	3027	3029	1
+.explanation-drawer[data-view-tab="explanation"] .schematic-stage	-	3031	3033	1
+.schematic-stage.exp-diagram-box	-	3035	3042	6
+.schematic-stage .exp-diagram-content	-	3044	3048	3
+.schematic-stage .exp-diagram-content svg	-	3050	3054	3
+.exp-diagram-mobile-bar	-	3056	3063	6
+.exp-diagram-action-btn	-	3065	3081	15
+.exp-diagram-action-btn:hover	-	3083	3086	2
+.exp-diagram-action-btn.is-primary	-	3088	3092	3
+.exp-diagram-action-btn.is-primary:hover, .exp-diagram-box:hover .exp-diagram-action-btn.is-primary	-	3094	3099	3
+.exp-diagram-action-btn.is-active	-	3101	3105	3
+.exp-diagram-action-btn svg	-	3107	3115	7
+.schematic-lightbox-panel	-	3118	3128	9
+.schematic-lightbox-viewport	-	3130	3140	9
+.schematic-lightbox-viewport:active	-	3142	3144	1
+.schematic-lightbox-canvas	-	3146	3155	8
+.schematic-lightbox-panel.is-rotated .schematic-lightbox-canvas	-	3157	3161	3
+.schematic-lightbox-canvas svg	-	3163	3171	7
+.schematic-lightbox-panel.is-rotated .schematic-lightbox-canvas svg	-	3173	3175	1
+.schematic-lightbox-controls	-	3177	3187	9
+.lb-ctrl-btn	-	3189	3205	15
+.lb-ctrl-btn svg	-	3207	3215	7
+.lb-ctrl-btn.lb-ctrl-accent	-	3217	3221	3
+.lb-ctrl-btn.lb-ctrl-rotate.is-active	-	3223	3227	3
+.pg-studio-overlay	-	3232	3238	5
+.pg-studio-overlay.is-open	-	3240	3242	1
+.pg-topbar	-	3244	3263	18
+.pg-topbar-left, .pg-topbar-right	-	3265	3271	4
+.pg-brand	-	3273	3278	4
+.pg-brand-badge	-	3280	3288	7
+.pg-brand-title	-	3290	3294	3
+.pg-sep	-	3296	3300	3
+.pg-btn	-	3302	3317	14
+.pg-btn svg	-	3319	3327	7
+.pg-btn:hover:not(:disabled)	-	3329	3331	1
+.pg-btn:disabled	-	3333	3336	2
+.pg-btn.is-active	-	3338	3342	3
+.pg-btn-icon	-	3344	3348	3
+.pg-btn-danger-ghost	-	3350	3353	2
+.pg-btn-grade	-	3355	3361	5
+.pg-btn-grade:hover	-	3363	3365	1
+.pg-score-pill	-	3367	3374	6
+.pg-score-pill[data-status="pass"]	-	3376	3379	2
+.pg-score-pill[data-status="fail"]	-	3381	3384	2
+.pg-tool-seg	-	3386	3392	5
+.pg-seg-btn	-	3394	3405	10
+.pg-seg-btn em	-	3407	3412	4
+.pg-seg-btn.is-active	-	3414	3417	2
+.pg-snap-field	-	3419	3429	9
+.pg-snap-field select	-	3431	3439	7
+.pg-left-panel, .pg-right-panel	-	3441	3457	14
+.pg-left-panel	-	3459	3461	1
+.pg-right-panel	-	3463	3466	2
+.pg-panel-head	-	3468	3475	6
+.pg-panel-title	-	3477	3481	3
+.pg-panel-meta	-	3483	3488	4
+.pg-btn-mini	-	3490	3500	9
+.pg-catalog-filters	-	3502	3508	5
+.pg-select, .pg-search	-	3510	3522	10
+.pg-catalog-list	-	3524	3529	4
+.pg-cat-virtual-spacer	-	3531	3535	3
+.pg-cat-item	-	3537	3550	12
+.pg-cat-vrow	-	3552	3561	8
+.pg-catalog-count	-	3563	3567	3
+.pg-cat-item:hover	-	3569	3572	2
+.pg-cat-swatch	-	3574	3579	4
+.pg-cat-info	-	3581	3586	4
+.pg-cat-title	-	3588	3594	5
+.pg-cat-sub	-	3596	3602	5
+.pg-cat-add	-	3604	3615	10
+.pg-cat-more	-	3617	3622	4
+.pg-placed-list	-	3624	3632	7
+.pg-placed-item	-	3634	3649	14
+.pg-placed-item.is-selected	-	3651	3654	2
+.pg-placed-name	-	3656	3661	4
+.pg-diag-dot	-	3663	3672	8
+.pg-diag-dot.is-err	-	3674	3677	2
+.pg-diag-dot.is-warn	-	3679	3682	2
+.pg-inspector-body	-	3684	3691	6
+.pg-empty-hint, .pg-inspector-empty	-	3693	3699	4
+.pg-ins-title	-	3701	3705	3
+.pg-ins-sub	-	3707	3711	3
+.pg-ins-alert	-	3713	3719	5
+.pg-ins-alert.is-error	-	3721	3725	3
+.pg-ins-alert.is-warn	-	3727	3731	3
+.pg-ins-grid	-	3733	3737	3
+.pg-ins-lbl	-	3739	3745	5
+.pg-num-field	-	3747	3755	7
+.pg-num-field em	-	3757	3762	4
+.pg-num-field input	-	3764	3773	8
+.pg-ins-actions	-	3775	3779	3
+.pg-report-modal	-	3782	3792	9
+.pg-report-modal.is-open	-	3794	3796	1
+.pg-report-card	-	3798	3808	9
+.pg-report-head	-	3810	3817	6
+.pg-report-kicker	-	3819	3824	4
+.pg-report-title	-	3826	3830	3
+.pg-report-content	-	3832	3838	5
+.pg-rep-hero	-	3840	3848	7
+.pg-rep-dial	-	3850	3858	7
+.pg-rep-dial.is-fail	-	3860	3862	1
+.pg-rep-dial-inner	-	3864	3873	8
+.pg-rep-score-big	-	3875	3881	5
+.pg-rep-score-max	-	3883	3887	3
+.pg-rep-rank	-	3889	3894	4
+.pg-rep-verdict-box	-	3896	3899	2
+.pg-rep-verdict-pill	-	3901	3907	5
+.pg-rep-verdict-pill.is-pass	-	3909	3912	2
+.pg-rep-verdict-pill.is-fail	-	3914	3917	2
+.pg-rep-summary	-	3919	3924	4
+.pg-rep-telemetry	-	3926	3930	3
+.pg-rep-telemetry > div	-	3932	3939	6
+.pg-rep-telemetry span	-	3941	3944	2
+.pg-rep-telemetry strong	-	3946	3950	3
+.pg-rep-actions	-	3952	3957	4
+.pg-rep-actions.is-ok	-	3959	3962	2
+.pg-rep-actions h4	-	3964	3969	4
+.pg-rep-actions ul	-	3971	3977	5
+.pg-rep-cats	-	3979	3983	3
+.pg-rep-cat	-	3985	3990	4
+.pg-rep-cat-top	-	3992	3996	3
+.pg-rep-cat-name	-	3998	4002	3
+.pg-rep-cat-score	-	4004	4008	3
+.pg-rep-cat-score em	-	4010	4014	3
+.pg-rep-bar	-	4016	4022	5
+.pg-rep-bar span	-	4024	4029	4
+.pg-rep-cat.is-warn .pg-rep-bar span	-	4031	4033	1
+.pg-rep-cat.is-fail .pg-rep-bar span	-	4035	4037	1
+.pg-rep-finding	-	4039	4043	3
+.pg-rep-advice	-	4045	4050	4
+.pg-toast	-	4052	4067	14
+.pg-toast.is-visible	-	4069	4072	2
+.pg-loading	-	4074	4087	12
+.pg-loading.is-visible	-	4089	4091	1
+.pg-role-chips	-	4096	4103	6
+.pg-role-chip	-	4105	4116	10
+.pg-role-chip:hover	-	4118	4121	2
+.pg-role-chip.is-active	-	4123	4127	3
+.pg-live-strip	-	4129	4136	6
+.pg-live-top	-	4138	4142	3
+.pg-live-score	-	4144	4148	3
+.pg-live-score em	-	4150	4155	4
+.pg-live-rank	-	4157	4164	6
+.pg-live-top.is-fail .pg-live-rank	-	4166	4168	1
+.pg-live-prof	-	4170	4178	7
+.pg-live-grid	-	4180	4184	3
+.pg-live-grid > div	-	4186	4193	6
+.pg-live-grid span	-	4195	4198	2
+.pg-live-grid strong	-	4200	4205	4
+.pg-placed-item.is-hidden	-	4207	4209	1
+.pg-placed-select	-	4211	4226	14
+.pg-placed-ctrls	-	4228	4233	4
+.pg-mini-ico	-	4235	4249	13
+.pg-mini-ico:hover	-	4251	4254	2
+.pg-mini-ico.is-locked, .pg-mini-ico.is-off	-	4256	4259	1
+.pg-viewport-bar	-	4261	4280	18
+.pg-viewport-bar::-webkit-scrollbar	-	4282	4284	1
+.pg-vbar-group	-	4286	4290	3
+.pg-vbar-sep	-	4292	4297	4
+.pg-vbar-btn	-	4299	4311	11
+.pg-vbar-btn:hover	-	4313	4316	2
+.pg-vbar-btn.is-active	-	4318	4321	2
+.pg-rep-hero-v11	-	4323	4328	4
+.pg-rep-radar-box	-	4330	4338	7
+.pg-radar-svg	-	4340	4345	4
+.pg-rep-pills-row	-	4347	4353	5
+.pg-rep-profile-pill	-	4355	4363	7
+.pg-rep-telemetry-v11	-	4365	4367	1
+.pg-shortcut-modal	-	4369	4379	9
+.pg-shortcut-modal.is-open	-	4381	4383	1
+.pg-shortcut-card	-	4385	4392	6
+.pg-shortcut-head	-	4394	4401	6
+.pg-shortcut-grid	-	4403	4410	6
+.pg-shortcut-grid kbd	-	4412	4422	9
+.pg-mobile-tabs	-	4424	4426	1
+.pg-viewport-bar	@media (max-width: 1180px)	4429	4431	1
+.pg-rep-hero-v11	@media (max-width: 1180px)	4432	4434	1
+.pg-rep-radar-box	@media (max-width: 1180px)	4435	4437	1
+.pg-mobile-tabs	@media (max-width: 860px)	4441	4455	13
+.pg-mob-tab	@media (max-width: 860px)	4456	4466	9
+.pg-mob-tab.is-active	@media (max-width: 860px)	4467	4470	2
+.pg-viewport-bar	@media (max-width: 860px)	4471	4474	2
+.pg-studio-overlay[data-mobile-tab="viewport"] .pg-left-panel, .pg-studio-overlay[data-mobile-tab="viewport"] .pg-right-panel	@media (max-width: 860px)	4475	4478	1
+.pg-studio-overlay[data-mobile-tab="catalog"] .pg-left-panel	@media (max-width: 860px)	4479	4484	4
+.pg-studio-overlay[data-mobile-tab="catalog"] .pg-right-panel, .pg-studio-overlay[data-mobile-tab="catalog"] .pg-viewport-bar	@media (max-width: 860px)	4485	4488	1
+.pg-studio-overlay[data-mobile-tab="inspector"] .pg-right-panel	@media (max-width: 860px)	4489	4494	4
+.pg-studio-overlay[data-mobile-tab="inspector"] .pg-left-panel, .pg-studio-overlay[data-mobile-tab="inspector"] .pg-viewport-bar	@media (max-width: 860px)	4495	4498	1
+.pg-rep-telemetry-v11	@media (max-width: 860px)	4499	4501	1
+.pg-btn-plya	-	4507	4514	6
+.pg-btn-plya:hover	-	4516	4519	2
+.pg-viewport-alert	-	4521	4538	16
+.pg-viewport-alert.is-visible	-	4540	4542	1
+.pg-viewport-alert.is-error	-	4544	4548	3
+.pg-viewport-alert.is-warn	-	4550	4554	3
+.pg-viewport-alert.is-ok	-	4556	4560	3
+.pg-plya-headline	-	4562	4572	9
+.pg-plya-headline.is-pass	-	4574	4578	3
+.pg-plya-headline.is-fail	-	4580	4584	3
+.pg-plya-speed	-	4586	4595	8
+.pg-plya-tools-grid	-	4597	4601	3
+.pg-plya-tool	-	4603	4611	7
+.pg-plya-tool.is-fail	-	4613	4616	2
+.pg-plya-tool.is-warn	-	4618	4621	2
+.pg-plya-tool.is-pass	-	4623	4625	1
+.pg-plya-tool.is-fail	-	4627	4629	1
+.pg-plya-tool.is-warn	-	4631	4633	1
+.pg-plya-tool-head	-	4635	4639	3
+.pg-plya-tool-icon	-	4641	4644	2
+.pg-plya-tool-name	-	4646	4650	3
+.pg-plya-tool-domain	-	4652	4656	3
+.pg-plya-tool-badge	-	4658	4667	8
+.pg-plya-tool-verdict	-	4669	4674	4
+.pg-plya-tool-foot	-	4676	4682	5
+.pg-plya-tool-fix	-	4684	4688	3
+.pg-plya-tool.is-pass .pg-plya-tool-fix	-	4690	4692	1
+.pg-plya-tool.is-warn .pg-plya-tool-fix	-	4694	4696	1
+.pg-plya-focus-btn	-	4698	4709	10
+.pg-plya-focus-btn:hover	-	4711	4713	1
+.pg-plya-head-right	-	4715	4721	5
+.pg-btn-repair	-	4723	4735	11
+.pg-btn-repair:hover	-	4737	4739	1
+.pg-plya-exam-tag	-	4741	4751	9
+.pg-plya-tool-sub	-	4753	4758	4
+.pg-plya-assertions	-	4760	4764	3
+.pg-plya-assertions summary	-	4766	4772	5
+.pg-plya-assert-list	-	4774	4779	4
+.pg-plya-assert-row	-	4781	4790	8
+.pg-plya-assert-row.is-fail	-	4792	4795	2
+.pg-plya-assert-row.is-warn	-	4797	4800	2
+.pg-plya-assert-id	-	4802	4806	3
+.pg-plya-assert-ico	-	4808	4811	2
+.pg-plya-assert-row.is-pass .pg-plya-assert-ico	-	4813	4815	1
+.pg-plya-assert-row.is-fail .pg-plya-assert-ico	-	4817	4819	1
+.pg-plya-assert-lbl	-	4821	4827	5
+.pg-plya-assert-val	-	4829	4833	3
+.pg-plya-assert-val em	-	4835	4839	3
+.pg-rep-telemetry-v2	-	4841	4843	1
+.pg-btn-exam-export	-	4845	4850	4
+.pg-btn-exam-export:hover	-	4852	4854	1
+.pg-strictness-field select	-	4856	4859	2
+.pg-profile-field select	-	4861	4863	1
+.pg-template-field select	-	4865	4867	1
+.pg-eda-export-row	-	4869	4878	8
+.pg-eda-export-label	-	4880	4885	4
+.pg-rep-details	-	4887	4892	4
+.pg-rep-details summary	-	4894	4901	6
+.pg-rep-details[open] summary	-	4903	4905	1
+.pg-plya-tools-grid	@media (max-width: 720px)	4908	4910	1
+.pg-plya-headline	@media (max-width: 720px)	4911	4914	2
+.pg-plya-assert-row	@media (max-width: 720px)	4915	4917	1
+.pg-plya-assert-val	@media (max-width: 720px)	4918	4921	2
+#app[data-capture-mode], #app[data-capture-mode] *, #app[data-capture-mode] *::before, #app[data-capture-mode] *::after	-	4927	4934	3
+#app[data-capture-mode="ui"]	-	4936	4938	1
+html:has(#app[data-capture-background="transparent"]), body:has(#app[data-capture-background="transparent"]), #app[data-capture-background=…	-	4940	4945	1
+#app[data-capture-cad="0"] #viewport	-	4947	4950	2
+#app[data-capture-ui="0"] .studio-topbar, #app[data-capture-ui="0"] .studio-bottom-dock, #app[data-capture-ui="0"] .unit-v2-perf-toggle, #a…	-	4952	4957	1
+#app[data-capture-perf="0"] .unit-v2-perf-toggle, #app[data-capture-perf="0"] .unit-v2-perf-panel	-	4959	4962	1
+#app[data-capture-drawer="0"] .explanation-drawer, #app[data-capture-drawer="0"] .schematic-lightbox	-	4964	4967	1
+#app[data-capture-mode="diagram"] .explanation-drawer, #app[data-capture-mode="explanation"] .explanation-drawer	-	4969	4979	8
+#app[data-capture-mode="diagram"] .explanation-drawer .drawer-toolbar, #app[data-capture-mode="diagram"] .explanation-drawer .drawer-view-t…	-	4981	4986	1
+#app[data-capture-mode="diagram"] .explanation-drawer .drawer-body	-	4988	4991	2
+.studio-topbar	@media (max-width: 768px)	4997	5003	5
+#app.has-drawer .studio-topbar	@media (max-width: 768px)	5005	5007	1
+.studio-topbar-left	@media (max-width: 768px)	5009	5012	2
+.studio-topbar-right	@media (max-width: 768px)	5014	5017	2
+.assembly-trigger-pill	@media (max-width: 768px)	5019	5024	4
+.assembly-trigger-label	@media (max-width: 768px)	5026	5030	3
+.playground-cta-pill	@media (max-width: 768px)	5032	5036	3
+.studio-seg-pill	@media (max-width: 768px)	5038	5042	3
+.studio-seg-item	@media (max-width: 768px)	5044	5048	3
+.assembly-palette-grid	@media (max-width: 768px)	5050	5052	1
+.unit-v2-perf-toggle	@media (max-width: 768px)	5054	5057	2
+.studio-bottom-dock	@media (max-width: 768px)	5059	5070	10
+#app.has-drawer .studio-bottom-dock	@media (max-width: 768px)	5072	5074	1
+.dock-explode	@media (max-width: 768px)	5076	5078	1
+.dock-explode .dock-slider	@media (max-width: 768px)	5080	5083	2
+.explanation-drawer	@media (max-width: 768px)	5086	5095	8
+.explanation-drawer.is-open	@media (max-width: 768px)	5097	5099	1
+.drawer-mobile-handle	@media (max-width: 768px)	5101	5108	6
+.explanation-drawer .drawer-body	@media (max-width: 768px)	5110	5112	1
+.schematic-stage.exp-diagram-box	@media (max-width: 768px)	5115	5122	6
+.schematic-stage .exp-diagram-content	@media (max-width: 768px)	5124	5126	1
+.schematic-lightbox	@media (max-width: 768px)	5129	5131	1
+.schematic-lightbox-panel	@media (max-width: 768px)	5133	5137	3
+.schematic-lightbox-canvas	@media (max-width: 768px)	5139	5141	1
+.schematic-lightbox-panel.is-rotated .schematic-lightbox-canvas	@media (max-width: 768px)	5143	5145	1
+.pg-left-panel	@media (max-width: 768px)	5148	5155	6
+.pg-right-panel	@media (max-width: 768px)	5157	5159	1
+.pg-rep-hero	@media (max-width: 768px)	5161	5164	2
+.pg-rep-telemetry	@media (max-width: 768px)	5166	5168	1
+.pg-rep-cats	@media (max-width: 768px)	5170	5172	1
+.mirai-cta-pill	-	5180	5197	16
+.mirai-cta-pill svg	-	5199	5207	7
+.mirai-cta-pill:hover	-	5209	5213	3
+.mirai-cta-pill.is-active	-	5215	5218	2
+.mirai-subbar .mirai-sub-struct.is-active	-	5220	5224	3
+.mirai-subbar-sep	-	5226	5231	4
+.mirai-subbar .mirai-sub-lib	-	5233	5236	2
+.mirai-subbar .mirai-sub-lib:hover	-	5238	5240	1
+.mirai-drawer-top	-	5243	5254	10
+.mirai-drawer-meta-pills	-	5256	5261	4
+.mirai-fh-code	-	5263	5274	10
+.mirai-badge	-	5276	5283	6
+.mirai-badge.badge-demo	-	5285	5289	3
+.mirai-badge.badge-asi	-	5291	5295	3
+.mirai-badge.badge-wish	-	5297	5301	3
+.mirai-eta-pill	-	5303	5308	4
+.mirai-edition-toggle	-	5310	5318	7
+.mirai-ed-btn	-	5320	5331	10
+.mirai-ed-btn.active	-	5333	5337	3
+.mirai-ed-btn:not(.active):hover	-	5339	5342	2
+.mirai-drawer-score-card, .mirai-score-card	-	5345	5353	6
+.mirai-drawer-score-head, .mirai-score-head	-	5355	5362	5
+.mirai-score-lbl	-	5364	5368	3
+.mirai-score-sub	-	5370	5374	3
+.mirai-score-big	-	5376	5382	5
+.mirai-score-big span	-	5384	5388	3
+.mirai-axes-list	-	5390	5394	3
+.mirai-axis-row	-	5396	5402	5
+.mirai-axis-lbl	-	5404	5407	2
+.mirai-axis-track	-	5409	5414	4
+.mirai-axis-fill	-	5416	5420	3
+.mirai-axis-val	-	5422	5427	4
+.mirai-score-rationale	-	5429	5436	6
+.mirai-caution-box	-	5439	5447	7
+.mirai-compare-table	-	5449	5456	6
+.mirai-compare-table th	-	5458	5465	6
+.mirai-compare-table td	-	5467	5473	5
+.mirai-compare-table td.mirai-td-future	-	5475	5479	3
+.mirai-glossary-chips	-	5482	5486	3
+.mirai-gloss-chip	-	5488	5499	10
+.mirai-gloss-chip:hover	-	5501	5504	2
+.mirai-drawer-actions	-	5506	5511	4
+.mirai-drawer-cta	-	5513	5525	11
+.mirai-drawer-cta:hover	-	5527	5530	2
+.mirai-drawer-cta.is-primary	-	5532	5536	3
+.mirai-drawer-cta.is-primary:hover	-	5538	5540	1
+.mirai-source-list	-	5542	5550	7
+.mirai-source-list a	-	5552	5557	4
+.mirai-studio-backdrop	-	5563	5574	10
+.mirai-studio-modal	-	5576	5587	10
+.mirai-studio-header	-	5589	5597	7
+.mirai-studio-brand	-	5599	5603	3
+.mirai-studio-emblem	-	5605	5616	10
+.mirai-studio-titles h2	-	5618	5623	4
+.mirai-studio-titles p	-	5625	5629	3
+.mirai-studio-header-right	-	5631	5635	3
+.mirai-studio-close	-	5637	5648	10
+.mirai-studio-close:hover	-	5650	5653	2
+.mirai-studio-tabs	-	5655	5661	5
+.mirai-tab-btn	-	5663	5673	9
+.mirai-tab-btn.active	-	5675	5679	3
+.mirai-studio-body	-	5681	5685	3
+.mirai-vol-strip	-	5687	5693	5
+.mirai-vol-pill	-	5695	5707	11
+.mirai-vol-pill.active	-	5709	5713	3
+.mirai-vol-num	-	5715	5719	3
+.mirai-vol-theme	-	5721	5724	2
+.mirai-vol-intro-card	-	5726	5732	5
+.mirai-vol-intro-tag	-	5734	5739	4
+.mirai-vol-intro-card h3	-	5741	5745	3
+.mirai-preamble-details summary	-	5747	5752	4
+.mirai-preamble-body	-	5754	5759	4
+.mirai-tech-list	-	5761	5765	3
+.mirai-tech-article	-	5767	5773	5
+.mirai-tech-article.mirai-focus-pulse, .mirai-gloss-card.mirai-focus-pulse	-	5775	5779	2
+.mirai-tech-id-row	-	5781	5787	5
+.mirai-3d-jump-btn, .mirai-3d-mini-btn	-	5789	5800	9
+.mirai-3d-jump-btn:hover, .mirai-3d-mini-btn:hover	-	5802	5805	1
+.mirai-3d-soon-pill	-	5807	5814	6
+.mirai-base-jump-btn, .mirai-read-mini-btn	-	5816	5827	9
+.mirai-base-jump-btn:hover, .mirai-read-mini-btn:hover	-	5829	5833	2
+.mirai-tech-title	-	5835	5840	4
+.mirai-tech-oneliner	-	5842	5850	7
+.mirai-tech-grid	-	5852	5857	4
+.mirai-subsec	-	5859	5861	1
+.mirai-subsec h4	-	5863	5868	4
+.mirai-feature-list	-	5870	5879	8
+.mirai-procon-grid	-	5881	5886	4
+.mirai-pc-box	-	5888	5895	6
+.mirai-pc-box.pc-pro	-	5897	5900	2
+.mirai-pc-box.pc-con	-	5902	5905	2
+.mirai-pc-box p	-	5907	5909	1
+.mirai-filter-bar	-	5912	5917	4
+.mirai-search-input	-	5919	5927	7
+.mirai-select	-	5929	5937	7
+.mirai-matrix-meta	-	5939	5943	3
+.mirai-matrix-wrap	-	5945	5950	4
+.mirai-matrix-table	-	5952	5956	3
+.mirai-matrix-table th	-	5958	5965	6
+.mirai-matrix-table td	-	5967	5971	3
+.mirai-matrix-title-btn	-	5973	5983	9
+.mirai-matrix-title-btn:hover	-	5985	5988	2
+.mirai-matrix-score	-	5990	5993	2
+.mirai-gloss-mode-group	-	5995	5998	2
+.mirai-gm-btn	-	6000	6010	9
+.mirai-gm-btn.active	-	6012	6016	3
+.mirai-gloss-grid	-	6018	6022	3
+.mirai-gloss-card	-	6024	6029	4
+.mirai-gloss-card-head	-	6031	6037	5
+.mirai-gloss-num	-	6039	6044	4
+.mirai-gloss-card-head h4	-	6046	6051	4
+.mirai-gloss-reading	-	6053	6056	2
+.mirai-gloss-ch	-	6058	6066	7
+.mirai-gloss-oneline, .mirai-gloss-analogy, .mirai-gloss-impact	-	6068	6075	4
+.mirai-gloss-links	-	6077	6082	4
+.mirai-fh-mini-chip	-	6084	6095	10
+.mirai-fh-mini-chip:hover	-	6097	6100	2
+.mirai-loading	-	6102	6107	4
+.mirai-tech-grid	@media (max-width: 900px)	6110	6112	1
+.mirai-procon-grid	@media (max-width: 900px)	6114	6116	1
+.mirai-cta-pill	@media (max-width: 767px)	6120	6124	3
+.mirai-subbar	@media (max-width: 767px)	6126	6130	3
+.mirai-studio-backdrop	@media (max-width: 767px)	6132	6134	1
+.mirai-studio-modal	@media (max-width: 767px)	6136	6140	3
+.mirai-studio-header	@media (max-width: 767px)	6142	6145	2
+.mirai-studio-titles p	@media (max-width: 767px)	6147	6149	1
+.mirai-studio-tabs	@media (max-width: 767px)	6151	6154	2
+.mirai-studio-body	@media (max-width: 767px)	6156	6158	1
+.mirai-gloss-grid	@media (max-width: 767px)	6160	6162	1
+.explanation-drawer .drawer-body > *	-	6171	6173	1
+.schematic-stage.exp-diagram-box	-	6175	6178	2
+.assembly-trigger-label, .playground-cta-pill span, .mirai-cta-pill span	-	6181	6185	1
+#app.has-drawer .studio-topbar, .studio-topbar:has(.mirai-subbar:not(.is-hidden))	-	6188	6193	3
+#app.has-drawer .studio-topbar-center, .studio-topbar:has(.mirai-subbar:not(.is-hidden)) .studio-topbar-center	-	6195	6204	7
+#app.has-drawer .studio-topbar-center > *, .studio-topbar:has(.mirai-subbar:not(.is-hidden)) .studio-topbar-center > *	-	6206	6209	1
+.mirai-subbar	-	6211	6219	7
+.mirai-struct-rail	-	6221	6227	5
+.mirai-lib-group	-	6229	6234	4
+.mirai-subbar .studio-sub-btn	-	6236	6240	3
+#app.has-drawer .mirai-subbar-sep	-	6242	6244	1
+.mirai-subbar .mirai-sub-flagship	-	6246	6251	4
+.mirai-subbar .mirai-sub-flagship.is-active	-	6253	6258	4
+.studio-topbar-left	@media (max-width: 767px)	6261	6264	2
+.assembly-trigger-pill	@media (max-width: 767px)	6266	6271	4
+.assembly-trigger-badge	@media (max-width: 767px)	6273	6276	2
+.playground-cta-pill, .mirai-cta-pill	@media (max-width: 767px)	6278	6284	4
+.mirai-subbar	@media (max-width: 767px)	6286	6298	11
+.mirai-struct-rail	@media (max-width: 767px)	6300	6314	13
+.mirai-struct-rail::-webkit-scrollbar	@media (max-width: 767px)	6316	6318	1
+.mirai-struct-rail .studio-sub-btn	@media (max-width: 767px)	6320	6325	4
+.mirai-lib-group	@media (max-width: 767px)	6327	6333	5
+.mirai-lib-group .studio-sub-btn	@media (max-width: 767px)	6335	6338	2
+.mirai-subbar-sep	@media (max-width: 767px)	6340	6342	1
+.kine-toggle-pill	-	6351	6373	21
+.kine-toggle-pill:hover	-	6375	6379	3
+.kine-toggle-pill:active	-	6381	6383	1
+.kine-toggle-dot	-	6385	6392	6
+.kine-toggle-pill.is-active	-	6394	6399	4
+.kine-toggle-pill.is-active .kine-toggle-dot	-	6401	6404	2
+.explanation-drawer.is-open .drawer-swatch-pill	-	6407	6409	1
+.kine-toggle-pill	@media (max-width: 768px)	6412	6417	4
+.studio-topbar	@media (orientation: landscape) and (max-height: 540px)	6428	6436	7
+#app.has-drawer .studio-topbar	@media (orientation: landscape) and (max-height: 540px)	6438	6441	2
+.studio-topbar-left	@media (orientation: landscape) and (max-height: 540px)	6443	6452	8
+.studio-topbar-left::-webkit-scrollbar	@media (orientation: landscape) and (max-height: 540px)	6454	6456	1
+.studio-topbar-center	@media (orientation: landscape) and (max-height: 540px)	6458	6460	1
+.studio-topbar-right	@media (orientation: landscape) and (max-height: 540px)	6462	6467	4
+.assembly-trigger-pill	@media (orientation: landscape) and (max-height: 540px)	6469	6475	5
+.assembly-trigger-badge	@media (orientation: landscape) and (max-height: 540px)	6477	6480	2
+.playground-cta-pill, .mirai-cta-pill	@media (orientation: landscape) and (max-height: 540px)	6482	6489	5
+#app.has-drawer .playground-cta-pill span, #app.has-drawer .mirai-cta-pill span	@media (orientation: landscape) and (max-height: 540px)	6491	6494	1
+.kine-toggle-pill	@media (orientation: landscape) and (max-height: 540px)	6496	6502	5
+.studio-seg-pill	@media (orientation: landscape) and (max-height: 540px)	6504	6508	3
+.studio-seg-item	@media (orientation: landscape) and (max-height: 540px)	6510	6515	4
+.studio-bottom-dock	@media (orientation: landscape) and (max-height: 540px)	6518	6530	11
+.studio-bottom-dock::-webkit-scrollbar	@media (orientation: landscape) and (max-height: 540px)	6532	6534	1
+#app.has-drawer .studio-bottom-dock	@media (orientation: landscape) and (max-height: 540px)	6536	6539	2
+.dock-explode	@media (orientation: landscape) and (max-height: 540px)	6541	6546	4
+.dock-explode .dock-slider	@media (orientation: landscape) and (max-height: 540px)	6548	6551	2
+.dock-pct-badge	@media (orientation: landscape) and (max-height: 540px)	6553	6556	2
+.explanation-drawer, .explanation-drawer.is-wide	@media (orientation: landscape) and (max-height: 540px)	6559	6571	10
+.explanation-drawer.is-open, .explanation-drawer.is-wide.is-open	@media (orientation: landscape) and (max-height: 540px)	6573	6576	1
+.drawer-mobile-handle	@media (orientation: landscape) and (max-height: 540px)	6578	6580	1
+.explanation-drawer .drawer-toolbar	@media (orientation: landscape) and (max-height: 540px)	6582	6585	2
+.explanation-drawer .icon-btn	@media (orientation: landscape) and (max-height: 540px)	6587	6591	3
+.explanation-drawer .icon-btn svg	@media (orientation: landscape) and (max-height: 540px)	6593	6596	2
+.explanation-drawer .drawer-tab-bar	@media (orientation: landscape) and (max-height: 540px)	6598	6601	2
+.explanation-drawer .drawer-tab-btn	@media (orientation: landscape) and (max-height: 540px)	6603	6606	2
+.explanation-drawer .drawer-body	@media (orientation: landscape) and (max-height: 540px)	6608	6611	2
+.explanation-drawer .exp-category	@media (orientation: landscape) and (max-height: 540px)	6613	6615	1
+.explanation-drawer .exp-title	@media (orientation: landscape) and (max-height: 540px)	6617	6621	3
+.explanation-drawer .exp-subtitle	@media (orientation: landscape) and (max-height: 540px)	6623	6626	2
+.explanation-drawer .exp-summary, .explanation-drawer .exp-list li, .explanation-drawer .exp-analogy-text, .explanation-drawer .exp-innovat…	@media (orientation: landscape) and (max-height: 540px)	6628	6634	2
+.explanation-drawer .exp-analogy, .explanation-drawer .exp-innovation, .explanation-drawer .exp-formula	@media (orientation: landscape) and (max-height: 540px)	6636	6640	1
+.explanation-drawer .exp-section	@media (orientation: landscape) and (max-height: 540px)	6642	6645	2
+.explanation-drawer .schematic-stage.exp-diagram-box	@media (orientation: landscape) and (max-height: 540px)	6647	6654	6
+.explanation-drawer .exp-diagram-actions	@media (orientation: landscape) and (max-height: 540px)	6656	6659	2
+.explanation-drawer .exp-diagram-action-btn	@media (orientation: landscape) and (max-height: 540px)	6661	6664	2
+.schematic-lightbox	@media (orientation: landscape) and (max-height: 540px)	6667	6669	1
+.schematic-lightbox-panel, .schematic-lightbox-card	@media (orientation: landscape) and (max-height: 540px)	6671	6677	4
+.schematic-lightbox-header	@media (orientation: landscape) and (max-height: 540px)	6679	6684	4
+.schematic-lightbox-title	@media (orientation: landscape) and (max-height: 540px)	6686	6688	1
+.schematic-lightbox-stage, .schematic-lightbox-viewport	@media (orientation: landscape) and (max-height: 540px)	6690	6693	1
+.schematic-lightbox-canvas	@media (orientation: landscape) and (max-height: 540px)	6695	6698	2
+.schematic-lightbox-controls	@media (orientation: landscape) and (max-height: 540px)	6700	6704	3
+.lb-ctrl-btn	@media (orientation: landscape) and (max-height: 540px)	6706	6709	2
+.orig-cta-pill	-	6717	6734	16
+.orig-cta-pill svg	-	6736	6744	7
+.orig-cta-pill:hover	-	6746	6750	3
+.orig-cta-pill.is-active	-	6752	6755	2
+.orig-subbar	-	6757	6759	1
+.orig-subbar .orig-sub-exhibit.is-active	-	6761	6765	3
+.orig-subbar .orig-sub-studio	-	6767	6770	2
+.orig-subbar .orig-sub-studio:hover	-	6772	6774	1
+.orig-subbar .orig-sub-demo	-	6776	6780	3
+.orig-subbar .orig-sub-demo.is-active	-	6782	6785	2
+.orig-studio-backdrop	-	6787	6797	9
+.orig-studio-backdrop.is-open	-	6799	6801	1
+.orig-studio-modal	-	6803	6814	10
+.orig-studio-header	-	6816	6824	7
+.orig-studio-brand	-	6826	6830	3
+.orig-studio-badge	-	6832	6843	10
+.orig-studio-header h2	-	6845	6850	4
+.orig-studio-header p	-	6852	6856	3
+.orig-studio-close	-	6858	6869	10
+.orig-studio-close:hover	-	6871	6873	1
+.orig-studio-tabs	-	6875	6882	6
+.orig-studio-tab	-	6884	6895	10
+.orig-studio-tab.is-active	-	6897	6901	3
+.orig-studio-body	-	6903	6909	5
+.orig-pillars	-	6911	6915	3
+.orig-pillar	-	6917	6922	4
+.orig-pillar-k	-	6924	6929	4
+.orig-pillar h3	-	6931	6935	3
+.orig-pillar p	-	6937	6942	4
+.orig-safety-banner	-	6944	6949	4
+.orig-safety-banner h4	-	6951	6956	4
+.orig-safety-banner ul	-	6958	6964	5
+.orig-sec-title	-	6966	6971	4
+.orig-hacks-grid	-	6973	6977	3
+.orig-hack-card	-	6979	6984	4
+.orig-hack-card > strong	-	6986	6991	4
+.orig-hack-card p	-	6993	6998	4
+.orig-kpi-strip	-	7000	7004	3
+.orig-kpi	-	7006	7014	7
+.orig-kpi span	-	7016	7020	3
+.orig-kpi strong	-	7022	7026	3
+.orig-kpi em	-	7028	7033	4
+.orig-table-wrap	-	7035	7039	3
+.orig-bom-table	-	7041	7045	3
+.orig-bom-table th, .orig-bom-table td	-	7047	7053	4
+.orig-bom-table th	-	7055	7060	4
+.orig-bom-table .num	-	7062	7066	3
+.orig-bom-table .price	-	7068	7071	2
+.orig-bom-extra td	-	7073	7076	2
+.orig-bom-total td	-	7078	7081	2
+.orig-bom-total .price	-	7083	7086	2
+.orig-tag	-	7088	7097	8
+.orig-tag.muted	-	7099	7102	2
+.orig-part-link	-	7104	7116	11
+.orig-two-col	-	7118	7122	3
+.orig-card	-	7124	7132	7
+.orig-card h3	-	7134	7138	3
+.orig-muted	-	7140	7145	4
+.orig-bar-row	-	7147	7153	5
+.orig-bar-row > div	-	7155	7160	4
+.orig-bar-row > div > i	-	7162	7166	3
+.orig-result-box	-	7168	7175	6
+.orig-result-box span	-	7177	7182	4
+.orig-result-box.purple	-	7184	7188	3
+.orig-rl-list	-	7190	7196	5
+.orig-note	-	7198	7202	3
+.studio-topbar-left	@media (max-width: 768px)	7205	7212	6
+.studio-topbar-left::-webkit-scrollbar	@media (max-width: 768px)	7213	7215	1
+.studio-topbar-center	@media (max-width: 768px)	7216	7219	2
+.orig-cta-pill	@media (max-width: 768px)	7220	7226	5
+.orig-subbar	@media (max-width: 768px)	7227	7234	6
+.orig-subbar::-webkit-scrollbar	@media (max-width: 768px)	7235	7237	1
+.orig-subbar .studio-sub-btn	@media (max-width: 768px)	7238	7242	3
+.orig-pillars, .orig-hacks-grid, .orig-kpi-strip, .orig-two-col	@media (max-width: 768px)	7243	7248	1
+.orig-studio-backdrop	@media (max-width: 768px)	7249	7251	1
+.orig-studio-modal	@media (max-width: 768px)	7252	7255	2
+.orig-studio-header h2	@media (max-width: 768px)	7256	7258	1
+.orig-studio-header p	@media (max-width: 768px)	7259	7261	1
+.orig-bar-row	@media (max-width: 768px)	7262	7264	1
+.v11-seal-pill	-	7268	7283	14
+.v11-seal-pill:hover	-	7284	7284	1
+.v11-seal-pill.is-certified	-	7285	7290	4
+.v11-seal-pill.is-revoked	-	7291	7296	4
+.v11-seal-pill.is-unverified	-	7297	7301	3
+.v11-cert-backdrop	-	7302	7312	9
+.v11-cert-modal	-	7313	7321	7
+.v11-cert-modal.is-certified	-	7322	7322	1
+.v11-cert-modal.is-revoked	-	7323	7323	1
+.v11-cert-header	-	7324	7331	6
+.v11-cert-modal.is-certified .v11-cert-header	-	7332	7334	1
+.v11-cert-modal.is-revoked .v11-cert-header	-	7335	7337	1
+.v11-cert-eyebrow	-	7338	7343	4
+.v11-cert-title	-	7344	7348	3
+.v11-cert-close	-	7349	7358	8
+.v11-cert-body	-	7359	7361	1
+.v11-cert-reason	-	7362	7367	4
+.v11-cert-grid	-	7368	7372	3
+.v11-cert-kv	-	7373	7382	8
+.v11-cert-kv span	-	7383	7386	2
+.v11-cert-kv code	-	7387	7392	4
+.pg-v11-seal-pill	-	7393	7398	4
+.pg-v11-cert-banner	-	7399	7411	11
+.pg-v11-cert-banner[data-status="CERTIFIED"]	-	7412	7415	2
+.pg-v11-cert-banner[data-status^="REVOKED_"]	-	7416	7419	2
+.pg-v11-cert-left, .pg-v11-cert-meta	-	7420	7426	4
+.pg-v11-cert-reason	-	7427	7430	2
+.pg-v11-cert-meta code	-	7431	7438	6
+.pg-brand-title	@media (max-width: 1480px)	7440	7440	1
+.pg-topbar	@media (max-width: 1480px)	7441	7441	2
+.pg-topbar-left, .pg-topbar-right	@media (max-width: 1480px)	7442	7442	1
+.pg-btn	@media (max-width: 1480px)	7443	7443	2
+.pg-snap-field	@media (max-width: 1480px)	7444	7444	2
+.pg-snap-field select	@media (max-width: 1480px)	7445	7445	1
+.pg-v11-seal-pill	@media (max-width: 1480px)	7446	7446	2
+.pg-sep	@media (max-width: 1480px)	7447	7447	1

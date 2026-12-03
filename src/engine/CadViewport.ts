@@ -18,6 +18,7 @@ import { downloadActiveSceneCad } from '../core/cad_browser_exporter';
 import { V11SealVerification, verifyRegisteredUnitV11Seal } from '../core/v11_seal_verifier';
 import { hasRegisteredUnit, listRegisteredUnits, loadRegisteredUnitMeta } from '../units/registry';
 import { getMaxMiraiSubView } from '../units/mirai_volumes';
+import { getMaxOriginalSubView } from '../units/original_exhibits';
 import { getMaxSensorFabVolume } from '../units/sensor_fab_volumes';
 
 export interface ViewportCallbacks {
@@ -71,6 +72,10 @@ export class CadViewport {
   private clippingPlane: THREE.Plane;
   private pointer = new THREE.Vector2();
   private pointerDownPos = new THREE.Vector2();
+  private pointerClickId: number | null = null;
+  private activePointerIds = new Set<number>();
+  private multiTouchGesture = false;
+  private boundPointerCancel: ((e: PointerEvent) => void) | null = null;
   private hoverRaycastPending = false;
 
   private mode: ScaleMode = 'welcome';
@@ -330,7 +335,7 @@ export class CadViewport {
       } else if (nextMode === 'mirai_2028') {
         this.miraiSubView = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(opts.subView)));
       } else if (nextMode === 'original') {
-        this.originalSubView = Math.max(1, Math.round(opts.subView));
+        this.originalSubView = Math.max(1, Math.min(getMaxOriginalSubView(), Math.round(opts.subView)));
       }
     } else if (nextMode === 'lens' && this.mode !== 'lens') {
       this.lensSection = 1;
@@ -414,7 +419,7 @@ export class CadViewport {
       } else if (nextMode === 'mirai_2028') {
         this.miraiSubView = Math.max(1, Math.min(getMaxMiraiSubView(), Math.round(subView)));
       } else if (nextMode === 'original') {
-        this.originalSubView = Math.max(1, Math.round(subView));
+        this.originalSubView = Math.max(1, Math.min(getMaxOriginalSubView(), Math.round(subView)));
       }
     }
     this.mode = nextMode;
@@ -665,7 +670,7 @@ export class CadViewport {
   }
 
   public setOriginalSubView(subView: number, immediateCamera = false): void {
-    const clamped = Math.max(1, Math.round(subView || 1));
+    const clamped = Math.max(1, Math.min(getMaxOriginalSubView(), Math.round(subView || 1)));
     const changed = this.originalSubView !== clamped;
     this.originalSubView = clamped;
     if (this.mode === 'original') this.applySubView(clamped, changed, immediateCamera);
@@ -776,7 +781,7 @@ export class CadViewport {
   public setQuality(quality: GraphicsQuality): void {
     if (this.quality === quality && !this.v2Runtime.hasBuildFailed()) return;
     this.quality = quality;
-    if (this.initialActivated && !this.isMetaOnlyActive()) {
+    if (this.initialActivated && !this.isMetaOnlyActive() && !this.customSceneRenderer) {
       this.activateCurrentMode();
     }
     this.callbacks.onQualityChanged?.(quality);
@@ -823,6 +828,10 @@ export class CadViewport {
   public stepPhysicsAtTime(sec: number): void {
     this.v2Runtime.stepPhysics(sec, 0.016);
     this.markDirty();
+  }
+
+  public isPhysicsActive(): boolean {
+    return this.physicsActive;
   }
 
   public setPhysicsActive(active: boolean): void {
@@ -1337,6 +1346,16 @@ export class CadViewport {
     fov?: number,
     rollDeg?: number
   ): void {
+    if (
+      !Number.isFinite(pos.x) ||
+      !Number.isFinite(pos.y) ||
+      !Number.isFinite(pos.z) ||
+      !Number.isFinite(target.x) ||
+      !Number.isFinite(target.y) ||
+      !Number.isFinite(target.z)
+    ) {
+      return;
+    }
     this.camAnimActive = false;
     this.camera.position.copy(pos);
     this.controls.target.copy(target);
@@ -1344,7 +1363,13 @@ export class CadViewport {
       this.camera.fov = THREE.MathUtils.clamp(fov, 5, 120);
       this.camera.updateProjectionMatrix();
     }
-    if (up) {
+    if (
+      up &&
+      Number.isFinite(up.x) &&
+      Number.isFinite(up.y) &&
+      Number.isFinite(up.z) &&
+      up.lengthSq() > 1e-8
+    ) {
       this.camera.up.copy(up).normalize();
     } else {
       this.camera.up.copy(_worldUp);
@@ -1356,13 +1381,23 @@ export class CadViewport {
       if (Math.abs(_camDir.dot(this.camera.up)) > 0.999) {
         this.camera.up.set(0, 0, _camDir.y < 0 ? -1 : 1);
       }
-      if (typeof rollDeg === 'number' && Math.abs(rollDeg) > 1e-4) {
+      if (typeof rollDeg === 'number' && Number.isFinite(rollDeg) && Math.abs(rollDeg) > 1e-4) {
         _rollQuat.setFromAxisAngle(_camDir, THREE.MathUtils.degToRad(rollDeg));
         this.camera.up.applyQuaternion(_rollQuat).normalize();
       }
     }
+    // Sync OrbitControls internal spherical/damping state and macro near/far clip planes, then lock exact pose+up
+    const savedUp = this.camera.up.clone();
+    const prevDamping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = prevDamping;
+    this.camera.position.copy(pos);
+    this.controls.target.copy(target);
+    this.camera.up.copy(savedUp);
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld(true);
+    this.updateDynamicClipPlanes();
     this.rememberCameraPose();
     this.v2Runtime.setUltraMotionProxyActive(false);
     this.markDirty();
@@ -1377,6 +1412,10 @@ export class CadViewport {
       this.setCameraPreset(preset, immediate);
       return;
     }
+    // Preserve current camera pose when animating so we glide smoothly instead of teleporting via 'iso'
+    const prevPos = !immediate ? this.camera.position.clone() : null;
+    const prevTarget = !immediate ? this.controls.target.clone() : null;
+    const prevUp = !immediate ? this.camera.up.clone() : null;
     // Derive exact baseline framing distance & target from canonical 'iso' preset
     this.setCameraPreset('iso', true);
     const target = this.controls.target.clone();
@@ -1416,6 +1455,13 @@ export class CadViewport {
     if (immediate) {
       this.commitCameraImmediate(nextPos, target);
     } else {
+      if (prevPos && prevTarget && prevUp) {
+        this.camera.position.copy(prevPos);
+        this.controls.target.copy(prevTarget);
+        this.camera.up.copy(prevUp);
+        this.camera.lookAt(prevTarget);
+        this.camera.updateMatrixWorld(true);
+      }
       this.animateCameraTo(nextPos, target);
     }
   }
@@ -1442,7 +1488,12 @@ export class CadViewport {
     fov?: number;
     rollDeg?: number;
   }): void {
-    const target = opts.target
+    const validTarget =
+      opts.target &&
+      Number.isFinite(opts.target[0]) &&
+      Number.isFinite(opts.target[1]) &&
+      Number.isFinite(opts.target[2]);
+    const target = validTarget && opts.target
       ? new THREE.Vector3(opts.target[0], opts.target[1], opts.target[2])
       : this.controls.target.clone();
     const rel = this.camera.position.clone().sub(this.controls.target);
@@ -1482,17 +1533,16 @@ export class CadViewport {
     );
 
     // Optional screen-space pan (panX right, panY up in mm)
-    if (
-      (typeof opts.panX === 'number' && opts.panX !== 0) ||
-      (typeof opts.panY === 'number' && opts.panY !== 0)
-    ) {
+    const panX = typeof opts.panX === 'number' && Number.isFinite(opts.panX) ? opts.panX : 0;
+    const panY = typeof opts.panY === 'number' && Number.isFinite(opts.panY) ? opts.panY : 0;
+    if (panX !== 0 || panY !== 0) {
       _camDir.copy(offset).negate().normalize();
       _camRight.crossVectors(_camDir, _worldUp);
       if (_camRight.lengthSq() < 1e-6) _camRight.set(1, 0, 0);
       else _camRight.normalize();
       _camUp.crossVectors(_camRight, _camDir).normalize();
-      if (opts.panX) target.addScaledVector(_camRight, opts.panX);
-      if (opts.panY) target.addScaledVector(_camUp, opts.panY);
+      if (panX !== 0) target.addScaledVector(_camRight, panX);
+      if (panY !== 0) target.addScaledVector(_camUp, panY);
     }
 
     const pos = target.clone().add(offset);
@@ -1842,9 +1892,20 @@ export class CadViewport {
     if (!this.v2Runtime.getPartWorldBox(part.id, _focusBox)) {
       _focusBox.setFromObject(part.group);
     }
+    if (_focusBox.isEmpty()) return;
     _focusBox.getCenter(_focusCenter);
+    if (
+      !Number.isFinite(_focusCenter.x) ||
+      !Number.isFinite(_focusCenter.y) ||
+      !Number.isFinite(_focusCenter.z)
+    ) {
+      return;
+    }
 
     _focusOffset.subVectors(this.camera.position, this.controls.target);
+    if (_focusOffset.lengthSq() < 1e-8) {
+      _focusOffset.set(0.5, 0.3, 0.8);
+    }
     const isMicro =
       this.mode === 'micro' ||
       this.mode === 'micro_v2' ||
@@ -2054,12 +2115,13 @@ export class CadViewport {
         maxCoord = 42;
       }
     } else if (this.mode === 'original') {
+      const hasBox = this.v2Runtime.getUnitWorldBox(_fitBox) && !_fitBox.isEmpty();
       if (this.sectionAxis === 'x') {
-        minCoord = -195;
-        maxCoord = 195;
+        minCoord = hasBox ? _fitBox.min.x - 4 : this.originalSubView === 2 ? -90 : -195;
+        maxCoord = hasBox ? _fitBox.max.x + 4 : this.originalSubView === 2 ? 90 : 195;
       } else {
-        minCoord = 0;
-        maxCoord = 270;
+        minCoord = hasBox ? _fitBox.min.y - 4 : 0;
+        maxCoord = hasBox ? _fitBox.max.y + 4 : this.originalSubView === 2 ? 125 : 270;
       }
     } else if (this.mode === 'mishoe') {
       if (this.sectionAxis === 'x') {
@@ -2189,7 +2251,17 @@ export class CadViewport {
     this.boundPointerDown = (e: PointerEvent) => {
       if (this.customSceneRenderer) return;
       this.cachedDomRect = dom.getBoundingClientRect();
-      this.pointerDownPos.set(e.clientX, e.clientY);
+      this.activePointerIds.add(e.pointerId);
+      if (this.activePointerIds.size > 1) {
+        this.multiTouchGesture = true;
+        this.pointerClickId = null;
+      } else if (e.button === 0) {
+        this.multiTouchGesture = false;
+        this.pointerClickId = e.pointerId;
+        this.pointerDownPos.set(e.clientX, e.clientY);
+      } else {
+        this.pointerClickId = null;
+      }
       this.camAnimActive = false;
       this.markDirty();
     };
@@ -2222,8 +2294,22 @@ export class CadViewport {
     };
     dom.addEventListener('pointerleave', this.boundPointerLeave);
 
+    this.boundPointerCancel = (e: PointerEvent) => {
+      this.activePointerIds.delete(e.pointerId);
+      if (this.pointerClickId === e.pointerId) this.pointerClickId = null;
+      if (this.activePointerIds.size === 0) this.multiTouchGesture = false;
+    };
+    dom.addEventListener('pointercancel', this.boundPointerCancel);
+
     this.boundPointerUp = (e: PointerEvent) => {
-      if (this.customSceneRenderer) return;
+      const wasTrackedClick =
+        !this.multiTouchGesture &&
+        this.pointerClickId === e.pointerId &&
+        e.button === 0;
+      this.activePointerIds.delete(e.pointerId);
+      if (this.pointerClickId === e.pointerId) this.pointerClickId = null;
+      if (this.activePointerIds.size === 0) this.multiTouchGesture = false;
+      if (this.customSceneRenderer || !wasTrackedClick) return;
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
       if (dist > 5) return;
 
@@ -2563,6 +2649,7 @@ export class CadViewport {
     if (this.boundPointerDown) dom.removeEventListener('pointerdown', this.boundPointerDown);
     if (this.boundPointerMove) dom.removeEventListener('pointermove', this.boundPointerMove);
     if (this.boundPointerLeave) dom.removeEventListener('pointerleave', this.boundPointerLeave);
+    if (this.boundPointerCancel) dom.removeEventListener('pointercancel', this.boundPointerCancel);
     if (this.boundPointerUp) dom.removeEventListener('pointerup', this.boundPointerUp);
     if (this.boundTouchStart) dom.removeEventListener('touchstart', this.boundTouchStart);
     dom.removeEventListener('webglcontextlost', this.boundContextLost);

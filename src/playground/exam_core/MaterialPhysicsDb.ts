@@ -121,28 +121,29 @@ export const PG_MATERIAL_PRESETS: Readonly<Record<string, MaterialPhysicsRecord>
 });
 
 export function resolvePlaygroundMaterial(entry: Pick<CatalogPartEntry, 'partId' | 'title' | 'subtitle' | 'category' | 'role'>): MaterialPhysicsRecord {
-  const hay = `${entry.partId} ${entry.title} ${entry.subtitle} ${entry.category}`.toLowerCase();
+  const hay = `${entry.partId} ${entry.title} ${entry.subtitle} ${entry.category}`.toLowerCase().replace(/_/g, ' ');
   if (/tungsten|bottom-weight|counterweight|w80/.test(hay)) return PG_MATERIAL_PRESETS.w80cu20;
   if (/vapor|heatpipe|copper|busbar|coil|spreader/.test(hay)) return PG_MATERIAL_PRESETS.copper_c1100;
   if (/graphite/.test(hay)) return PG_MATERIAL_PRESETS.pyro_graphite;
-  if (/tim|thermal-pad|thermal-sheet/.test(hay)) return PG_MATERIAL_PRESETS.tim_silicone_pad;
-  if (/emi|shield|can/.test(hay)) return PG_MATERIAL_PRESETS.nickel_silver_emi;
+  if (/\b(?:tim|thermal-pad|thermal-sheet)\b/.test(hay)) return PG_MATERIAL_PRESETS.tim_silicone_pad;
+  if (/\bcanfd\b/.test(hay)) return PG_MATERIAL_PRESETS.ic_emc_epoxy;
+  if (/\b(?:emi|shield|can)\b/.test(hay)) return PG_MATERIAL_PRESETS.nickel_silver_emi;
   if (/brass|collar|bushing/.test(hay)) return PG_MATERIAL_PRESETS.brass_c3604;
   if (/titanium|ti6/.test(hay)) return PG_MATERIAL_PRESETS.ti6al4v;
-  if (/stainless|steel|flange|bayonet|screw|bolt|dowel|pin|shaft/.test(hay)) return PG_MATERIAL_PRESETS.sus304;
+  if (/stainless|steel|flange|bayonet|screw|bolt|dowel|\bpin\b|shaft/.test(hay)) return PG_MATERIAL_PRESETS.sus304;
   if (/carbon|cfrp|shutter-blade/.test(hay)) return PG_MATERIAL_PRESETS.cfrp_blade;
   if (/sapphire/.test(hay)) return PG_MATERIAL_PRESETS.sapphire_al2o3;
   if (/quartz|silica|olpf/.test(hay)) return PG_MATERIAL_PRESETS.fused_silica;
-  if (/lgp|pmma|diffuser|backlight/.test(hay)) return PG_MATERIAL_PRESETS.pmma_lgp;
-  if (/glass|lens|prism|window|ed-|xa-|filter/.test(hay)) return PG_MATERIAL_PRESETS.bk7_ed_glass;
-  if (/silicon|cmos|sensor-die|bionz|isp|npu|dram|wafer/.test(hay)) return PG_MATERIAL_PRESETS.silicon_die;
-  if (/fpc|flex|kapton/.test(hay)) return PG_MATERIAL_PRESETS.polyimide_fpc;
-  if (/pcb|board|mainboard|mcpcb|substrate/.test(hay)) return PG_MATERIAL_PRESETS.fr4_hdi_pcb;
-  if (/gasket|seal|oring|o-ring|rubber|boot|foot|feet|damper|grip|eyecup/.test(hay)) return PG_MATERIAL_PRESETS.epdm_gasket;
-  if (/battery|lifepo4|np-fz100|cell|supercap/.test(hay)) return PG_MATERIAL_PRESETS.lifepo4_cell;
-  if (/magnesium|az91|mg-|body-shell|finned-backplate/.test(hay)) return PG_MATERIAL_PRESETS.az91d_mg;
+  if (/\blgp\b|pmma|diffuser|backlight/.test(hay)) return PG_MATERIAL_PRESETS.pmma_lgp;
+  if (/glass|lens|prism|window|\bed-|\bxa-|filter/.test(hay)) return PG_MATERIAL_PRESETS.bk7_ed_glass;
+  if (/silicon|cmos|sensor-die|bionz|\bisp\b|\bnpu\b|\bdram\b|wafer/.test(hay)) return PG_MATERIAL_PRESETS.silicon_die;
+  if (/\bfpc\b|\bflex\b|kapton/.test(hay)) return PG_MATERIAL_PRESETS.polyimide_fpc;
+  if (/\bpcb\b|board|mainboard|mcpcb|substrate/.test(hay)) return PG_MATERIAL_PRESETS.fr4_hdi_pcb;
+  if (/gasket|seal|oring|o-ring|rubber|boot|\bfoot\b|\bfeet\b|damper|grip|eyecup/.test(hay)) return PG_MATERIAL_PRESETS.epdm_gasket;
+  if (/battery|lifepo4|np-fz100|\bcell\b|supercap/.test(hay)) return PG_MATERIAL_PRESETS.lifepo4_cell;
+  if (/magnesium|az91|\bmg-|body-shell|finned-backplate/.test(hay)) return PG_MATERIAL_PRESETS.az91d_mg;
   if (/cnc-chassis|aluminum|datum-plate|heatsink|barrel/.test(hay)) return PG_MATERIAL_PRESETS.a6061_t6;
-  if (/ic|mcu|pmic|canfd|dac|amp|tof|lux|wifi|ble|connector/.test(hay)) return PG_MATERIAL_PRESETS.ic_emc_epoxy;
+  if (/\b(?:ic|mcu|pmic|canfd|dac|amp|tof|lux|wifi|ble|connector)\b/.test(hay)) return PG_MATERIAL_PRESETS.ic_emc_epoxy;
 
   // Fallback by engineering role
   switch (entry.role) {

@@ -66,7 +66,9 @@ function disposeUnusedGroup(group: THREE.Object3D): void {
   const seenMats = new Set<THREE.Material>();
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !mesh.geometry.userData?.__pooled) {
+      mesh.geometry.dispose();
+    }
     if (mesh.material) {
       if (Array.isArray(mesh.material)) {
         for (const m of mesh.material) seenMats.add(m);
@@ -105,6 +107,8 @@ export function createSensorUnit(): OptimizedUnit {
         }
       }
 
+      let wasPhysicsActive = false;
+
       return {
         parts: allParts,
         animatedNodes,
@@ -114,7 +118,7 @@ export function createSensorUnit(): OptimizedUnit {
           overlay.setMacroVisible(visible);
           if (!visible) {
             for (const p of allParts) {
-              if (p.ibisMovable) {
+              if (p.ibisMovable || p.ultrasonicElement) {
                 p.group.rotation.z = 0;
               }
             }
@@ -123,7 +127,8 @@ export function createSensorUnit(): OptimizedUnit {
         updateGuides: (explodeFactor, visible, activeParts) =>
           overlay.updateMacroGuides(explodeFactor, visible, activeParts),
         stepRigAndOverlay: (elapsed, _delta, explodeFactor, physicsActive, integrated, activeParts) => {
-          if (!physicsActive) return false;
+          if (!physicsActive && !wasPhysicsActive) return false;
+          wasPhysicsActive = physicsActive;
           overlay.updateMacro(elapsed, explodeFactor, physicsActive, integrated, activeParts);
           return true;
         },

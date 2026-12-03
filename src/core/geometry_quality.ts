@@ -65,6 +65,10 @@ export function setActiveBuildQuality(quality: QualityTier | null): void {
   activeBuildQuality = quality;
 }
 
+export function peekActiveBuildQuality(): QualityTier | null {
+  return activeBuildQuality;
+}
+
 export function beginQualityAccessTracking(): number {
   return qualityAccessCounter;
 }

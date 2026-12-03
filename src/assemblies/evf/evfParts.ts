@@ -3615,6 +3615,11 @@ export function buildEvfParts(
         : edLensPart.explodeOffset;
 
     if (!physicsActive) {
+      edLensPart.group.position.set(
+        edLensPart.assembledPos.x + offset.x * explodeFactor,
+        edLensPart.assembledPos.y + offset.y * explodeFactor,
+        edLensPart.assembledPos.z + offset.z * explodeFactor
+      );
       diopterDialGroup.rotation.x = 0;
       diopterLockClutchGroup.rotation.x = 0;
       leadScrewGroup.rotation.z = 0;

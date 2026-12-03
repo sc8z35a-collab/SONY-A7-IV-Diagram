@@ -1604,11 +1604,17 @@ export function buildLcdParts(
   const rig: LcdDynamicRig = {
     monitorParts,
     tiltCradleLinks,
-    applyDynamics: (elapsed, physicsActive, explodeFactor, _integrated) => {
+    applyDynamics: (elapsed, physicsActive, explodeFactor, integrated) => {
       const artBlend = physicsActive ? Math.max(0, 1 - explodeFactor * 5.0) : 0;
 
       if (artBlend <= 0.001) {
         for (const mp of monitorParts) {
+          const off = integrated && mp.integratedExplodeOffset ? mp.integratedExplodeOffset : mp.explodeOffset;
+          mp.group.position.set(
+            mp.assembledPos.x + off.x * explodeFactor,
+            mp.assembledPos.y + off.y * explodeFactor,
+            mp.assembledPos.z + off.z * explodeFactor
+          );
           mp.group.rotation.set(0, 0, 0);
         }
         pHinge.group.rotation.set(0, 0, 0);

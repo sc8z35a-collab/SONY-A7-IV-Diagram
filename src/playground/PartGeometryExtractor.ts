@@ -403,6 +403,10 @@ export class PartGeometryExtractor {
 
   private inflightKeyLoads = new Map<string, Promise<void>>();
   private blueprintByKey = new Map<string, ExtractedPartBlueprint>();
+  private catalogLoadPromise: Promise<{
+    units: readonly CatalogUnitSummary[];
+    entries: readonly CatalogPartEntry[];
+  }> | null = null;
 
   public async ensureCatalogLoaded(): Promise<{
     units: readonly CatalogUnitSummary[];
@@ -411,104 +415,132 @@ export class PartGeometryExtractor {
     if (this.catalogLoaded) {
       return { units: this.unitSummaries, entries: this.catalogEntries };
     }
+    if (this.catalogLoadPromise) {
+      return this.catalogLoadPromise;
+    }
 
-    this.catalogEntries = [];
-    this.unitSummaries = [];
-    this.entryByKey.clear();
-    this.unitIndexById.clear();
+    const loadTask = (async () => {
+      const nextEntries: CatalogPartEntry[] = [];
+      const nextUnits: CatalogUnitSummary[] = [];
+      const nextEntryByKey = new Map<string, CatalogPartEntry>();
+      const nextUnitIndexById = new Map<string, number>();
 
-    try {
-      const mod = (await import('./playground_index.json')) as unknown as {
-        default?: PlaygroundIndexFile;
-      } & PlaygroundIndexFile;
-      const idx: PlaygroundIndexFile = mod.default ?? mod;
-      if (idx && Array.isArray(idx.units) && Array.isArray(idx.parts) && idx.parts.length > 0) {
-        for (let u = 0; u < idx.units.length; u++) {
-          const [unitId, nameJa, nameEn, count] = idx.units[u];
-          this.unitIndexById.set(unitId, u);
-          this.unitSummaries.push({ unitId, nameJa, nameEn, count });
+      try {
+        const mod = (await import('./playground_index.json')) as unknown as {
+          default?: PlaygroundIndexFile;
+        } & PlaygroundIndexFile;
+        const idx: PlaygroundIndexFile = mod.default ?? mod;
+        if (idx && Array.isArray(idx.units) && Array.isArray(idx.parts) && idx.parts.length > 0) {
+          for (let u = 0; u < idx.units.length; u++) {
+            const [unitId, nameJa, nameEn, count] = idx.units[u];
+            nextUnitIndexById.set(unitId, u);
+            nextUnits.push({ unitId, nameJa, nameEn, count });
+          }
+          const n = idx.parts.length;
+          const nextHaystacks = new Array<string>(n);
+          const nextRoleChipMasks = new Uint16Array(n);
+          const nextUnitIndices = new Int16Array(n);
+
+          for (let i = 0; i < n; i++) {
+            const [uIdx, partId, title, subtitle, category, swatchColor, ax, ay, az, role] = idx.parts[i];
+            const uSum = nextUnits[uIdx];
+            const unitId = uSum.unitId;
+            const key = `${unitId}::${partId}`;
+            const entry: CatalogPartEntry = {
+              key,
+              unitId,
+              unitNameJa: uSum.nameJa,
+              partId,
+              title,
+              subtitle,
+              category,
+              swatchColor,
+              assembledPos: [ax, ay, az],
+              role,
+            };
+            nextEntries.push(entry);
+            nextEntryByKey.set(key, entry);
+            nextHaystacks[i] = `${title} ${subtitle} ${partId} ${category} ${uSum.nameJa}`.toLowerCase();
+            nextRoleChipMasks[i] = computeRoleChipMask(unitId, role);
+            nextUnitIndices[i] = uIdx;
+          }
+          this.catalogEntries = nextEntries;
+          this.unitSummaries = nextUnits;
+          this.entryByKey = nextEntryByKey;
+          this.unitIndexById = nextUnitIndexById;
+          this.searchHaystacks = nextHaystacks;
+          this.roleChipMasks = nextRoleChipMasks;
+          this.unitIndices = nextUnitIndices;
+          this.catalogLoaded = true;
+          return { units: this.unitSummaries, entries: this.catalogEntries };
         }
-        const n = idx.parts.length;
-        this.searchHaystacks = new Array<string>(n);
-        this.roleChipMasks = new Uint16Array(n);
-        this.unitIndices = new Int16Array(n);
+      } catch {
+        // Fallback to registry meta scan if playground_index.json is unavailable
+      }
 
-        for (let i = 0; i < n; i++) {
-          const [uIdx, partId, title, subtitle, category, swatchColor, ax, ay, az, role] = idx.parts[i];
-          const uSum = this.unitSummaries[uIdx];
-          const unitId = uSum.unitId;
-          const key = `${unitId}::${partId}`;
+      const registered = listRegisteredUnits().filter((u) => !COMPOSITE_UNIT_IDS.has(u.unitId));
+      const metas: UnitMeta[] = await Promise.all(registered.map((u) => u.loadMeta()));
+      let total = 0;
+      for (let i = 0; i < metas.length; i++) total += metas[i].parts.length;
+      const nextHaystacks = new Array<string>(total);
+      const nextRoleChipMasks = new Uint16Array(total);
+      const nextUnitIndices = new Int16Array(total);
+      let cursor = 0;
+
+      for (let u = 0; u < registered.length; u++) {
+        const reg = registered[u];
+        const meta = metas[u];
+        nextUnitIndexById.set(reg.unitId, u);
+        nextUnits.push({
+          unitId: reg.unitId,
+          nameJa: meta.nameJa,
+          nameEn: meta.nameEn,
+          count: meta.parts.length,
+        });
+        for (let p = 0; p < meta.parts.length; p++) {
+          const pm = meta.parts[p];
+          const key = `${reg.unitId}::${pm.id}`;
+          const role = classifyEngineeringRole(reg.unitId, pm);
           const entry: CatalogPartEntry = {
             key,
-            unitId,
-            unitNameJa: uSum.nameJa,
-            partId,
-            title,
-            subtitle,
-            category,
-            swatchColor,
-            assembledPos: [ax, ay, az],
+            unitId: reg.unitId,
+            unitNameJa: meta.nameJa,
+            partId: pm.id,
+            title: pm.title,
+            subtitle: pm.subtitle,
+            category: pm.category,
+            swatchColor: pm.swatchColor,
+            assembledPos: pm.assembledPos,
             role,
           };
-          this.catalogEntries.push(entry);
-          this.entryByKey.set(key, entry);
-          this.searchHaystacks[i] = `${title} ${subtitle} ${partId} ${category} ${uSum.nameJa}`.toLowerCase();
-          this.roleChipMasks[i] = computeRoleChipMask(unitId, role);
-          this.unitIndices[i] = uIdx;
+          nextEntries.push(entry);
+          nextEntryByKey.set(key, entry);
+          nextHaystacks[cursor] = `${pm.title} ${pm.subtitle} ${pm.id} ${pm.category} ${meta.nameJa}`.toLowerCase();
+          nextRoleChipMasks[cursor] = computeRoleChipMask(reg.unitId, role);
+          nextUnitIndices[cursor] = u;
+          cursor++;
         }
-        this.catalogLoaded = true;
-        return { units: this.unitSummaries, entries: this.catalogEntries };
       }
-    } catch {
-      // Fallback to registry meta scan if playground_index.json is unavailable
-    }
 
-    const registered = listRegisteredUnits().filter((u) => !COMPOSITE_UNIT_IDS.has(u.unitId));
-    const metas: UnitMeta[] = await Promise.all(registered.map((u) => u.loadMeta()));
-    let total = 0;
-    for (let i = 0; i < metas.length; i++) total += metas[i].parts.length;
-    this.searchHaystacks = new Array<string>(total);
-    this.roleChipMasks = new Uint16Array(total);
-    this.unitIndices = new Int16Array(total);
-    let cursor = 0;
+      this.catalogEntries = nextEntries;
+      this.unitSummaries = nextUnits;
+      this.entryByKey = nextEntryByKey;
+      this.unitIndexById = nextUnitIndexById;
+      this.searchHaystacks = nextHaystacks;
+      this.roleChipMasks = nextRoleChipMasks;
+      this.unitIndices = nextUnitIndices;
+      this.catalogLoaded = true;
+      return { units: this.unitSummaries, entries: this.catalogEntries };
+    })();
 
-    for (let u = 0; u < registered.length; u++) {
-      const reg = registered[u];
-      const meta = metas[u];
-      this.unitIndexById.set(reg.unitId, u);
-      this.unitSummaries.push({
-        unitId: reg.unitId,
-        nameJa: meta.nameJa,
-        nameEn: meta.nameEn,
-        count: meta.parts.length,
-      });
-      for (let p = 0; p < meta.parts.length; p++) {
-        const pm = meta.parts[p];
-        const key = `${reg.unitId}::${pm.id}`;
-        const role = classifyEngineeringRole(reg.unitId, pm);
-        const entry: CatalogPartEntry = {
-          key,
-          unitId: reg.unitId,
-          unitNameJa: meta.nameJa,
-          partId: pm.id,
-          title: pm.title,
-          subtitle: pm.subtitle,
-          category: pm.category,
-          swatchColor: pm.swatchColor,
-          assembledPos: pm.assembledPos,
-          role,
-        };
-        this.catalogEntries.push(entry);
-        this.entryByKey.set(key, entry);
-        this.searchHaystacks[cursor] = `${pm.title} ${pm.subtitle} ${pm.id} ${pm.category} ${meta.nameJa}`.toLowerCase();
-        this.roleChipMasks[cursor] = computeRoleChipMask(reg.unitId, role);
-        this.unitIndices[cursor] = u;
-        cursor++;
+    this.catalogLoadPromise = loadTask;
+    try {
+      return await loadTask;
+    } finally {
+      if (this.catalogLoadPromise === loadTask) {
+        this.catalogLoadPromise = null;
       }
     }
-
-    this.catalogLoaded = true;
-    return { units: this.unitSummaries, entries: this.catalogEntries };
   }
 
   public getEntry(key: string): CatalogPartEntry | undefined {

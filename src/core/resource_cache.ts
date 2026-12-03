@@ -1817,6 +1817,8 @@ float fDiag = 0.0;
 #ifdef USE_INSTANCING_COLOR
   if ( instanceColor.b > 1.8 && instanceColor.r < 0.25 ) {
     fSel = 2.0;
+  } else if ( instanceColor.b > 1.45 && instanceColor.r < 0.25 ) {
+    fSel = 1.0;
   } else {
     vColor.xyz *= instanceColor.xyz;
   }
@@ -1831,11 +1833,15 @@ float fDiag = 0.0;
     fDiag = 1.0;
   } else if ( bc.b > 1.8 && bc.r < 0.25 ) {
     fSel = 2.0;
+  } else if ( bc.b > 1.45 && bc.r < 0.25 ) {
+    fSel = 1.0;
   } else {
     vColor.xyz *= bc.xyz;
   }`
       : `if ( bc.b > 1.8 && bc.r < 0.25 ) {
     fSel = 2.0;
+  } else if ( bc.b > 1.45 && bc.r < 0.25 ) {
+    fSel = 1.0;
   } else {
     vColor.xyz *= bc.xyz;
   }`
@@ -1852,7 +1858,9 @@ float fDiag = 0.0;
 #ifdef USE_INSTANCING
   fnObj = mat3( instanceMatrix ) * fnObj;
 #endif
-vec3 fn = normalize( normalMatrix * fnObj );
+vec3 fnRaw = normalMatrix * fnObj;
+float fnLen = length( fnRaw );
+vec3 fn = fnLen > 1e-6 ? ( fnRaw / fnLen ) : vec3( 0.0, 1.0, 0.0 );
 float hemi = 0.58 + 0.26 * clamp( fn.y, -1.0, 1.0 );
 float keyL = 0.34 * max( 0.0, dot( fn, vec3( -0.45, 0.60, 0.66 ) ) );
 float shade = clamp( hemi + keyL, 0.38, 1.18 );
@@ -1862,6 +1870,8 @@ if ( fDiag > 1.5 ) {
   vFastShade = vec3( 0.96, 0.68, 0.10 ) * shade;
 } else if ( fSel > 1.5 ) {
   vFastShade = vec3( 0.04, 0.42, 1.0 ) * ( 0.72 + 0.40 * shade );
+} else if ( fSel > 0.5 ) {
+  vFastShade = mix( vColor.rgb * shade, vec3( 0.24, 0.66, 1.0 ) * ( 0.75 + 0.30 * shade ), 0.55 );
 } else {
   vFastShade = vColor.rgb * shade;
 }
@@ -1982,6 +1992,37 @@ void main() {
   gl_Position = vec4( position.xy, 0.0, 1.0 );
 }`;
 
+    const acesAndSrgbHelpers = `
+vec3 RRTAndODTFit( vec3 v ) {
+  vec3 a = v * ( v + 0.0245786 ) - 0.000090537;
+  vec3 b = v * ( 0.983729 * v + 0.4329510 ) + 0.238081;
+  return a / b;
+}
+
+vec3 acesFilmic( vec3 color ) {
+  const mat3 ACESInputMat = mat3(
+    vec3( 0.59719, 0.07600, 0.02840 ),
+    vec3( 0.35458, 0.90834, 0.13383 ),
+    vec3( 0.04823, 0.01566, 0.83777 )
+  );
+  const mat3 ACESOutputMat = mat3(
+    vec3(  1.60475, -0.10208, -0.00327 ),
+    vec3( -0.53108,  1.10813, -0.07276 ),
+    vec3( -0.07367, -0.00605,  1.07602 )
+  );
+  color = ACESInputMat * color;
+  color = RRTAndODTFit( color );
+  color = ACESOutputMat * color;
+  return clamp( color, 0.0, 1.0 );
+}
+
+vec3 linearToSrgb( vec3 c ) {
+  vec3 cl = max( c, vec3( 0.0 ) );
+  vec3 lo = cl * 12.92;
+  vec3 hi = 1.055 * pow( cl, vec3( 1.0 / 2.4 ) ) - 0.055;
+  return clamp( mix( lo, hi, step( vec3( 0.0031308 ), cl ) ), 0.0, 1.0 );
+}`;
+
     let mat: THREE.ShaderMaterial;
     if (kind === 'ultra_accum') {
       mat = new THREE.ShaderMaterial({
@@ -2097,55 +2138,37 @@ void main() {
         uniforms: {
           tDiffuse: { value: null },
           uExposure: { value: 1.18 },
+          uBgColor: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
+          uBgAlpha: { value: 1.0 },
         },
         vertexShader: vert,
         fragmentShader: `
 uniform sampler2D tDiffuse;
 uniform float uExposure;
+uniform vec3 uBgColor;
+uniform float uBgAlpha;
 varying vec2 vUv;
-
-vec3 RRTAndODTFit( vec3 v ) {
-  vec3 a = v * ( v + 0.0245786 ) - 0.000090537;
-  vec3 b = v * ( 0.983729 * v + 0.4329510 ) + 0.238081;
-  return a / b;
-}
-
-vec3 acesFilmic( vec3 color ) {
-  const mat3 ACESInputMat = mat3(
-    vec3( 0.59719, 0.07600, 0.02840 ),
-    vec3( 0.35458, 0.90834, 0.13383 ),
-    vec3( 0.04823, 0.01566, 0.83777 )
-  );
-  const mat3 ACESOutputMat = mat3(
-    vec3(  1.60475, -0.10208, -0.00327 ),
-    vec3( -0.53108,  1.10813, -0.07276 ),
-    vec3( -0.07367, -0.00605,  1.07602 )
-  );
-  color = ACESInputMat * color;
-  color = RRTAndODTFit( color );
-  color = ACESOutputMat * color;
-  return clamp( color, 0.0, 1.0 );
-}
-
-vec3 linearToSrgb( vec3 c ) {
-  vec3 lo = c * 12.92;
-  vec3 hi = 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ) - 0.055;
-  return mix( lo, hi, step( vec3( 0.0031308 ), c ) );
-}
+${acesAndSrgbHelpers}
 
 void main() {
   vec4 premul = texture2D( tDiffuse, vUv );
   float alpha = clamp( premul.a, 0.0, 1.0 );
   if ( alpha < 0.0005 ) {
-    gl_FragColor = vec4( 1.0, 1.0, 1.0, 1.0 );
+    gl_FragColor = vec4( uBgColor * uBgAlpha, uBgAlpha );
     return;
   }
   vec3 hdr = ( premul.rgb / max( alpha, 0.001 ) ) * ( uExposure / 0.6 );
   vec3 srgbObj = linearToSrgb( acesFilmic( hdr ) );
-  vec3 composited = mix( vec3( 1.0 ), srgbObj, alpha );
   float ign = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+  if ( uBgAlpha < 0.001 ) {
+    vec3 dithered = clamp( srgbObj + ( ign - 0.5 ) / 255.0, 0.0, 1.0 );
+    gl_FragColor = vec4( dithered * alpha, alpha );
+    return;
+  }
+  float outAlpha = alpha + uBgAlpha * ( 1.0 - alpha );
+  vec3 composited = ( srgbObj * alpha + uBgColor * uBgAlpha * ( 1.0 - alpha ) ) / max( outAlpha, 0.0001 );
   composited = clamp( composited + ( ign - 0.5 ) / 255.0, 0.0, 1.0 );
-  gl_FragColor = vec4( composited, 1.0 );
+  gl_FragColor = vec4( composited, outAlpha );
 }`,
         depthTest: false,
         depthWrite: false,
@@ -2155,13 +2178,23 @@ void main() {
       mat = new THREE.ShaderMaterial({
         uniforms: {
           tDiffuse: { value: null },
+          uTonemap: { value: 0.0 },
+          uExposure: { value: 1.18 },
         },
         vertexShader: vert,
         fragmentShader: `
 uniform sampler2D tDiffuse;
+uniform float uTonemap;
+uniform float uExposure;
 varying vec2 vUv;
+${acesAndSrgbHelpers}
+
 void main() {
-  gl_FragColor = texture2D( tDiffuse, vUv );
+  vec4 col = texture2D( tDiffuse, vUv );
+  vec3 rgb = uTonemap > 0.5
+    ? linearToSrgb( acesFilmic( max( col.rgb, vec3( 0.0 ) ) * ( uExposure / 0.6 ) ) )
+    : linearToSrgb( col.rgb );
+  gl_FragColor = vec4( rgb, col.a );
 }`,
         depthTest: false,
         depthWrite: false,
@@ -2471,7 +2504,8 @@ void main() {
 
   public updateClippingPlanes(planes: THREE.Plane[]): void {
     const targetSide: THREE.Side = planes.length > 0 ? THREE.DoubleSide : THREE.FrontSide;
-    for (const entry of this.materials.values()) {
+    for (const [key, entry] of this.materials.entries()) {
+      if (key.startsWith('post:') || key.startsWith('shadow:')) continue;
       const mat = entry.resource;
       mat.clippingPlanes = planes;
       if (mat.userData?.__managedSide && mat.side !== targetSide) {
